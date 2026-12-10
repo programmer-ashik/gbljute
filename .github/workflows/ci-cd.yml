@@ -1,0 +1,73 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - staging
+      - main
+
+jobs:
+  test:
+    name: Test & Build Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies (backend, front, admin)
+        run: |
+          npm ci --prefix gbljute_backend
+          npm ci --prefix gbljute_front
+          npm ci --prefix gbljute_adminDashboard
+
+      - name: Run tests / checks if defined
+        run: |
+          npm test --prefix gbljute_backend --if-present
+          npm run build --prefix gbljute_front
+          npm run build --prefix gbljute_adminDashboard
+
+  deploy:
+    name: Deploy GBLJute Apps to VPS
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.1.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -e
+            APP_DIR="${{ secrets.VPS_APP_DIR }}"
+            cd "$APP_DIR"
+            git fetch origin main
+            git reset --hard origin/main
+
+            # 1. Backend (Node / Express / TS)
+            npm ci --omit=dev --prefix "$APP_DIR/gbljute_backend"
+            npm run build --prefix "$APP_DIR/gbljute_backend" --if-present
+
+            # 2. Frontend (Next.js)
+            npm ci --omit=dev --prefix "$APP_DIR/gbljute_front"
+            npm run build --prefix "$APP_DIR/gbljute_front"
+
+            # 3. Admin Dashboard (Vite / React)
+            npm ci --prefix "$APP_DIR/gbljute_adminDashboard"
+            npm run build --prefix "$APP_DIR/gbljute_adminDashboard"
+
+            # Reload PM2 processes (adjust names to match `pm2 list`)
+            pm2 reload gbljute-backend --update-env || true
+            pm2 reload gbljute-front --update-env || true
+            pm2 save
