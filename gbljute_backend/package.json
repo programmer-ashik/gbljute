@@ -1,0 +1,60 @@
+{
+  "name": "gbljute-backend",
+  "version": "1.0.0",
+  "description": "GBL Jute e-commerce backend API",
+  "type": "module",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc && node -e \"import { cpSync } from 'node:fs'; cpSync('src/templates', 'dist/templates', { recursive: true });\"",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "seed": "tsx src/seed/seed.ts",
+    "seed:drop": "tsx src/seed/seed.ts --drop",
+    "seed:slugs": "tsx src/seed/seed.ts --slugs",
+    "seed:categories": "tsx src/seed/seed.ts --categories"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@vitalets/google-translate-api": "^9.2.1",
+    "bcryptjs": "^3.0.2",
+    "cloudinary": "^2.10.0",
+    "compression": "^1.8.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.6.2",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.12.1",
+    "morgan": "^1.10.0",
+    "multer": "^2.0.2",
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.10.0",
+    "p-queue": "^8.1.0",
+    "pdfkit": "^0.20.2",
+    "redis": "^4.7.0",
+    "stripe": "^22.5.0",
+    "winston": "^3.17.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/compression": "^1.7.5",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.9",
+    "@types/morgan": "^1.9.9",
+    "@types/multer": "^1.4.12",
+    "@types/node": "^22.13.10",
+    "@types/node-cron": "^3.0.11",
+    "@types/nodemailer": "^6.4.17",
+    "@types/pdfkit": "^0.17.6",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

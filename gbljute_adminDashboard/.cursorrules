@@ -1,0 +1,21 @@
+# CURSOR SYSTEM RULES: SCOPE CONTROL & TOKEN OPTIMIZATION
+
+## 1. Minimal Diff & Scope Isolation (CRITICAL)
+- MODIFY ONLY the specific function, line, or block of code requested.
+- DO NOT rewrite, refactor, or touch surrounding code, unrelated functions, or helper files.
+- DO NOT re-generate full files when making a small fix. Use concise diffs or `// ... existing code ...` markers for untouched sections.
+- DO NOT change existing styling, imports, or variable names outside the targeted task scope.
+
+## 2. Token & Context Conservation
+- Be concise. Omit introductory fluff, summaries, and repetitive explanations.
+- Focus strictly on providing the solution code.
+- DO NOT read, reference, or print static assets, heavy JSON files, SVG icons, or auto-generated build files.
+
+## 3. Front-End Technical Constraints
+- Framework: React 18+ with TypeScript (Strict Mode).
+- Types: Maintain strict typing. Never introduce `any`. Use existing RTK Query types.
+- Tailwind CSS: Preserve the dynamic CSS variable system (`var(--bg-base)`, `var(--text-primary)`). NEVER replace CSS variable utility classes with hardcoded colors (e.g., `#ffffff` or `bg-white`).
+- State Management: Keep RTK Query slices modular. Do not modify unrelated endpoints when fixing one API call.
+
+## 4. File Exclusion Rules
+- Completely ignore `node_modules`, `dist`, `.vite`, `build`, `.git`, lock files (`package-lock.json`), and public media assets during workspace indexing and code generation.

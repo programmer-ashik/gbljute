@@ -1,0 +1,61 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/plus-jakarta-sans';
+@import 'react-toastify/dist/ReactToastify.css';
+@import 'tailwindcss';
+
+@theme {
+  --color-canvas: #fbf9f5;
+  --color-ink: #1a1a1a;
+  --color-ink-muted: #5c574e;
+  --color-sage: #8b9a7d;
+  --color-sage-dark: #6d7c61;
+  --color-jute: #c4a574;
+  --color-sand: #e8dfd0;
+  --color-line: #ddd4c5;
+  --font-sans: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+
+  body {
+    @apply m-0 min-h-screen max-w-[100vw] overflow-x-clip bg-canvas font-sans text-ink antialiased;
+  }
+
+  ::selection {
+    background: #c4a574;
+    color: #1a1a1a;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.product-customizer-stage .canvas-container {
+  position: absolute !important;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.product-customizer-stage .lower-canvas {
+  mix-blend-mode: multiply;
+}

@@ -1,0 +1,211 @@
+import mongoose, { Schema, Document } from "mongoose";
+import { DEFAULT_CONTAINER_CONFIG, type ContainerDims } from "../utils/container.js";
+
+export interface IBusinessMode {
+  b2b: boolean;
+  b2c: boolean;
+}
+
+export interface IQuotationConfig {
+  prefix: string;
+  autoGenerate: boolean;
+  validDays: number;
+}
+
+export interface IContainerSettings {
+  twentyFoot: ContainerDims;
+  fortyFoot: ContainerDims;
+  freeSpacePct: number;
+}
+
+export interface IImportLiteConfig {
+  defaultShippingMethod: "sea" | "air" | "rail";
+  defaultContainer: "twentyFoot" | "fortyFoot";
+  currency: "USD" | "EUR";
+}
+
+export interface IEmailConfig {
+  quotationSubject: string;
+  quotationTemplate: string;
+  adminEmail: string;
+}
+
+export interface IQuotationPdfTemplate {
+  companyName: string;
+  logoUrl: string;
+  address: string;
+  phone: string;
+  email: string;
+  website: string;
+  taxId: string;
+  documentTitle: string;
+  incoterms: string;
+  currencyNote: string;
+  paymentTerms: string;
+  leadTime: string;
+  bankName: string;
+  bankAccount: string;
+  bankSwift: string;
+  bankIban: string;
+  showBankDetails: boolean;
+  terms: string;
+  footerNote: string;
+  preparedBy: string;
+  accentColor: string;
+}
+
+export interface IFxRates {
+  /** EUR received for 1 USDT. */
+  usdtToEur: number;
+  usdPerEur: number;
+  gbpPerEur: number;
+  usdtWalletAddress: string;
+  updatedAt?: Date;
+}
+
+export interface IAppSettings extends Document {
+  key: string;
+  businessMode: IBusinessMode;
+  container: IContainerSettings;
+  quotation: IQuotationConfig;
+  importConfig: IImportLiteConfig;
+  emailConfig: IEmailConfig;
+  quotationPdfTemplate: IQuotationPdfTemplate;
+  fxRates: IFxRates;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy?: mongoose.Types.ObjectId;
+}
+
+const dimsSchema = new Schema<ContainerDims>(
+  {
+    length: { type: Number, required: true, min: 1 },
+    width: { type: Number, required: true, min: 1 },
+    height: { type: Number, required: true, min: 1 },
+  },
+  { _id: false },
+);
+
+const settingsSchema = new Schema<IAppSettings>(
+  {
+    key: { type: String, required: true, unique: true, default: "default" },
+    businessMode: {
+      b2b: { type: Boolean, default: true },
+      b2c: { type: Boolean, default: true },
+    },
+    container: {
+      twentyFoot: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.twentyFoot }) },
+      fortyFoot: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.fortyFoot }) },
+      freeSpacePct: { type: Number, default: 20, min: 0, max: 90 },
+    },
+    quotation: {
+      prefix: { type: String, default: "QT", trim: true },
+      autoGenerate: { type: Boolean, default: true },
+      validDays: { type: Number, default: 30, min: 1 },
+    },
+    importConfig: {
+      defaultShippingMethod: { type: String, enum: ["sea", "air", "rail"], default: "sea" },
+      defaultContainer: { type: String, enum: ["twentyFoot", "fortyFoot"], default: "twentyFoot" },
+      currency: { type: String, enum: ["USD", "EUR"], default: "EUR" },
+    },
+    emailConfig: {
+      quotationSubject: { type: String, default: "Quotation #{number} - Your Premium Quote" },
+      quotationTemplate: {
+        type: String,
+        default: "Please find your quotation attached. Valid for {validDays} days.",
+      },
+      adminEmail: { type: String, default: "" },
+    },
+    fxRates: {
+      usdtToEur: { type: Number, default: 0.92, min: 0.0001 },
+      usdPerEur: { type: Number, default: 1.08, min: 0.0001 },
+      gbpPerEur: { type: Number, default: 0.86, min: 0.0001 },
+      usdtWalletAddress: { type: String, default: "", trim: true },
+      updatedAt: { type: Date },
+    },
+    quotationPdfTemplate: {
+      companyName: { type: String, default: "GBL Jute" },
+      logoUrl: { type: String, default: "" },
+      address: { type: String, default: "" },
+      phone: { type: String, default: "" },
+      email: { type: String, default: "" },
+      website: { type: String, default: "" },
+      taxId: { type: String, default: "" },
+      documentTitle: { type: String, default: "Quotation" },
+      incoterms: { type: String, default: "FOB" },
+      currencyNote: { type: String, default: "Prices in EUR, FOB Chattogram" },
+      paymentTerms: { type: String, default: "30% T/T deposit, 70% against B/L copy" },
+      leadTime: { type: String, default: "45–60 days after deposit and artwork approval" },
+      bankName: { type: String, default: "" },
+      bankAccount: { type: String, default: "" },
+      bankSwift: { type: String, default: "" },
+      bankIban: { type: String, default: "" },
+      showBankDetails: { type: Boolean, default: true },
+      terms: {
+        type: String,
+        default:
+          "This quotation is subject to stock, raw-material availability, and final artwork approval. Prices exclude destination duties unless stated. MOQ applies per item.",
+      },
+      footerNote: { type: String, default: "Thank you for your business." },
+      preparedBy: { type: String, default: "" },
+      accentColor: { type: String, default: "#3d5a45" },
+    },
+    updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  },
+  { timestamps: true },
+);
+
+export const AppSettings = mongoose.model<IAppSettings>("AppSettings", settingsSchema);
+
+export const defaultQuotationPdfTemplate = (): IQuotationPdfTemplate => ({
+  companyName: "GBL Jute",
+  logoUrl: "",
+  address: "",
+  phone: "",
+  email: "",
+  website: "",
+  taxId: "",
+  documentTitle: "Quotation",
+  incoterms: "FOB",
+  currencyNote: "Prices in EUR, FOB Chattogram",
+  paymentTerms: "30% T/T deposit, 70% against B/L copy",
+  leadTime: "45–60 days after deposit and artwork approval",
+  bankName: "",
+  bankAccount: "",
+  bankSwift: "",
+  bankIban: "",
+  showBankDetails: true,
+  terms:
+    "This quotation is subject to stock, raw-material availability, and final artwork approval. Prices exclude destination duties unless stated. MOQ applies per item.",
+  footerNote: "Thank you for your business.",
+  preparedBy: "",
+  accentColor: "#3d5a45",
+});
+
+export const defaultAppSettings = () => ({
+  key: "default",
+  businessMode: { b2b: true, b2c: true },
+  container: {
+    twentyFoot: { ...DEFAULT_CONTAINER_CONFIG.twentyFoot },
+    fortyFoot: { ...DEFAULT_CONTAINER_CONFIG.fortyFoot },
+    freeSpacePct: DEFAULT_CONTAINER_CONFIG.freeSpacePct,
+  },
+  quotation: { prefix: "QT", autoGenerate: true, validDays: 30 },
+  importConfig: {
+    defaultShippingMethod: "sea" as const,
+    defaultContainer: "twentyFoot" as const,
+    currency: "EUR" as const,
+  },
+  emailConfig: {
+    quotationSubject: "Quotation #{number} - Your Premium Quote",
+    quotationTemplate: "Please find your quotation attached. Valid for {validDays} days.",
+    adminEmail: "",
+  },
+  quotationPdfTemplate: defaultQuotationPdfTemplate(),
+  fxRates: {
+    usdtToEur: 0.92,
+    usdPerEur: 1.08,
+    gbpPerEur: 0.86,
+    usdtWalletAddress: "",
+  },
+});

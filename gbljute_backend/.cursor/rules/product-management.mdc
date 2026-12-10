@@ -1,0 +1,51 @@
+---
+
+### 9. NEW: `.cursor/rules/product-management.mdc`
+
+```markdown
+---
+
+description: "Product management specific logic"
+globs: "src/controllers/product/**/\*.ts, src/services/product/**/_.ts, src/repositories/product/\*\*/_.ts, src/models/product.model.ts"
+alwaysApply: false
+
+---
+
+# Product Management Standards
+
+## Category Management
+
+```typescript
+// src/models/category.model.ts
+export interface ICategory extends Document {
+  name: string;
+  slug: string;
+  description: string;
+  parentCategory?: mongoose.Types.ObjectId;
+  icon?: string;
+  translations: {
+    en: { name: string; description: string };
+    es: { name: string; description: string };
+  };
+  isActive: boolean;
+  sortOrder: number;
+}
+
+// Get category tree
+async function getCategoryTree() {
+  return Category.aggregate([
+    { $match: { parentCategory: null, isActive: true } },
+    {
+      $graphLookup: {
+        from: "categories",
+        startWith: "$_id",
+        connectFromField: "_id",
+        connectToField: "parentCategory",
+        as: "children",
+        depthField: "depth",
+      },
+    },
+    { $sort: { sortOrder: 1 } },
+  ]);
+}
+```

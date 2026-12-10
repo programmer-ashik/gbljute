@@ -1,0 +1,61 @@
+import Image from 'next/image';
+
+const OPTIMIZED_HOSTS = new Set(['images.unsplash.com', 'res.cloudinary.com']);
+
+function imageHost(src: string): 'local' | string {
+  if (src.startsWith('/') && !src.startsWith('//')) return 'local';
+  try {
+    return new URL(src).hostname;
+  } catch {
+    return '';
+  }
+}
+
+export function CatalogImage({
+  src,
+  alt,
+  priority = false,
+  fill = false,
+  className,
+  sizes,
+  width,
+  height,
+}: {
+  src: string;
+  alt: string;
+  priority?: boolean;
+  fill?: boolean;
+  className?: string;
+  sizes?: string;
+  width?: number;
+  height?: number;
+}) {
+  const host = imageHost(src);
+  const unoptimized = host !== 'local' && !OPTIMIZED_HOSTS.has(host);
+
+  if (fill) {
+    return (
+      <Image
+        src={src}
+        alt={alt}
+        fill
+        priority={priority}
+        sizes={sizes}
+        className={className}
+        unoptimized={unoptimized}
+      />
+    );
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      width={width ?? 80}
+      height={height ?? 80}
+      priority={priority}
+      className={className}
+      unoptimized={unoptimized}
+    />
+  );
+}

@@ -1,0 +1,40 @@
+import { apiSlice } from '../apiSlice';
+import type { ApiSuccessResponse } from '@/types';
+
+export interface UploadedAsset {
+  url: string;
+  publicId: string;
+  width?: number;
+  height?: number;
+  format?: string;
+  bytes?: number;
+  originalName: string;
+}
+
+export const uploadApi = apiSlice.injectEndpoints({
+  endpoints: (builder) => ({
+    uploadImages: builder.mutation<ApiSuccessResponse<UploadedAsset[]>, File[]>({
+      query: (files) => {
+        const body = new FormData();
+        files.forEach((file) => body.append('files', file));
+        return {
+          url: '/uploads/images',
+          method: 'POST',
+          body,
+        };
+      },
+    }),
+    deleteImages: builder.mutation<
+      ApiSuccessResponse<{ deleted: string[]; skipped: string[] }>,
+      { urls?: string[]; publicIds?: string[] }
+    >({
+      query: (body) => ({
+        url: '/uploads/delete',
+        method: 'POST',
+        body,
+      }),
+    }),
+  }),
+});
+
+export const { useUploadImagesMutation, useDeleteImagesMutation } = uploadApi;

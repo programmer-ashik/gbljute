@@ -1,0 +1,491 @@
+import { z } from 'zod';
+import type { CreateProductRequest, Product, ProductSize } from '@/types';
+import { productImageSrc, refId } from '@/utils/product';
+
+const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Select a valid category');
+
+const optionalUrlList = z.string().refine((value) => {
+  if (!value.trim()) return true;
+  return value.split(',').every((item) => {
+    try {
+      new URL(item.trim());
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}, 'Use valid image URLs, separated by commas');
+
+export const productImageRowSchema = z.object({
+  url: z.string().url('Enter a valid image URL'),
+  altEn: z.string().optional(),
+  altEs: z.string().optional(),
+});
+
+export const productVariantRowSchema = z.object({
+  size: z.enum(['S', 'M', 'L', 'XL', 'ONE']),
+  color: z.string().min(1, 'Color is required'),
+  colorEs: z.string().optional(),
+  colorHex: z.string().min(1, 'Hex code is required'),
+  stock: z.coerce.number().int().min(0, 'Stock cannot be negative'),
+  price: z.coerce.number().positive('Variant price must be positive'),
+  sku: z.string().min(1, 'Variant SKU is required').max(50),
+  weight: z.coerce.number().min(0).optional(),
+  widthCm: z.coerce.number().min(0).optional(),
+  heightCm: z.coerce.number().min(0).optional(),
+  depthCm: z.coerce.number().min(0).optional(),
+  dimensions: z.string().optional(),
+  isPrimary: z.boolean().optional(),
+  imagesText: optionalUrlList.optional(),
+  titleEn: z.string().optional(),
+  titleEs: z.string().optional(),
+  descriptionEn: z.string().optional(),
+  descriptionEs: z.string().optional(),
+  specificationsEn: z.string().optional(),
+  specificationsEs: z.string().optional(),
+  manufacturerEn: z.string().optional(),
+  manufacturerEs: z.string().optional(),
+  materialsEn: z.string().optional(),
+  materialsEs: z.string().optional(),
+});
+
+export const volumeTierRowSchema = z.object({
+  minQty: z.coerce.number().int().min(1),
+  maxQty: z.string().optional(),
+  discountPct: z.coerce.number().min(0).max(100),
+  unitPrice: z.string().optional(),
+});
+
+export const customizationSideRowSchema = z.object({
+  key: z.string().min(1, 'Side key is required').max(40),
+  labelEn: z.string().min(1, 'English label is required'),
+  labelEs: z.string().optional(),
+  extraPrice: z.coerce.number().min(0),
+});
+
+export const productFormSchema = z
+  .object({
+    titleEn: z.string().min(2, 'English name must be at least 2 characters'),
+    titleEs: z.string().optional(),
+    descriptionEn: z.string().min(10, 'English description must be at least 10 characters'),
+    descriptionEs: z.string().optional(),
+    specificationsEn: z.string().optional(),
+    specificationsEs: z.string().optional(),
+    manufacturerEn: z.string().optional(),
+    manufacturerEs: z.string().optional(),
+    materialsEn: z.string().optional(),
+    materialsEs: z.string().optional(),
+    slug: z.string().min(2, 'Slug must be at least 2 characters'),
+    sku: z.string().max(50).optional(),
+    itemCode: z.string().max(40).optional(),
+    autoItemCode: z.boolean(),
+    price: z.coerce.number().positive('Price must be positive'),
+    discountPrice: z.string().optional(),
+    stock: z.coerce.number().int().min(0, 'Stock cannot be negative'),
+    categoryId: objectId,
+    subCategoryId: z.string().optional(),
+    images: z.array(productImageRowSchema).min(1, 'At least one product image is required'),
+    variants: z.array(productVariantRowSchema),
+    metaTitleEn: z.string().optional(),
+    metaTitleEs: z.string().optional(),
+    metaDescriptionEn: z.string().optional(),
+    metaDescriptionEs: z.string().optional(),
+    keywords: z.string().optional(),
+    canonicalUrl: z.string().url('Enter a valid URL').optional().or(z.literal('')),
+    isActive: z.boolean(),
+    isFeatured: z.boolean(),
+    customizationEnabled: z.boolean(),
+    customizationMoq: z.coerce.number().int().min(1),
+    brandedSurcharge: z.coerce.number().min(0),
+    boxUnits: z.coerce.number().int().min(1),
+    boxExtraDiscount: z.coerce.number().min(0).max(100),
+    boxLength: z.coerce.number().min(0),
+    boxWidth: z.coerce.number().min(0),
+    boxHeight: z.coerce.number().min(0),
+    unitType: z.enum(['piece', 'set', 'dozen']),
+    isB2B: z.boolean(),
+    isB2C: z.boolean(),
+    minimumOrderQty: z.coerce.number().int().min(1),
+    hsCode: z.string().max(12).optional(),
+    countryOfOrigin: z.string().max(80).optional(),
+    volumeTiers: z.array(volumeTierRowSchema).min(1),
+    customizationSides: z.array(customizationSideRowSchema).min(1),
+  })
+  .superRefine((values, ctx) => {
+    if (values.variants.length === 0 && !values.sku?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'SKU is required when no variants are added',
+        path: ['sku'],
+      });
+    }
+
+    const discount = values.discountPrice?.trim();
+    if (discount) {
+      const amount = Number(discount);
+      if (Number.isNaN(amount) || amount <= 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Discount must be a positive number',
+          path: ['discountPrice'],
+        });
+      } else if (amount >= values.price) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Discount price must be lower than the base price',
+          path: ['discountPrice'],
+        });
+      }
+    }
+
+    const skus = [
+      values.sku?.trim(),
+      ...values.variants.map((variant) => variant.sku.trim()),
+    ].filter(Boolean);
+    if (new Set(skus).size !== skus.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'SKU values must be unique',
+        path: values.variants.length > 0 ? ['variants', 0, 'sku'] : ['sku'],
+      });
+    }
+  });
+
+export type ProductFormValues = z.infer<typeof productFormSchema>;
+
+export const emptyImageRow = { url: '', altEn: '', altEs: '' };
+
+export const emptyVariantRow = {
+  size: 'ONE' as ProductSize,
+  color: 'Natural',
+  colorEs: 'Natural',
+  colorHex: '#C4A574',
+  stock: 0,
+  price: 0,
+  sku: '',
+  weight: 170,
+  widthCm: 40,
+  heightCm: 58,
+  depthCm: 20,
+  dimensions: '40x58x20cm',
+  isPrimary: false,
+  imagesText: '',
+  titleEn: '',
+  titleEs: '',
+  descriptionEn: '',
+  descriptionEs: '',
+  specificationsEn: '',
+  specificationsEs: '',
+  manufacturerEn: '',
+  manufacturerEs: '',
+  materialsEn: '',
+  materialsEs: '',
+};
+
+export const defaultVolumeTiers = [
+  { minQty: 1, maxQty: '49', discountPct: 0, unitPrice: '' },
+  { minQty: 50, maxQty: '100', discountPct: 15, unitPrice: '' },
+  { minQty: 101, maxQty: '500', discountPct: 25, unitPrice: '' },
+  { minQty: 501, maxQty: '', discountPct: 35, unitPrice: '' },
+];
+
+export const defaultCustomizationSides = [
+  { key: 'front', labelEn: 'Front', labelEs: 'Frente', extraPrice: 0.35 },
+  { key: 'back', labelEn: 'Back', labelEs: 'Reverso', extraPrice: 0.35 },
+];
+
+export const defaultProductFormValues: ProductFormValues = {
+  titleEn: '',
+  titleEs: '',
+  descriptionEn: '',
+  descriptionEs: '',
+  specificationsEn: '',
+  specificationsEs: '',
+  manufacturerEn: '',
+  manufacturerEs: '',
+  materialsEn: '',
+  materialsEs: '',
+  slug: '',
+  sku: '',
+  itemCode: '',
+  autoItemCode: true,
+  price: 0,
+  discountPrice: '',
+  stock: 0,
+  categoryId: '',
+  subCategoryId: '',
+  images: [{ ...emptyImageRow }],
+  variants: [],
+  metaTitleEn: '',
+  metaTitleEs: '',
+  metaDescriptionEn: '',
+  metaDescriptionEs: '',
+  keywords: '',
+  canonicalUrl: '',
+  isActive: true,
+  isFeatured: false,
+  customizationEnabled: true,
+  customizationMoq: 50,
+  brandedSurcharge: 0,
+  boxUnits: 150,
+  boxExtraDiscount: 2,
+  boxLength: 0,
+  boxWidth: 0,
+  boxHeight: 0,
+  unitType: 'piece',
+  isB2B: true,
+  isB2C: true,
+  minimumOrderQty: 1,
+  hsCode: '',
+  countryOfOrigin: 'Bangladesh',
+  volumeTiers: defaultVolumeTiers,
+  customizationSides: defaultCustomizationSides,
+};
+
+const splitUrls = (value?: string): string[] =>
+  (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+export function productToFormValues(product: Product): ProductFormValues {
+  const images = product.images.length
+    ? product.images.map((image) => ({
+        url: productImageSrc(image) ?? '',
+        altEn: typeof image === 'string' ? '' : image.altText?.en ?? '',
+        altEs: typeof image === 'string' ? '' : image.altText?.es ?? '',
+      }))
+    : [{ ...emptyImageRow }];
+
+  return {
+    titleEn: product.translations?.en?.name || product.name,
+    titleEs: product.translations?.es?.name || product.name,
+    descriptionEn: product.translations?.en?.description || product.description || '',
+    descriptionEs: product.translations?.es?.description || '',
+    specificationsEn:
+      product.specifications?.en || product.translations?.en?.specifications || '',
+    specificationsEs:
+      product.specifications?.es || product.translations?.es?.specifications || '',
+    manufacturerEn:
+      product.manufacturer?.en || product.translations?.en?.manufacturer || '',
+    manufacturerEs:
+      product.manufacturer?.es || product.translations?.es?.manufacturer || '',
+    materialsEn: product.materials?.en || product.translations?.en?.materials || '',
+    materialsEs: product.materials?.es || product.translations?.es?.materials || '',
+    slug: product.slug,
+    sku: product.sku ?? product.variants[0]?.sku ?? '',
+    itemCode: product.itemCode ?? '',
+    autoItemCode: !product.itemCode,
+    price: product.basePrice,
+    discountPrice: product.discountPrice ? String(product.discountPrice) : '',
+    stock: product.stock ?? 0,
+    categoryId: refId(product.category),
+    subCategoryId: refId(product.subcategory),
+    images,
+    variants: (product.variants ?? []).map((variant, index) => ({
+      size: variant.size,
+      color: variant.colorName?.en || variant.color,
+      colorEs: variant.colorName?.es || variant.color,
+      colorHex: variant.colorHex || '#C4A574',
+      stock: variant.stock,
+      price: variant.price,
+      sku: variant.sku,
+      weight: variant.weight ?? 170,
+      widthCm: variant.widthCm ?? 40,
+      heightCm: variant.heightCm ?? 58,
+      depthCm: variant.depthCm ?? 20,
+      dimensions: variant.dimensions ?? '',
+      isPrimary: variant.isPrimary ?? index === 0,
+      imagesText: (variant.images ?? [])
+        .map((image) => (typeof image === 'string' ? image : image.url))
+        .join(', '),
+      titleEn: variant.title?.en ?? '',
+      titleEs: variant.title?.es ?? '',
+      descriptionEn: variant.description?.en ?? '',
+      descriptionEs: variant.description?.es ?? '',
+      specificationsEn: variant.specifications?.en ?? '',
+      specificationsEs: variant.specifications?.es ?? '',
+      manufacturerEn: variant.manufacturer?.en ?? '',
+      manufacturerEs: variant.manufacturer?.es ?? '',
+      materialsEn: variant.materials?.en ?? '',
+      materialsEs: variant.materials?.es ?? '',
+    })),
+    metaTitleEn: product.seo?.metaTitle?.en ?? '',
+    metaTitleEs: product.seo?.metaTitle?.es ?? '',
+    metaDescriptionEn: product.seo?.metaDescription?.en ?? '',
+    metaDescriptionEs: product.seo?.metaDescription?.es ?? '',
+    keywords: (product.seo?.keywords ?? []).join(', '),
+    canonicalUrl: product.seo?.canonicalUrl ?? '',
+    isActive: product.isActive,
+    isFeatured: product.isFeatured,
+    customizationEnabled: product.customization?.enabled ?? product.isCustomizable ?? true,
+    customizationMoq: product.customization?.moq ?? 50,
+    brandedSurcharge: product.customization?.brandedSurcharge ?? 0,
+    boxUnits: product.unitsPerBox ?? product.boxPricing?.unitsPerBox ?? 150,
+    boxExtraDiscount: product.boxPricing?.extraDiscountPct ?? 2,
+    boxLength: product.boxSize?.length ?? 0,
+    boxWidth: product.boxSize?.width ?? 0,
+    boxHeight: product.boxSize?.height ?? 0,
+    unitType: product.unitType ?? 'piece',
+    isB2B: product.isB2B ?? true,
+    isB2C: product.isB2C ?? true,
+    minimumOrderQty: product.minimumOrderQty ?? product.customization?.moq ?? 1,
+    hsCode: product.hsCode ?? '',
+    countryOfOrigin: product.countryOfOrigin ?? 'Bangladesh',
+    volumeTiers: product.volumeTiers?.length
+      ? product.volumeTiers.map((tier) => ({
+          minQty: tier.minQty,
+          maxQty: tier.maxQty == null ? '' : String(tier.maxQty),
+          discountPct: tier.discountPct,
+          unitPrice: tier.unitPrice == null ? '' : String(tier.unitPrice),
+        }))
+      : defaultVolumeTiers,
+    customizationSides: product.customization?.sides?.length
+      ? product.customization.sides.map((side) => ({
+          key: side.key,
+          labelEn: side.label?.en || side.key,
+          labelEs: side.label?.es || side.label?.en || side.key,
+          extraPrice: side.extraPrice ?? 0,
+        }))
+      : defaultCustomizationSides,
+  };
+}
+
+export function formValuesToPayload(values: ProductFormValues): CreateProductRequest {
+  const discount = values.discountPrice?.trim();
+  const keywords = values.keywords
+    ? values.keywords
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    : [];
+  const subCategoryId = /^[0-9a-fA-F]{24}$/.test(values.subCategoryId ?? '')
+    ? values.subCategoryId
+    : null;
+  const variants = values.variants.map((variant, index) => ({
+    size: variant.size,
+    color: variant.color.trim(),
+    colorName: {
+      en: variant.color.trim(),
+    },
+    colorHex: variant.colorHex.trim(),
+    stock: variant.stock,
+    price: variant.price,
+    sku: variant.sku.trim(),
+    weight: variant.weight || undefined,
+    widthCm: variant.widthCm || undefined,
+    heightCm: variant.heightCm || undefined,
+    depthCm: variant.depthCm || undefined,
+    dimensions: (() => {
+      const typed = variant.dimensions?.trim();
+      if (typed) return typed;
+      const parts = [variant.widthCm, variant.heightCm, variant.depthCm].filter(
+        (value) => value != null && Number(value) > 0,
+      );
+      return parts.length ? `D:${parts.join('x')}` : undefined;
+    })(),
+    isPrimary: Boolean(variant.isPrimary) || index === 0,
+    images: splitUrls(variant.imagesText),
+    title: {
+      en: variant.titleEn?.trim() || '',
+    },
+    description: {
+      en: variant.descriptionEn?.trim() || '',
+    },
+    specifications: {
+      en: variant.specificationsEn?.trim() || '',
+    },
+    manufacturer: {
+      en: variant.manufacturerEn?.trim() || '',
+    },
+    materials: {
+      en: variant.materialsEn?.trim() || '',
+    },
+  }));
+
+  return {
+    name: values.titleEn.trim(),
+    slug: values.slug.trim(),
+    description: values.descriptionEn.trim(),
+    sku: values.sku?.trim() || variants[0]?.sku,
+    itemCode: values.autoItemCode ? undefined : values.itemCode?.trim() || undefined,
+    isCustomizable: values.customizationEnabled,
+    unitType: values.unitType,
+    boxSize: {
+      length: values.boxLength,
+      width: values.boxWidth,
+      height: values.boxHeight,
+    },
+    unitsPerBox: values.boxUnits,
+    isB2B: values.isB2B,
+    isB2C: values.isB2C,
+    minimumOrderQty: values.minimumOrderQty,
+    hsCode: values.hsCode?.trim() || undefined,
+    countryOfOrigin: values.countryOfOrigin?.trim() || undefined,
+    category: values.categoryId,
+    categoryId: values.categoryId,
+    subcategory: subCategoryId || null,
+    subCategoryId: subCategoryId || null,
+    basePrice: values.price,
+    discountPrice: discount ? Number(discount) : null,
+    stock: variants.length > 0 ? variants.reduce((sum, item) => sum + item.stock, 0) : values.stock,
+    variants: variants.length > 0 ? variants : undefined,
+    images: values.images.map((image) => ({
+      url: image.url.trim(),
+      altText: {
+        en: image.altEn?.trim() || values.titleEn.trim(),
+      },
+    })),
+    title: { en: values.titleEn.trim() },
+    translations: {
+      en: {
+        name: values.titleEn.trim(),
+        description: values.descriptionEn.trim(),
+        specifications: values.specificationsEn?.trim() || '',
+        manufacturer: values.manufacturerEn?.trim() || '',
+        materials: values.materialsEn?.trim() || '',
+      },
+    },
+    specifications: {
+      en: values.specificationsEn?.trim() || '',
+    },
+    manufacturer: {
+      en: values.manufacturerEn?.trim() || '',
+    },
+    materials: {
+      en: values.materialsEn?.trim() || '',
+    },
+    seo: {
+      metaTitle: {
+        en: values.metaTitleEn?.trim() || values.titleEn.trim(),
+      },
+      metaDescription: {
+        en: values.metaDescriptionEn?.trim() || values.descriptionEn.trim(),
+      },
+      keywords,
+      canonicalUrl: values.canonicalUrl?.trim() || undefined,
+    },
+    isActive: values.isActive,
+    isFeatured: values.isFeatured,
+    volumeTiers: values.volumeTiers.map((tier) => ({
+      minQty: tier.minQty,
+      maxQty: tier.maxQty?.trim() ? Number(tier.maxQty) : null,
+      discountPct: tier.discountPct,
+      unitPrice: tier.unitPrice?.trim() ? Number(tier.unitPrice) : null,
+    })),
+    boxPricing: {
+      unitsPerBox: values.boxUnits,
+      extraDiscountPct: values.boxExtraDiscount,
+    },
+    customization: {
+      enabled: values.customizationEnabled,
+      moq: values.customizationMoq,
+      brandedSurcharge: values.brandedSurcharge,
+      sides: values.customizationSides.map((side) => ({
+        key: side.key.trim().toLowerCase().replace(/\s+/g, '-'),
+        label: { en: side.labelEn.trim() },
+        extraPrice: side.extraPrice,
+      })),
+    },
+  } as CreateProductRequest;
+}

@@ -1,0 +1,25 @@
+# Exclude build & dependencies
+node_modules/
+dist/
+build/
+.vite/
+.next/
+out/
+.git/
+
+# Exclude lockfiles & logs
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+*.log
+
+# Exclude static media & assets (Token heavy)
+public/
+*.svg
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.ico
+*.pdf

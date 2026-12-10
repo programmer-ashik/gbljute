@@ -1,0 +1,65 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { DashboardLayout } from '@/layouts/DashboardLayout';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import {
+  CreateProductPage,
+  CategoriesPage,
+  CartsPage,
+  DashboardHomePage,
+  EditProductPage,
+  LoginPage,
+  OrdersPage,
+  ProductDetailPage,
+  ProductsPage,
+  ReviewsPage,
+  SettingsPage,
+  SiteSettingsPage,
+  BannersPage,
+  NavigationPage,
+  CertificatesPage,
+  PartnersPage,
+  BlogAdminPage,
+  UsersPage,
+  TemplatesPage,
+  QuotationsPage,
+  QuotationTemplatePage,
+  ImportCostPage,
+} from '@/pages';
+
+function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<DashboardLayout />}>
+          <Route index element={<DashboardHomePage />} />
+          <Route path="categories" element={<CategoriesPage />} />
+          <Route path="products" element={<ProductsPage />} />
+          <Route path="products/new" element={<CreateProductPage />} />
+          <Route path="products/:id/edit" element={<EditProductPage />} />
+          <Route path="products/:id" element={<ProductDetailPage />} />
+          <Route path="templates" element={<TemplatesPage />} />
+          <Route path="quotations" element={<QuotationsPage />} />
+          <Route path="quotations/template" element={<QuotationTemplatePage />} />
+          <Route path="import-cost" element={<ImportCostPage />} />
+          <Route path="orders" element={<OrdersPage />} />
+          <Route path="users" element={<UsersPage />} />
+          <Route path="carts" element={<CartsPage />} />
+          <Route path="reviews" element={<ReviewsPage />} />
+          <Route path="website" element={<SiteSettingsPage />} />
+          <Route path="website/nav" element={<NavigationPage />} />
+          <Route path="website/banners" element={<BannersPage />} />
+          <Route path="website/blog" element={<BlogAdminPage />} />
+          <Route path="website/certificates" element={<CertificatesPage />} />
+          <Route path="website/partners" element={<PartnersPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export default App;

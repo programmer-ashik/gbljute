@@ -1,0 +1,171 @@
+import mongoose, { Schema, Document } from "mongoose";
+
+export type UnitType = "piece" | "set" | "dozen";
+export type QuotationStatus = "draft" | "pending" | "reviewed" | "sent" | "approved" | "rejected";
+
+export interface IQuotationClient {
+  name: string;
+  email: string;
+  phone?: string;
+  company?: string;
+  address?: string;
+  taxId?: string;
+}
+
+export interface IQuotationItem {
+  product: mongoose.Types.ObjectId;
+  name: string;
+  itemCode?: string;
+  image?: string;
+  materials?: string;
+  itemSize?: string;
+  unitsPerCtn?: number;
+  fortyHqCapacity?: number;
+  quantity: number;
+  unitType: UnitType;
+  unitPrice: number;
+  lineTotal: number;
+  cbmPerUnit: number;
+  lineCbm: number;
+  notes?: string;
+  customDesign?: {
+    template?: mongoose.Types.ObjectId;
+    previewUrl?: string;
+    colors?: string[];
+    position?: string;
+  };
+}
+
+export interface ICostBreakdown {
+  subtotal: number;
+  shippingCost: number;
+  insuranceCost: number;
+  customsDuty: number;
+  vatAmount: number;
+  handlingFees: number;
+  agentCommission: number;
+  totalCost: number;
+}
+
+export interface IShippingDetails {
+  method: "sea" | "air" | "rail";
+  containerType?: "twentyFoot" | "fortyFoot";
+  totalCBM: number;
+  boxesRequired?: number;
+  estimatedDelivery?: string;
+}
+
+export interface IQuotation extends Document {
+  quotationNumber: string;
+  client: IQuotationClient;
+  items: IQuotationItem[];
+  subtotal: number;
+  totalCbm: number;
+  total: number;
+  costBreakdown?: ICostBreakdown;
+  shippingDetails?: IShippingDetails;
+  currency: "USD" | "EUR";
+  notes?: string;
+  status: QuotationStatus;
+  validUntil?: Date;
+  pdfUrl?: string;
+  designFiles: Array<{ url: string; name?: string }>;
+  createdBy?: mongoose.Types.ObjectId;
+  reviewedBy?: mongoose.Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const clientSchema = new Schema<IQuotationClient>(
+  {
+    name: { type: String, required: true, trim: true },
+    email: { type: String, required: true, trim: true, lowercase: true },
+    phone: { type: String, trim: true },
+    company: { type: String, trim: true },
+    address: { type: String, trim: true },
+    taxId: { type: String, trim: true },
+  },
+  { _id: false },
+);
+
+const itemSchema = new Schema<IQuotationItem>(
+  {
+    product: { type: Schema.Types.ObjectId, ref: "Product", required: true },
+    name: { type: String, required: true },
+    itemCode: { type: String, trim: true },
+    image: { type: String, trim: true },
+    materials: { type: String, trim: true },
+    itemSize: { type: String, trim: true },
+    unitsPerCtn: { type: Number, min: 0 },
+    fortyHqCapacity: { type: Number, min: 0 },
+    quantity: { type: Number, required: true, min: 1 },
+    unitType: { type: String, enum: ["piece", "set", "dozen"], default: "piece" },
+    unitPrice: { type: Number, required: true, min: 0 },
+    lineTotal: { type: Number, required: true, min: 0 },
+    cbmPerUnit: { type: Number, default: 0, min: 0 },
+    lineCbm: { type: Number, default: 0, min: 0 },
+    notes: { type: String, trim: true },
+    customDesign: {
+      template: { type: Schema.Types.ObjectId, ref: "DesignTemplate" },
+      previewUrl: { type: String },
+      colors: [{ type: String }],
+      position: { type: String },
+    },
+  },
+  { _id: false },
+);
+
+const quotationSchema = new Schema<IQuotation>(
+  {
+    quotationNumber: { type: String, required: true, unique: true, index: true },
+    client: { type: clientSchema, required: true },
+    items: { type: [itemSchema], default: [] },
+    subtotal: { type: Number, default: 0, min: 0 },
+    totalCbm: { type: Number, default: 0, min: 0 },
+    total: { type: Number, default: 0, min: 0 },
+    currency: { type: String, enum: ["USD", "EUR"], default: "EUR" },
+    costBreakdown: {
+      subtotal: { type: Number, default: 0 },
+      shippingCost: { type: Number, default: 0 },
+      insuranceCost: { type: Number, default: 0 },
+      customsDuty: { type: Number, default: 0 },
+      vatAmount: { type: Number, default: 0 },
+      handlingFees: { type: Number, default: 0 },
+      agentCommission: { type: Number, default: 0 },
+      totalCost: { type: Number, default: 0 },
+    },
+    shippingDetails: {
+      method: { type: String, enum: ["sea", "air", "rail"], default: "sea" },
+      containerType: { type: String, enum: ["twentyFoot", "fortyFoot"] },
+      totalCBM: { type: Number, default: 0 },
+      boxesRequired: { type: Number, default: 0 },
+      estimatedDelivery: { type: String, trim: true },
+    },
+    notes: { type: String, trim: true },
+    designFiles: {
+      type: [
+        {
+          url: { type: String, required: true },
+          name: { type: String, trim: true },
+        },
+      ],
+      default: [],
+    },
+    status: {
+      type: String,
+      enum: ["draft", "pending", "reviewed", "sent", "approved", "rejected"],
+      default: "pending",
+      index: true,
+    },
+    validUntil: { type: Date },
+    pdfUrl: { type: String },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User" },
+    reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  },
+  { timestamps: true },
+);
+
+quotationSchema.index({ "client.email": 1, createdAt: -1 });
+quotationSchema.index({ status: 1, createdAt: -1 });
+
+export const Quotation = mongoose.model<IQuotation>("Quotation", quotationSchema);

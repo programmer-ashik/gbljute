@@ -1,0 +1,433 @@
+import { translate } from "@vitalets/google-translate-api";
+import PQueue from "p-queue";
+import logger from "../config/logger.js";
+import {
+  DEFAULT_LOCALE,
+  emptyLocaleMap,
+  SUPPORTED_LOCALES,
+  type LocaleMap,
+  type SupportedLocale,
+} from "../constants/locales.js";
+
+const CHUNK_SIZE = 4500;
+/** Keep requests slow enough to avoid Google Translate IP rate limits. */
+const queue = new PQueue({ concurrency: 1, interval: 1500, intervalCap: 1 });
+const cache = new Map<string, string>();
+
+const cacheKey = (text: string, from: SupportedLocale, to: SupportedLocale) =>
+  `${from}:${to}:${text}`;
+
+async function translateWithMyMemory(
+  text: string,
+  from: SupportedLocale,
+  to: SupportedLocale,
+): Promise<string> {
+  const MM_CHUNK = 450;
+  if (text.length > MM_CHUNK) {
+    const parts: string[] = [];
+    for (let index = 0; index < text.length; index += MM_CHUNK) {
+      parts.push(text.slice(index, index + MM_CHUNK));
+    }
+    const chunks: string[] = [];
+    for (const part of parts) {
+      chunks.push(await translateWithMyMemory(part, from, to));
+    }
+    return chunks.join("");
+  }
+
+  const url = new URL("https://api.mymemory.translated.net/get");
+  url.searchParams.set("q", text);
+  url.searchParams.set("langpair", `${from}|${to}`);
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`MyMemory HTTP ${response.status}`);
+  }
+  const payload = (await response.json()) as {
+    responseData?: { translatedText?: string };
+    responseStatus?: number | string;
+  };
+  const translated = payload.responseData?.translatedText?.trim();
+  const status = Number(payload.responseStatus);
+  if (!translated || (status && status !== 200)) {
+    throw new Error("MyMemory translation unavailable");
+  }
+  return translated;
+}
+
+async function translateChunk(
+  text: string,
+  from: SupportedLocale,
+  to: SupportedLocale,
+): Promise<string> {
+  try {
+    const result = await translate(text, { from, to });
+    const translated = result.text?.trim();
+    if (translated) return translated;
+  } catch (error) {
+    const message = (error as Error).message || "";
+    if (!/too many requests|429|rate/i.test(message)) {
+      throw error;
+    }
+    logger.warn(
+      `Google Translate ${from}->${to} rate-limited; trying MyMemory fallback`,
+    );
+  }
+
+  return translateWithMyMemory(text, from, to);
+}
+
+export async function translateText(
+  text: string,
+  from: SupportedLocale,
+  to: SupportedLocale,
+): Promise<string> {
+  const source = text.trim();
+  if (!source || from === to) return text;
+  const key = cacheKey(source, from, to);
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  const attempt = async (retries: number): Promise<string> => {
+    try {
+      let translated: string;
+      if (source.length <= CHUNK_SIZE) {
+        translated = (await queue.add(() => translateChunk(source, from, to))) as string;
+      } else {
+        const parts: string[] = [];
+        for (let index = 0; index < source.length; index += CHUNK_SIZE) {
+          parts.push(source.slice(index, index + CHUNK_SIZE));
+        }
+        const chunks: string[] = [];
+        for (const part of parts) {
+          chunks.push((await queue.add(() => translateChunk(part, from, to))) as string);
+        }
+        translated = chunks.join("");
+      }
+      cache.set(key, translated);
+      return translated;
+    } catch (error) {
+      const message = (error as Error).message || "";
+      if (retries > 0 && /too many requests|429|rate|unavailable|timeout/i.test(message)) {
+        const waitMs = 4000 * (5 - retries);
+        logger.warn(
+          `Translation ${from}->${to} rate-limited; retrying in ${waitMs}ms (${retries} left)`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        return attempt(retries - 1);
+      }
+      logger.warn(
+        `Translation ${from}->${to} failed: ${message}. Using source text.`,
+      );
+      return text;
+    }
+  };
+
+  return attempt(4);
+}
+
+export const resolveSourceLocale = (
+  values: Partial<LocaleMap> | undefined,
+  fallbackText?: string,
+  fallbackLocale: SupportedLocale = DEFAULT_LOCALE,
+): { text: string; from: SupportedLocale } | null => {
+  if (values?.[fallbackLocale]?.trim()) {
+    return { text: values[fallbackLocale]!.trim(), from: fallbackLocale };
+  }
+  if (values) {
+    for (const locale of SUPPORTED_LOCALES) {
+      const value = values[locale]?.trim();
+      if (value) return { text: value, from: locale };
+    }
+  }
+  if (fallbackText?.trim()) {
+    return { text: fallbackText.trim(), from: fallbackLocale };
+  }
+  return null;
+};
+
+/**
+ * Product-style input: keep English (or source) plus only *distinct* manual
+ * localizations. Drop empty values and English-mirrored placeholders that the
+ * admin UI often copies into every locale key.
+ */
+export const toSourceLocaleInput = (
+  provided?: Partial<LocaleMap> | null,
+  preferredSource: SupportedLocale = DEFAULT_LOCALE,
+): Partial<LocaleMap> => {
+  if (!provided) return {};
+  const source = resolveSourceLocale(provided, undefined, preferredSource);
+  if (!source) return {};
+
+  const input: Partial<LocaleMap> = { [source.from]: source.text };
+  for (const locale of SUPPORTED_LOCALES) {
+    if (locale === source.from) continue;
+    const value = provided[locale]?.trim();
+    if (value && value !== source.text) {
+      input[locale] = value;
+    }
+  }
+  return input;
+};
+
+/**
+ * True when a locale value is a real manual localization (not empty and not a
+ * verbatim copy of the source-language text).
+ */
+const isDistinctLocalization = (
+  value: string | undefined,
+  sourceText: string,
+  locale: SupportedLocale,
+  sourceLocale: SupportedLocale,
+) => {
+  const trimmed = value?.trim();
+  if (!trimmed) return false;
+  if (locale === sourceLocale) return true;
+  return trimmed !== sourceText.trim();
+};
+
+export async function fillLocaleMap(
+  provided: Partial<LocaleMap> | undefined,
+  fallbackText?: string,
+  fallbackLocale: SupportedLocale = DEFAULT_LOCALE,
+  existing?: Partial<LocaleMap>,
+  refresh = false,
+): Promise<LocaleMap> {
+  const map = emptyLocaleMap();
+  const normalized = toSourceLocaleInput(provided, fallbackLocale);
+  const source = resolveSourceLocale(normalized, fallbackText, fallbackLocale);
+  if (!source) {
+    return { ...map, ...(existing ?? {}) };
+  }
+
+  const sourceText = source.text.trim();
+  map[source.from] = sourceText;
+
+  // Translate locales one-by-one (same queue as products) to avoid 429 bursts.
+  for (const locale of SUPPORTED_LOCALES) {
+    if (locale === source.from) continue;
+
+    const explicit = normalized[locale]?.trim();
+    if (isDistinctLocalization(explicit, sourceText, locale, source.from)) {
+      map[locale] = explicit as string;
+      continue;
+    }
+
+    if (
+      !refresh &&
+      isDistinctLocalization(existing?.[locale], sourceText, locale, source.from)
+    ) {
+      map[locale] = existing![locale] as string;
+      continue;
+    }
+
+    try {
+      map[locale] = await translateText(source.text, source.from, locale);
+    } catch (error) {
+      logger.warn(
+        `fillLocaleMap ${source.from}->${locale} failed: ${(error as Error).message}. Keeping source text.`,
+      );
+      map[locale] = source.text;
+    }
+  }
+
+  return map;
+}
+
+/**
+ * Expand an English (or partial) localized object into all supported locales.
+ * Same behavior products use via buildFieldTranslations / expandFromEnglish.
+ */
+export async function expandFromEnglish(
+  provided?: Partial<LocaleMap> | null,
+  existing?: Partial<LocaleMap> | null,
+  options: { refresh?: boolean; fallback?: string } = {},
+): Promise<LocaleMap> {
+  const normalized = toSourceLocaleInput(provided);
+  const en =
+    normalized.en?.trim() ||
+    options.fallback?.trim() ||
+    existing?.en?.trim() ||
+    "";
+
+  const refresh =
+    options.refresh ??
+    Boolean(en && existing?.en?.trim() && existing.en.trim() !== en);
+
+  return fillLocaleMap(
+    { ...normalized, ...(en ? { en } : {}) },
+    en || undefined,
+    DEFAULT_LOCALE,
+    existing ?? undefined,
+    refresh,
+  );
+}
+
+export async function expandLocalizedFields<
+  T extends Record<string, Partial<LocaleMap> | undefined | null>,
+>(
+  fields: T,
+  existing?: Partial<Record<keyof T, Partial<LocaleMap> | null | undefined>>,
+): Promise<Record<keyof T, LocaleMap>> {
+  const result = {} as Record<keyof T, LocaleMap>;
+  // Sequential like product buildFieldTranslations (title → description → seo).
+  for (const key of Object.keys(fields) as Array<keyof T>) {
+    result[key] = await expandFromEnglish(
+      fields[key] as Partial<LocaleMap> | null | undefined,
+      existing?.[key] as Partial<LocaleMap> | null | undefined,
+    );
+  }
+  return result;
+}
+
+export type ProductFieldTranslations = {
+  title: LocaleMap;
+  description: LocaleMap;
+  seoTitle: LocaleMap;
+};
+
+const sourceChanged = (
+  provided: Partial<LocaleMap> | undefined,
+  fallbackText: string | undefined,
+  fallbackLocale: SupportedLocale,
+  existing?: Partial<LocaleMap>,
+) => {
+  const source = resolveSourceLocale(
+    toSourceLocaleInput(provided, fallbackLocale),
+    fallbackText,
+    fallbackLocale,
+  );
+  if (!source) return false;
+  if (!existing?.[source.from]?.trim()) return true;
+  return existing[source.from]!.trim() !== source.text.trim();
+};
+
+export async function buildFieldTranslations(input: {
+  title?: Partial<LocaleMap>;
+  description?: Partial<LocaleMap>;
+  seoTitle?: Partial<LocaleMap>;
+  primaryTitle?: string;
+  primaryDescription?: string;
+  sourceLocale?: SupportedLocale;
+  existing?: {
+    title?: Partial<LocaleMap>;
+    description?: Partial<LocaleMap>;
+    seoTitle?: Partial<LocaleMap>;
+  };
+}): Promise<ProductFieldTranslations> {
+  const sourceLocale = input.sourceLocale ?? DEFAULT_LOCALE;
+  const refreshTitle = sourceChanged(
+    input.title,
+    input.primaryTitle,
+    sourceLocale,
+    input.existing?.title,
+  );
+  const refreshDescription = sourceChanged(
+    input.description,
+    input.primaryDescription,
+    sourceLocale,
+    input.existing?.description,
+  );
+  const title = await fillLocaleMap(
+    toSourceLocaleInput(input.title, sourceLocale),
+    input.primaryTitle,
+    sourceLocale,
+    input.existing?.title,
+    refreshTitle,
+  );
+  const description = await fillLocaleMap(
+    toSourceLocaleInput(input.description, sourceLocale),
+    input.primaryDescription,
+    sourceLocale,
+    input.existing?.description,
+    refreshDescription,
+  );
+  const seoSource = SUPPORTED_LOCALES.some((locale) => input.seoTitle?.[locale]?.trim())
+    ? toSourceLocaleInput(input.seoTitle, sourceLocale)
+    : title;
+  const seoTitle = await fillLocaleMap(
+    seoSource,
+    title[sourceLocale] || input.primaryTitle,
+    sourceLocale,
+    input.existing?.seoTitle,
+    refreshTitle,
+  );
+  return { title, description, seoTitle };
+}
+
+export type BlogFieldTranslations = {
+  title: LocaleMap;
+  excerpt: LocaleMap;
+  body: LocaleMap;
+};
+
+/**
+ * Blog auto-translate — same pipeline as product buildFieldTranslations:
+ * translate title → excerpt → body into all 5 supported locales before save.
+ */
+export async function buildBlogTranslations(input: {
+  title?: Partial<LocaleMap> | null;
+  excerpt?: Partial<LocaleMap> | null;
+  body?: Partial<LocaleMap> | null;
+  existing?: {
+    title?: Partial<LocaleMap> | null;
+    excerpt?: Partial<LocaleMap> | null;
+    body?: Partial<LocaleMap> | null;
+  };
+}): Promise<BlogFieldTranslations> {
+  const titleInput = toSourceLocaleInput(input.title);
+  const excerptInput = toSourceLocaleInput(input.excerpt);
+  const bodyInput = toSourceLocaleInput(input.body);
+
+  const refreshTitle = sourceChanged(
+    titleInput,
+    titleInput.en,
+    DEFAULT_LOCALE,
+    input.existing?.title ?? undefined,
+  );
+  const refreshExcerpt = sourceChanged(
+    excerptInput,
+    excerptInput.en,
+    DEFAULT_LOCALE,
+    input.existing?.excerpt ?? undefined,
+  );
+  const refreshBody = sourceChanged(
+    bodyInput,
+    bodyInput.en,
+    DEFAULT_LOCALE,
+    input.existing?.body ?? undefined,
+  );
+
+  const title = await fillLocaleMap(
+    titleInput,
+    titleInput.en,
+    DEFAULT_LOCALE,
+    input.existing?.title ?? undefined,
+    refreshTitle,
+  );
+  const excerpt = await fillLocaleMap(
+    excerptInput,
+    excerptInput.en,
+    DEFAULT_LOCALE,
+    input.existing?.excerpt ?? undefined,
+    refreshExcerpt,
+  );
+  const body = await fillLocaleMap(
+    bodyInput,
+    bodyInput.en,
+    DEFAULT_LOCALE,
+    input.existing?.body ?? undefined,
+    refreshBody,
+  );
+
+  return { title, excerpt, body };
+}
+
+export const inferSourceLocale = (
+  maps: Array<Partial<LocaleMap> | undefined>,
+): SupportedLocale => {
+  for (const map of maps) {
+    const source = resolveSourceLocale(map);
+    if (source) return source.from;
+  }
+  return DEFAULT_LOCALE;
+};
