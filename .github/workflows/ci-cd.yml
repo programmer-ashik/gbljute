@@ -3,7 +3,7 @@ name: Deploy gbljute to VPS
 on:
   push:
     branches:
-      - main
+      - staging
 
 jobs:
   deploy:
