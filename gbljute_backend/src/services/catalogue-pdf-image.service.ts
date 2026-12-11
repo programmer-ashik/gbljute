@@ -34,7 +34,8 @@ export async function loadPdfImage(raw: string): Promise<string | undefined> {
       lookup: (hostname, _options, callback) => {
         void lookup(hostname, { all: true }).then(addresses => {
           const safe = addresses.find(row => isPublicImageAddress(row.address));
-          if (!safe) callback(new Error('PDF image host does not resolve to a public address'), '', 4);
+          if (!safe) callback(new Error('PDF image host does not resolve to a public address'), _options.all ? [] : '', 4);
+          else if (_options.all) callback(null, [safe]);
           else callback(null, safe.address, safe.family);
         }).catch(error => callback(error as Error, _options.all ? [] : '', 4));
       },
