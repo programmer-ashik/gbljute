@@ -16,7 +16,7 @@ export async function catalogueQrUrl(target:QrTarget, language:SupportedLocale, 
     if(!sku)throw new ApiError(400,'SKU required');
     await readCatalogue({sort:'name',page:1,limit:1},language,sku);
   }
-  const path=target==='product'?`/catalogue/variants/${encodeURIComponent(sku!)}`:target==='pdf'?'/api/v1/catalogue/pdf':'/catalogue';
+  const path=target==='product'?`/catalogue/variants/${encodeURIComponent(sku!)}`:target==='pdf'?'/api/v1/catalogue/export-pdf':'/catalogue';
   const url=new URL(path,base);
   if(category && target!=='product')url.searchParams.set('category',category);
   if(code)url.searchParams.set('qr',code);

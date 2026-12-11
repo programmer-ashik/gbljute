@@ -54,6 +54,46 @@ export interface IQuotationPdfTemplate {
   accentColor: string;
 }
 
+export interface ICataloguePdfTemplate {
+  coverTitle: string;
+  coverSubtitle: string;
+  introduction: string;
+  serviceTitle: string;
+  serviceText: string;
+  backTitle: string;
+  backText: string;
+  backContactLine: string;
+  backLinkLabel: string;
+  selectedCategories: string[];
+  accentColor: string;
+}
+
+export interface ICatalogueSettings {
+  cover: { yearLabel: string; mainTitle: string; subtitle: string; heroImage: string; leftDecorImage: string; rightDecorImage: string; footerBrand: string; footerEmail: string; footerAddress: string };
+  overview: { blocks: { titleHighlight: string; titleRest: string; description: string; image: string; bgVariant: "cream" | "sand" }[] };
+  contactPage: { title: string; subtitle: string; email: string; phone: string; website: string; address: string; secondaryInfo: string; bannerImage: string };
+}
+
+export const defaultCatalogueSettings = (): ICatalogueSettings => ({
+  cover: { yearLabel: "", mainTitle: "E-Catalogue", subtitle: "Jute and seagrass collection", heroImage: "", leftDecorImage: "", rightDecorImage: "", footerBrand: "GBL JUTE · NATURAL FIBER", footerEmail: "", footerAddress: "" },
+  overview: { blocks: [] },
+  contactPage: { title: "Let's create together", subtitle: "Contact our team to discuss the products and specifications for your project.", email: "", phone: "", website: "gbljute.com", address: "", secondaryInfo: "", bannerImage: "" },
+});
+
+export const defaultCataloguePdfTemplate = (): ICataloguePdfTemplate => ({
+  coverTitle: "E-Catalogue",
+  coverSubtitle: "Jute and seagrass collection",
+  introduction: "Explore the published product families and their available specifications.",
+  serviceTitle: "Product options and customisation",
+  serviceText: "Contact our team to discuss product options and customisation. Final specifications and feasibility are confirmed before quotation.",
+  backTitle: "Let's create together",
+  backText: "Contact our team to discuss the products and specifications for your project.",
+  backContactLine: "GBL Jute · Product enquiries",
+  backLinkLabel: "Contact us",
+  selectedCategories: ["bags", "tote-bags", "rugs", "seagrass-home-decor", "jute-home-decor"],
+  accentColor: "#223b33",
+});
+
 export interface IFxRates {
   /** EUR received for 1 USDT. */
   usdtToEur: number;
@@ -71,6 +111,8 @@ export interface IAppSettings extends Document {
   importConfig: IImportLiteConfig;
   emailConfig: IEmailConfig;
   quotationPdfTemplate: IQuotationPdfTemplate;
+  cataloguePdfTemplate?: ICataloguePdfTemplate;
+  catalogueSettings?: ICatalogueSettings;
   fxRates: IFxRates;
   createdAt: Date;
   updatedAt: Date;
@@ -122,6 +164,31 @@ const settingsSchema = new Schema<IAppSettings>(
       gbpPerEur: { type: Number, default: 0.86, min: 0.0001 },
       usdtWalletAddress: { type: String, default: "", trim: true },
       updatedAt: { type: Date },
+    },
+    cataloguePdfTemplate: {
+      coverTitle: { type: String, default: "E-Catalogue" },
+      coverSubtitle: { type: String, default: "Jute and seagrass collection" },
+      introduction: { type: String, default: "Explore the published product families and their available specifications." },
+      serviceTitle: { type: String, default: "Product options and customisation" },
+      serviceText: { type: String, default: "Contact our team to discuss product options and customisation. Final specifications and feasibility are confirmed before quotation." },
+      backTitle: { type: String, default: "Let's create together" },
+      backText: { type: String, default: "Contact our team to discuss the products and specifications for your project." },
+      backContactLine: { type: String, default: "GBL Jute · Product enquiries" },
+      backLinkLabel: { type: String, default: "Contact us" },
+      selectedCategories: { type: [String], default: () => defaultCataloguePdfTemplate().selectedCategories },
+      accentColor: { type: String, default: "#223b33" },
+    },
+    catalogueSettings: {
+      cover: {
+        yearLabel: { type: String, default: "" }, mainTitle: { type: String, default: "E-Catalogue" }, subtitle: { type: String, default: "Jute and seagrass collection" },
+        heroImage: { type: String, default: "" }, leftDecorImage: { type: String, default: "" }, rightDecorImage: { type: String, default: "" },
+        footerBrand: { type: String, default: "GBL JUTE · NATURAL FIBER" }, footerEmail: { type: String, default: "" }, footerAddress: { type: String, default: "" },
+      },
+      overview: { blocks: { type: [new Schema({ titleHighlight: String, titleRest: String, description: String, image: String, bgVariant: { type: String, enum: ["cream", "sand"], default: "cream" } }, { _id: false })], default: [] } },
+      contactPage: {
+        title: { type: String, default: "Let's create together" }, subtitle: { type: String, default: "Contact our team to discuss the products and specifications for your project." },
+        email: { type: String, default: "" }, phone: { type: String, default: "" }, website: { type: String, default: "gbljute.com" }, address: { type: String, default: "" }, secondaryInfo: { type: String, default: "" }, bannerImage: { type: String, default: "" },
+      },
     },
     quotationPdfTemplate: {
       companyName: { type: String, default: "GBL Jute" },
@@ -202,6 +269,8 @@ export const defaultAppSettings = () => ({
     adminEmail: "",
   },
   quotationPdfTemplate: defaultQuotationPdfTemplate(),
+  cataloguePdfTemplate: defaultCataloguePdfTemplate(),
+  catalogueSettings: defaultCatalogueSettings(),
   fxRates: {
     usdtToEur: 0.92,
     usdPerEur: 1.08,

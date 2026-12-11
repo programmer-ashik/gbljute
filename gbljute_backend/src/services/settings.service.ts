@@ -2,6 +2,8 @@ import {
   AppSettings,
   defaultAppSettings,
   defaultQuotationPdfTemplate,
+  defaultCataloguePdfTemplate,
+  type ICataloguePdfTemplate,
   type IAppSettings,
   type IQuotationPdfTemplate,
 } from "../models/settings.model.js";
@@ -61,6 +63,13 @@ export class SettingsService {
       return existing;
     }
     return AppSettings.create(defaultAppSettings());
+  }
+
+  async updateCataloguePdfTemplate(body: Partial<ICataloguePdfTemplate>) {
+    const settings = await this.get();
+    settings.cataloguePdfTemplate = { ...defaultCataloguePdfTemplate(), ...settings.cataloguePdfTemplate, ...body };
+    await settings.save();
+    return settings;
   }
 
   async updateBusiness(body: { b2b: boolean; b2c: boolean }) {

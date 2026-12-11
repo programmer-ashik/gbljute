@@ -128,6 +128,7 @@ export {
   useUpdateEmailConfigMutation,
   useUpdateFxRatesMutation,
   useUpdateQuotationPdfTemplateMutation,
+  useUpdateCataloguePdfTemplateMutation,
   useGetImportConfigQuery,
   useUpdateImportConfigMutation,
   useUpsertDutyRateMutation,

@@ -9,6 +9,11 @@ export class SettingsController {
     res.status(200).json({ success: true, data });
   });
 
+  updateCataloguePdfTemplate = asyncHandler(async (req: Request, res: Response) => {
+    const data = await settingsService.updateCataloguePdfTemplate(req.body);
+    res.status(200).json({ success: true, data });
+  });
+
   updateBusiness = asyncHandler(async (req: Request, res: Response) => {
     const data = await settingsService.updateBusiness(req.body);
     res.status(200).json({ success: true, data });

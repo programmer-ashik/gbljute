@@ -19,4 +19,5 @@ export { BlogAdminPage } from './cms/BlogAdminPage';
 export { TemplatesPage } from './TemplatesPage';
 export { QuotationsPage } from './QuotationsPage';
 export { QuotationTemplatePage } from './QuotationTemplatePage';
+export { FrontTemplatesPage } from './FrontTemplatesPage';
 export { ImportCostPage } from './ImportCostPage';

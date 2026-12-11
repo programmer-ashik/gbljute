@@ -76,7 +76,7 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
   ]) : [[], [], [], []];
   const cleanValues = (values: unknown[]) => values.filter((v): v is string => typeof v === "string" && !!v.trim()).sort((a,b)=>a.localeCompare(b));
   const [products, total] = await Promise.all([
-    Product.find(filter).select("name slug translations images variants.sku variants.stock variants.color variants.colorName variants.size variants.weight variants.images variants.specifications variants.widthCm variants.heightCm variants.depthCm variants.attributes category subcategory minimumOrderQty materials leadTimeDays hsCode description specifications packagingNotes careInstructions gsm countryOfOrigin isCustomizable isFeatured createdAt")
+    Product.find(filter).select("name itemCode slug translations images variants.sku variants.title variants.stock variants.color variants.colorName variants.size variants.weight variants.images variants.specifications variants.widthCm variants.heightCm variants.depthCm variants.attributes category subcategory minimumOrderQty materials leadTimeDays hsCode description specifications packagingNotes careInstructions gsm countryOfOrigin isCustomizable isFeatured createdAt")
       .sort(input.sort === "name" ? { name: 1, _id: 1 } : { createdAt: -1, _id: 1 })
       .skip((input.page - 1) * input.limit).limit(input.limit).lean(), Product.countDocuments(filter),
   ]);
@@ -85,7 +85,7 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
     const entry = byId.get(String(product.subcategory ?? product.category));
     const img = product.images?.[0];
     return {
-      id: String(product._id), name: product.translations?.title?.[language] || product.name,
+      id: String(product._id), itemCode: product.itemCode, name: product.translations?.title?.[language] || product.name,
       family: entry?.family, category: entry?.row.slug, image: typeof img === "string" ? img : img?.url,
       moq: product.minimumOrderQty, leadTimeDays: product.leadTimeDays, hsCode: product.hsCode,
       materials: product.materials?.[language] || product.materials?.en,
@@ -105,7 +105,8 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
         (input.minWeight == null || (v.weight ?? -1) >= input.minWeight * 1000) &&
         (input.maxWeight == null || (v.weight ?? Infinity) <= input.maxWeight * 1000) &&
         (!input.available || v.stock > 0)).map(v => ({
-        sku: v.sku, size: v.size, image: typeof v.images?.[0] === "string" ? v.images[0] : v.images?.[0]?.url,
+        sku: v.sku, title: v.title?.[language] || v.title?.en, size: v.size, image: typeof v.images?.[0] === "string" ? v.images[0] : v.images?.[0]?.url,
+        images: (v.images ?? []).map(image => typeof image === "string" ? image : image.url), stockStatus: v.stock > 0 ? "in_stock" : "inquire",
         specifications: v.specifications?.[language] || v.specifications?.en,
         weightKg: v.weight == null ? undefined : v.weight / 1000, color: v.colorName?.[language] || v.color,
         widthCm: v.widthCm, heightCm: v.heightCm, depthCm: v.depthCm,

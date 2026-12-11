@@ -96,3 +96,19 @@ export const settingsIdSchema = z.object({
 });
 
 export { booleanQuery };
+
+export const updateCataloguePdfTemplateSchema = z.object({
+  body: z.object({
+    coverTitle: z.string().trim().min(1).max(100).optional(),
+    coverSubtitle: z.string().trim().max(180).optional(),
+    introduction: z.string().trim().max(1200).optional(),
+    serviceTitle: z.string().trim().max(100).optional(),
+    serviceText: z.string().trim().max(1600).optional(),
+    backTitle: z.string().trim().min(1).max(100).optional(),
+    backText: z.string().trim().max(1200).optional(),
+    backContactLine: z.string().trim().max(180).optional(),
+    backLinkLabel: z.string().trim().min(1).max(80).optional(),
+    selectedCategories: z.array(z.enum(["bags", "tote-bags", "rugs", "seagrass-home-decor", "jute-home-decor"])).min(1).max(5).optional(),
+    accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  }).strict(),
+});

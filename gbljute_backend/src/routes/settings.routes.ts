@@ -7,6 +7,7 @@ import { writeLimiter } from "../middlewares/rate-limit.middleware.js";
 import {
   nextItemCodeQuerySchema,
   updateBusinessModeSchema,
+  updateCataloguePdfTemplateSchema,
   updateContainerSettingsSchema,
   updateEmailConfigSchema,
   updateFxRatesSchema,
@@ -74,6 +75,12 @@ router.patch(
   ...adminWrite,
   validate(updateEmailConfigSchema),
   settingsController.updateEmailConfig,
+);
+router.patch(
+  "/catalogue-template",
+  ...adminWrite,
+  validate(updateCataloguePdfTemplateSchema),
+  settingsController.updateCataloguePdfTemplate,
 );
 router.patch(
   "/quotation-template",

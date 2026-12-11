@@ -15,6 +15,7 @@ export interface ICategoryTranslation {
 export type ICategoryTranslations = Record<SupportedLocale, ICategoryTranslation>;
 
 export interface ICategory extends Document {
+  heroSection?: { title: string; subtitle: string; description: string; imageUrl: string; enabled: boolean };
   previousSlugs?: string[];
   attributeDefinitions?: import("../constants/product-families.js").FamilyField[];
   name: string;
@@ -56,6 +57,7 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
     parentCategory: { type: Schema.Types.ObjectId, ref: "Category", default: null },
     icon: { type: String },
     image: { type: String },
+    heroSection: { title: { type: String, default: "" }, subtitle: { type: String, default: "" }, description: { type: String, default: "" }, imageUrl: { type: String, default: "" }, enabled: { type: Boolean, default: true } },
     translations: {
       en: { type: translationSchema, default: () => ({}) },
       es: { type: translationSchema, default: () => ({}) },

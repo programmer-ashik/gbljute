@@ -5,6 +5,7 @@ const navItems = [
   { to: "/categories", label: "Categories" },
   { to: "/products", label: "Products" },
   { to: "/templates", label: "Templates" },
+  { to: "/front-templates", label: "Front templates" },
   { to: "/quotations", label: "Quotations", end: true },
   { to: "/quotations/template", label: "Quote PDF template" },
   { to: "/import-cost", label: "Import cost" },

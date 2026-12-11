@@ -15,6 +15,10 @@ export const commerceApi = apiSlice.injectEndpoints({
       query: () => '/settings',
       providesTags: ['AppSettings'],
     }),
+    updateCataloguePdfTemplate: builder.mutation<ApiSuccessResponse<AppSettings>, NonNullable<AppSettings['cataloguePdfTemplate']>>({
+      query: (body) => ({ url: '/settings/catalogue-template', method: 'PATCH', body }),
+      invalidatesTags: ['AppSettings'],
+    }),
     getNextItemCode: builder.query<ApiSuccessResponse<{ itemCode: string }>, string | void>({
       query: (category) =>
         category ? `/settings/item-code?category=${category}` : '/settings/item-code',
@@ -173,6 +177,7 @@ export const commerceApi = apiSlice.injectEndpoints({
 
 export const {
   useGetAppSettingsQuery,
+  useUpdateCataloguePdfTemplateMutation,
   useLazyGetNextItemCodeQuery,
   useUpdateBusinessModeMutation,
   useUpdateContainerSettingsMutation,

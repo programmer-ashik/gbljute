@@ -24,6 +24,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-hook-form": "^7.85.0",
+    "react-pageflip": "^2.0.3",
     "react-redux": "^9.3.0",
     "react-toastify": "^11.1.0",
     "zod": "^3.25.76"

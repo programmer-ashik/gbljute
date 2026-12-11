@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { asyncHandler } from "../utils/async-handler.js";
+import { Category } from "../models/category.model.js";
+import { ApiError } from "../utils/api-error.js";
 import { Router } from "express";
 import { categoryController } from "../container.js";
 import { authMiddleware, optionalAuthMiddleware } from "../middlewares/auth.middleware.js";
@@ -85,6 +89,13 @@ router.post(
   categoryController.createCategory,
 );
 
+router.patch("/:id/hero", ...adminWrite, validate(z.object({ params: z.object({ id: z.string().regex(/^[a-fA-F0-9]{24}$/) }), body: z.object({ title: z.string().trim().max(160), subtitle: z.string().trim().max(240), description: z.string().trim().max(1000), imageUrl: z.string().trim().max(2048).refine(value => !value || value.startsWith("https://")), enabled: z.boolean() }).strict() })), asyncHandler(async (req, res) => {
+  const row = await Category.findById(req.params.id);
+  if (!row || !row.parentCategory || row.deletedAt) throw new ApiError(404, "Subcategory not found");
+  row.heroSection = req.body;
+  await row.save();
+  res.json({ data: row });
+}));
 router.get(
   "/:id/sub-categories",
   optionalAuthMiddleware,

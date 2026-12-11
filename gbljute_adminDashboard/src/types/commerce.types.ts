@@ -73,6 +73,7 @@ export interface Quotation {
 
 export interface AppSettings {
   _id: string;
+  cataloguePdfTemplate?: { coverTitle: string; coverSubtitle: string; introduction: string; serviceTitle: string; serviceText: string; backTitle: string; backText: string; backContactLine: string; backLinkLabel: string; selectedCategories: string[]; accentColor: string };
   businessMode: { b2b: boolean; b2c: boolean };
   container: {
     twentyFoot: BoxSize;

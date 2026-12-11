@@ -2,10 +2,10 @@ import { SERVER_API_BASE_URL } from '@/utils/constants';
 import { getRequestLanguage } from '@/lib/language';
 
 export type CatalogueProduct = {
-  id: string; name: string; category?: string; image?: string; moq?: number;
+  id: string; name: string; itemCode?: string; category?: string; image?: string; moq?: number;
   materials?: string; hsCode?: string; leadTimeDays?: number; description?: string; specifications?: string; packaging?: string; care?: string; gsm?: number; origin?: string; customizable?: boolean; featured?: boolean; images?: string[]; family?: string;
   siblingVariants?: {sku:string;color?:string;size?:string}[];
-  variants: { sku: string; image?: string; weightKg?: number; specifications?: string; color?: string; size?: string; widthCm?: number; heightCm?: number;
+  variants: { sku: string; title?: string; image?: string; images?: string[]; stockStatus?: 'in_stock' | 'inquire'; weightKg?: number; specifications?: string; color?: string; size?: string; widthCm?: number; heightCm?: number;
     depthCm?: number; attributes: Record<string, string> }[];
 };
 export type CatalogueResult = {
@@ -14,6 +14,27 @@ export type CatalogueResult = {
   categories: { slug: string; name: string; family?: string; depth: number }[];
   fields: { key: string; label: string }[];
 };
+export type CatalogueTemplate = {
+  coverTitle: string; coverSubtitle: string; introduction: string; serviceTitle: string; serviceText: string;
+  backTitle: string; backText: string; backContactLine: string; backLinkLabel: string;
+  selectedCategories: string[]; accentColor: string;
+};
+export const defaultCatalogueTemplate: CatalogueTemplate = {
+  coverTitle: 'E-Catalogue', coverSubtitle: 'Jute and seagrass collection',
+  introduction: 'Explore the published product families and their available specifications.',
+  serviceTitle: 'Product options and customisation',
+  serviceText: 'Contact our team to discuss product options and customisation.',
+  backTitle: "Let's create together", backText: 'Contact our team to discuss the products and specifications for your project.',
+  backContactLine: 'GBL Jute · Product enquiries', backLinkLabel: 'Contact us',
+  selectedCategories: ['bags','tote-bags','rugs','seagrass-home-decor','jute-home-decor'], accentColor: '#223b33',
+};
+export async function catalogueTemplateFetch(): Promise<CatalogueTemplate> {
+  try {
+    const response = await fetch(SERVER_API_BASE_URL + '/catalogue/template', { cache: 'no-store' });
+    if (!response.ok) return defaultCatalogueTemplate;
+    return { ...defaultCatalogueTemplate, ...await response.json() as Partial<CatalogueTemplate> };
+  } catch { return defaultCatalogueTemplate; }
+}
 export async function catalogueFetch<T>(suffix: string): Promise<T | null> {
   const language = await getRequestLanguage();
   const response = await fetch(SERVER_API_BASE_URL + '/catalogue' + suffix,

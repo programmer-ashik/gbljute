@@ -1,0 +1,73 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, constants } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Response } from 'express';
+import { ApiError } from '../utils/api-error.js';
+import type { SupportedLocale } from '../constants/locales.js';
+import { readEditorialPages } from './catalogue-editorial.service.js';
+import { buildEditorialHtml } from './catalogue-editorial-html.service.js';
+import { streamFamilyCataloguePdf } from './family-catalogue-pdf.service.js';
+import { loadPdfImage } from './catalogue-pdf-image.service.js';
+
+/** Chrome/Chromium CLI is used instead of Puppeteer. CHROME_EXECUTABLE_PATH overrides local discovery. */
+const run = promisify(execFile);
+export async function resolveChromeExecutable(): Promise<string | undefined> {
+  const configured = process.env.CHROME_EXECUTABLE_PATH?.trim();
+  const names = process.platform === 'win32' ? ['chrome.exe'] : ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
+  const candidates = [
+    configured,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    ...(process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':').flatMap(dir => names.map(name => join(dir, name))),
+    ...(process.platform === 'win32' ? [
+      join(process.env.PROGRAMFILES ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    ] : []),
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try { await access(candidate, constants.X_OK); return candidate; } catch { /* Try the next installed browser. */ }
+  }
+  return undefined;
+}
+export async function inlineImages(html: string): Promise<string> {
+  // Replace the complete generated image element. Replacing only its opening prefix
+  // leaves visible `alt="...">` text in Chrome's printed PDF.
+  const matches = [...html.matchAll(/<img src="([^"]*)" alt="[^"]*">/g)];
+  for (const match of matches) {
+    const raw = match[1].replaceAll('&amp;', '&');
+    const dataUrl = await loadPdfImage(raw);
+    const replacement = dataUrl
+      ? `<img src="${dataUrl}" alt="">`
+      : '<div class="placeholder">GBL JUTE · NATURAL FIBER</div>';
+    html = html.replace(match[0], replacement);
+  }
+  return html;
+}
+export async function renderEditorialPdf(language: SupportedLocale, category?: string): Promise<Buffer> {
+  const executable = await resolveChromeExecutable();
+  if (!executable) throw new ApiError(503, 'PDF renderer unavailable: CHROME_EXECUTABLE_PATH is not configured');
+  const data = await readEditorialPages(language, category);
+  const directory = await mkdtemp(join(tmpdir(), 'gbl-catalogue-'));
+  try {
+    const htmlFile = join(directory, 'catalogue.html');
+    const pdfFile = join(directory, 'catalogue.pdf');
+    await writeFile(htmlFile, await inlineImages(buildEditorialHtml(data)), 'utf8');
+    await run(executable, ['--headless', '--disable-gpu', '--no-pdf-header-footer', ...(process.env.CHROME_NO_SANDBOX === 'true' ? ['--no-sandbox'] : []), `--print-to-pdf=${pdfFile}`, `file://${htmlFile}`], { timeout: 90000, maxBuffer: 1024 * 1024 });
+    return await readFile(pdfFile);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+export async function streamEditorialPdf(res: Response, language: SupportedLocale, category?: string) {
+  if (!await resolveChromeExecutable()) {
+    res.set('X-Catalogue-Renderer', 'legacy-fallback');
+    await streamFamilyCataloguePdf(res, language, category);
+    return;
+  }
+  const bytes = await renderEditorialPdf(language, category);
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${category ? 'category-catalogue' : 'full-catalogue'}.pdf"`, 'Cache-Control': 'private, no-store' });
+  res.send(bytes);
+}

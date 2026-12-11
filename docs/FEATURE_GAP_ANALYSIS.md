@@ -40,3 +40,7 @@ Repository audit, 10 December 2026. “Present” means an existing source path 
 ## Verification boundary
 
 Findings above are from local source tracing. Lint, build and typecheck results are recorded in the roadmap. No database fixtures, authenticated browser sessions, QR scans, paid services, production credentials or live commerce transactions were used.
+
+## Editorial catalogue template update — 2026-12-11
+
+Reuse: `AppSettings`, `Category`, `readCatalogue`, existing Front templates navigation and book reader. Extend: additive `catalogueSettings`, category `heroSection`, public page/config/export endpoints, and admin editors. Create: HTML template and Chrome PDF renderer. The old PDFKit routes and template remain for compatibility. No data migration was run. Category ordering continues to use existing `sortOrder` control. The referenced JPGs were not available, so exact visual matching and browser review with real images remain open. See `ECATALOGUE_STATUS.md` for tests and setup.
