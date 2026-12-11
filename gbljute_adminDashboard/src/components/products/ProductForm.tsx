@@ -46,6 +46,14 @@ const flattenDescendants = (
     ...flattenDescendants(node.children ?? [], depth + 1),
   ]);
 
+function findNested(nodes: CategoryTreeNode[], id: string): CategoryTreeNode | undefined {
+  for (const node of nodes) {
+    if (node._id === id) return node;
+    const child = findNested(node.children ?? [], id);
+    if (child) return child;
+  }
+}
+
 interface ProductFormProps {
   defaultValues?: Partial<ProductFormValues>;
   product?: Product;
@@ -68,7 +76,9 @@ export function ProductForm({
   subtitle,
 }: ProductFormProps) {
   const { data: treeData, isFetching: loadingSubs } = useGetCategoryTreeQuery();
-  const parents = treeData?.data ?? [];
+  const parents = useMemo(() => treeData?.data ?? [], [treeData]);
+  const mainChoices = useMemo(() => [...parents, ...flattenDescendants(parents).filter(node =>
+    node.depth > 1 && node.isCoreFamily)], [parents]);
 
   const {
     register,
@@ -138,7 +148,7 @@ export function ProductForm({
       : "0";
 
   const subcategories = useMemo(() => {
-    const selected = parents.find((item) => item._id === categoryId);
+    const selected = findNested(parents, categoryId);
     return flattenDescendants(selected?.children ?? []);
   }, [parents, categoryId]);
 
@@ -247,7 +257,7 @@ export function ProductForm({
                     error={Boolean(errors.categoryId)}
                     options={[
                       { value: "", label: "Select main category" },
-                      ...parents.map((category) => ({
+                      ...mainChoices.map((category) => ({
                         value: category._id,
                         label: category.name,
                       })),
@@ -291,6 +301,12 @@ export function ProductForm({
         </section>
 
         <section className='space-y-4'>
+          <FormField label="Additional catalogue categories">
+            <select multiple className="w-full rounded border p-2" {...register("secondaryCategoryIds")}>
+              {flattenDescendants(parents).filter(node => node._id !== categoryId && node._id !== subCategoryId).map(node =>
+                <option key={node._id} value={node._id}>{node.name}</option>)}
+            </select>
+          </FormField>
           <h3 className='font-semibold text-heading'>Identity & pricing</h3>
           <div className='grid gap-4 sm:grid-cols-2'>
             <FormField
@@ -386,12 +402,10 @@ export function ProductForm({
           </div>
           <div className='flex flex-wrap gap-6'>
             <label className='flex items-center gap-2 text-sm text-primaryText'>
-              <input
-                type='checkbox'
-                className='h-4 w-4'
-                {...register("isActive")}
-              />
-              Active
+              Publication
+              <select className="rounded border p-2" defaultValue={defaultValues?.lifecycle ?? "published"} {...register("lifecycle")}>
+                <option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option>
+              </select>
             </label>
             <label className='flex items-center gap-2 text-sm text-primaryText'>
               <input

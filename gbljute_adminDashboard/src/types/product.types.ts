@@ -108,6 +108,8 @@ export interface Product {
   hsCode?: string;
   countryOfOrigin?: string;
   category: ProductRef;
+  lifecycle?: "draft" | "published" | "archived";
+  secondaryCategoryIds?: string[];
   subcategory?: ProductRef | null;
   categoryName?: string;
   categorySlug?: string;
@@ -189,6 +191,8 @@ export interface CreateProductRequest {
   category: string;
   subcategory?: string | null;
   categoryId?: string;
+  lifecycle?: "draft" | "published" | "archived";
+  secondaryCategoryIds?: string[];
   subCategoryId?: string | null;
   basePrice: number;
   discountPrice?: number | null;

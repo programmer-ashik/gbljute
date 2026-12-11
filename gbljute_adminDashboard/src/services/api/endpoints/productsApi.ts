@@ -89,6 +89,10 @@ const buildProductQuery = (params: ProductsQueryParams): string => {
 
 export const productApi = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
+    importProductCsv: builder.mutation<ApiSuccessResponse<{ row: number; status: string; message?: string }[]>, { csv: string; apply: boolean }>({
+      query: body => ({ url: '/products/import-csv', method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => arg.apply ? [{ type: 'Products', id: 'LIST' }, 'Categories', 'Dashboard'] : [],
+    }),
     /** GET /products */
     getProducts: builder.query<
       ApiSuccessResponse<PaginatedResponse<Product>>,
@@ -151,7 +155,7 @@ export const productApi = apiSlice.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: [{ type: 'Products', id: 'LIST' }, 'Dashboard'],
+      invalidatesTags: [{ type: 'Products', id: 'LIST' }, 'Categories', 'Dashboard'],
     }),
 
     /** PATCH /products/:id */
@@ -166,7 +170,7 @@ export const productApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: (_result, _error, { id }) => [
         { type: 'Product', id },
-        { type: 'Products', id: 'LIST' },
+        { type: 'Products', id: 'LIST' }, 'Categories',
       ],
     }),
 
@@ -176,7 +180,7 @@ export const productApi = apiSlice.injectEndpoints({
         url: `/products/${id}`,
         method: 'DELETE',
       }),
-      invalidatesTags: [{ type: 'Products', id: 'LIST' }, 'Dashboard'],
+      invalidatesTags: [{ type: 'Products', id: 'LIST' }, 'Categories', 'Dashboard'],
     }),
 
     /** GET /products/best-sellers */
@@ -249,6 +253,7 @@ export const {
   useGetProductsQuery,
   useSearchProductsQuery,
   useGetProductByIdQuery,
+  useImportProductCsvMutation,
   useCreateProductMutation,
   useUpdateProductMutation,
   useDeleteProductMutation,

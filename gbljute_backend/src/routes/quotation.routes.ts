@@ -34,11 +34,11 @@ router.post(
 );
 
 router.get("/my", authMiddleware, quotationController.listMine);
-router.get("/:id/pdf", validate(quotationIdParamsSchema), quotationController.pdf);
+router.get("/:id/pdf", authMiddleware, validate(quotationIdParamsSchema), quotationController.pdf);
 router.post(
   "/:id/submit",
   writeLimiter,
-  optionalAuthMiddleware,
+  authMiddleware,
   validate(quotationIdParamsSchema),
   quotationController.submit,
 );

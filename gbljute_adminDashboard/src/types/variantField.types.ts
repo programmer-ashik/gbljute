@@ -9,6 +9,10 @@ export interface VariantFieldDefinition {
   placeholder?: string;
   options?: string[];
   source: VariantFieldSource;
+  buyerVisible?: boolean;
+  required?: boolean;
+  filterable?: boolean;
+  variantDefining?: boolean;
 }
 
 export type VariantAttributeMap = Record<string, string>;

@@ -114,6 +114,7 @@ const productVariantSchema = z.object({
 });
 
 const productBodyObject = z.object({
+  lifecycle: z.enum(["draft", "published", "archived"]).optional(),
   name: z.string().min(2, "Name must be at least 2 characters").max(200),
   slug: z.string().min(2).max(200).optional(),
   description: z.string().min(10).max(5000).optional(),
@@ -124,6 +125,7 @@ const productBodyObject = z.object({
     .regex(/^[0-9a-fA-F]{24}$/, "Invalid subcategory ID")
     .optional()
     .nullable(),
+  secondaryCategoryIds: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/)).max(20).optional(),
   categoryId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
   subCategoryId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional().nullable(),
   basePrice: z.number().positive("Price must be positive"),

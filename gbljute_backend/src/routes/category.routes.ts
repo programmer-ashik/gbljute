@@ -34,6 +34,7 @@ router.get(
 );
 router.get(
   "/tree",
+  optionalAuthMiddleware,
   validate(getCategoriesQuerySchema),
   categoryController.getCategoryTree,
 );

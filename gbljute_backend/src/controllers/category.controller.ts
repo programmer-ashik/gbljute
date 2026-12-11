@@ -57,7 +57,7 @@ export class CategoryController {
   });
 
   getCategoryTree = asyncHandler(async (req: Request, res: Response) => {
-    const tree = await this.categoryService.getCategoryTree(language(req));
+    const tree = await this.categoryService.getCategoryTree(language(req), isAdmin(req));
     res.status(200).json({ success: true, data: tree });
   });
 

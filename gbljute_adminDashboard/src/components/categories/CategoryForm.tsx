@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import type { Category, CreateCategoryRequest } from '@/types';
@@ -17,6 +17,11 @@ const optionalLongText = (message: string) =>
 
 const categoryFormSchema = z
   .object({
+    attributes: z.array(z.object({
+      key: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/, 'Use a letter followed by letters, digits or underscores'),
+      label: z.string().min(1).max(80), type: z.enum(['text','number','select']), optionsText: z.string(),
+      required: z.boolean(), buyerVisible: z.boolean(), filterable: z.boolean(), variantDefining: z.boolean(),
+    })).max(50).optional(),
     nameEn: z.string().min(2, 'English name must be at least 2 characters'),
     descriptionEn: optionalLongText('Leave empty, or write at least 10 characters'),
     parentCategory: z.string().optional(),
@@ -86,6 +91,7 @@ export function CategoryForm({
     },
   });
 
+  const attributes = useFieldArray({ control, name: 'attributes' });
   const nameEn = watch('nameEn');
   const slug = watch('slug');
   const selectedParent = watch('parentCategory');
@@ -197,6 +203,26 @@ export function CategoryForm({
         Active
       </label>
 
+      <details className="space-y-3 rounded border p-3">
+        <summary>Category-specific attributes</summary>
+        <p className="text-sm">Leave empty to inherit the parent or family definitions. Use a stable key for stored values.</p>
+        {attributes.fields.map((f, i) => <fieldset key={f.id} className="grid gap-2 rounded border p-3">
+          <legend>Attribute {i + 1}</legend>
+          <label>Key <FormInput {...register(`attributes.${i}.key`)} /></label>
+          <label>Label <FormInput {...register(`attributes.${i}.label`)} /></label>
+          <label>Type <select {...register(`attributes.${i}.type`)}><option value="text">Text</option><option value="number">Number</option><option value="select">Choice</option></select></label>
+          {watch(`attributes.${i}.type`) === 'select' && <label>Choices, separated by commas <FormInput {...register(`attributes.${i}.optionsText`)} /></label>}
+          <label><input type="checkbox" {...register(`attributes.${i}.required`)} /> Required</label>
+          <label><input type="checkbox" {...register(`attributes.${i}.buyerVisible`)} /> Buyer-visible</label>
+          <label><input type="checkbox" {...register(`attributes.${i}.filterable`)} /> Catalogue filter</label>
+          <label><input type="checkbox" {...register(`attributes.${i}.variantDefining`)} /> Variant-defining</label>
+          {errors.attributes?.[i] && <p role="alert">Enter a valid key and label.</p>}
+          <button type="button" className="btn-secondary" onClick={() => attributes.remove(i)}>Remove field</button>
+        </fieldset>)}
+        <button type="button" className="btn-secondary" onClick={() => attributes.append({
+          key:'', label:'', type:'text', optionsText:'', buyerVisible:false, filterable:false, required:false, variantDefining:true,
+        })}>Add attribute</button>
+      </details>
       <div className="flex justify-end gap-3 pt-2">
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isSubmitting}>
           Cancel
@@ -218,6 +244,10 @@ export function categoryToFormValues(category: Category): CategoryFormValues {
         : '';
 
   return {
+    attributes: (category.attributeDefinitions ?? []).map(f => ({
+      key:f.key, label:f.label, type:f.type === 'textarea' ? 'text' : f.type, optionsText:f.options?.join(', ') ?? '',
+      buyerVisible: Boolean(f.buyerVisible), required: Boolean(f.required), filterable: Boolean(f.filterable), variantDefining:f.variantDefining ?? true,
+    })),
     nameEn: category.translations?.en?.name || category.name,
     descriptionEn: category.translations?.en?.description || category.description,
     parentCategory: parentId,
@@ -238,6 +268,9 @@ export function formValuesToCreatePayload(values: CategoryFormValues): CreateCat
 
   return {
     name: values.nameEn.trim(),
+    attributeDefinitions: values.attributes?.map(({ optionsText, ...f }) => ({
+      ...f, source:'category', options:f.type === 'select' ? optionsText.split(',').map(s => s.trim()).filter(Boolean) : undefined,
+    })),
     description: descriptionEn,
     slug: optionalText(values.slug),
     parentCategory: values.parentCategory ? values.parentCategory : null,

@@ -199,46 +199,49 @@ export class SettingsService {
     return formatItemCode(code, year, seq);
   }
 
-  private backfillRunning = false;
+  private backfillInFlight?: Promise<void>;
 
-  async backfillMissingItemCodes() {
-    if (this.backfillRunning) return;
-    this.backfillRunning = true;
-    try {
-      await Product.updateMany(
-        { $or: [{ isB2C: { $exists: false } }, { isB2C: null }] },
-        { $set: { isB2C: true } },
-      );
-      const missing = await Product.find({
-        $or: [{ itemCode: { $exists: false } }, { itemCode: null }, { itemCode: "" }],
-      })
-        .select("_id category sku")
-        .limit(300)
-        .lean();
-      for (const product of missing) {
-        let code = String(product.sku || "")
-          .trim()
-          .toUpperCase();
-        if (!code) {
-          try {
-            code = await this.nextItemCode(String(product.category ?? ""));
-          } catch {
-            continue;
-          }
-        }
+  backfillMissingItemCodes(): Promise<void> {
+    if (!this.backfillInFlight) {
+      this.backfillInFlight = this.runItemCodeBackfill().finally(() => {
+        this.backfillInFlight = undefined;
+      });
+    }
+    return this.backfillInFlight;
+  }
+
+  private async runItemCodeBackfill() {
+    await Product.updateMany(
+      { $or: [{ isB2C: { $exists: false } }, { isB2C: null }] },
+      { $set: { isB2C: true } },
+    );
+    const missing = await Product.find({
+      $or: [{ itemCode: { $exists: false } }, { itemCode: null }, { itemCode: "" }],
+    })
+      .select("_id category sku")
+      .limit(300)
+      .lean();
+    for (const product of missing) {
+      let code = String(product.sku || "")
+        .trim()
+        .toUpperCase();
+      if (!code) {
         try {
-          await Product.updateOne({ _id: product._id }, { $set: { itemCode: code } });
+          code = await this.nextItemCode(String(product.category ?? ""));
         } catch {
-          try {
-            const fallback = await this.nextItemCode(String(product.category ?? ""));
-            await Product.updateOne({ _id: product._id }, { $set: { itemCode: fallback } });
-          } catch {
-            /* unique collisions are skipped */
-          }
+          continue;
         }
       }
-    } finally {
-      this.backfillRunning = false;
+      try {
+        await Product.updateOne({ _id: product._id }, { $set: { itemCode: code } });
+      } catch {
+        try {
+          const fallback = await this.nextItemCode(String(product.category ?? ""));
+          await Product.updateOne({ _id: product._id }, { $set: { itemCode: fallback } });
+        } catch {
+          /* unique collisions are skipped */
+        }
+      }
     }
   }
 }

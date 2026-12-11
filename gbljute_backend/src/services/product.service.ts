@@ -1,5 +1,11 @@
+import { createHash } from "node:crypto";
+import { parseProductCsv } from "../utils/product-csv.js";
+import { skuKey } from "../utils/sku-identity.js";
+import { createProductSchema } from "../validations/product.validation.js";
 import mongoose from "mongoose";
 import { ProductRepository } from "../repositories/product.repository.js";
+import { catalogueTaxonomy } from "./family-catalogue.service.js";
+import { families, categoryPath, fieldsOf, validateAttributeValues } from "../constants/product-families.js";
 import { CategoryRepository } from "../repositories/category.repository.js";
 import { ApiError } from "../utils/api-error.js";
 import {
@@ -419,30 +425,51 @@ export class ProductService {
     private categoryRepo: CategoryRepository,
   ) {}
 
-  async getProductById(id: string, language: PreferredLanguage = "en") {
+  private async publicScope() {
+    const active = (await catalogueTaxonomy()).map(entry => entry.row._id);
+    return { isActive: true, category: { $in: active }, lifecycle: { $nin: ["draft", "archived"] },
+      $or: [{ subcategory: null }, { subcategory: { $in: active } }] };
+  }
+
+  async maskPrivateAttributes(rows: unknown[]) {
+    const taxonomy = await catalogueTaxonomy();
+    const hidden = new Map(taxonomy.map(e => [String(e.row._id), new Set(e.fields.filter(f => !f.buyerVisible).map(f => f.key))]));
+    for (const row of rows) {
+      const product = row as Partial<IProduct>;
+      const keys = hidden.get(refId(product.subcategory) || refId(product.category));
+      if (!keys?.size) continue;
+      for (const key of keys) {
+        if (product.variantAttributes) delete product.variantAttributes[key];
+        for (const variant of product.variants ?? []) if (variant.attributes) delete variant.attributes[key];
+      }
+      if (product.variantFieldDefs) product.variantFieldDefs = product.variantFieldDefs.filter(field => !keys.has(field.key));
+    }
+  }
+
+  async getProductById(id: string, language: PreferredLanguage = "en", staff = false) {
     const product = /^[0-9a-fA-F]{24}$/.test(id)
       ? await this.productRepo.findById(id)
       : await this.productRepo.findBySlugOrPath(id);
-    if (!product) {
+    if (!product || (!staff && !await this.productRepo.exists({ _id: product._id, ...await this.publicScope() }))) {
       throw new ApiError(404, "Product not found");
     }
     return withProductDefaults(getLocalizedField(product, language));
   }
 
-  async getProductBySlug(slug: string, language: PreferredLanguage = "en") {
+  async getProductBySlug(slug: string, language: PreferredLanguage = "en", staff = false) {
     const normalized = decodeURIComponent(slug).trim().toLowerCase();
     const product =
       (await this.productRepo.findBySlug(normalized)) ??
       (await this.productRepo.findBySlugOrPath(normalized));
-    if (!product) {
+    if (!product || (!staff && !await this.productRepo.exists({ _id: product._id, ...await this.publicScope() }))) {
       throw new ApiError(404, "Product not found");
     }
     return withProductDefaults(getLocalizedField(product, language));
   }
 
-  async getProductByPath(slugPath: string, language: PreferredLanguage = "en") {
+  async getProductByPath(slugPath: string, language: PreferredLanguage = "en", staff = false) {
     const product = await this.productRepo.findBySlugPath(slugPath);
-    if (!product) {
+    if (!product || (!staff && !await this.productRepo.exists({ _id: product._id, ...await this.publicScope() }))) {
       throw new ApiError(404, "Product not found");
     }
     return withProductDefaults(getLocalizedField(product, language));
@@ -523,12 +550,19 @@ export class ProductService {
     }
 
     const focusId = subcategory ?? category;
-    const categoryIds = focusId
-      ? [focusId, ...(await this.categoryRepo.findDescendantIds(focusId))]
-      : undefined;
+    let categoryIds: string[] | undefined;
+    if (focusId) {
+      const taxonomy = await catalogueTaxonomy();
+      const focus = taxonomy.find(entry => String(entry.row._id) === focusId);
+      categoryIds = focus && families.some(f => f.slug === focus.row.slug)
+        ? taxonomy.filter(entry => entry.family === focus.row.slug || entry.path.some(n => String(n._id) === focusId)).map(entry => String(entry.row._id))
+        : [focusId, ...(await this.categoryRepo.findDescendantIds(focusId))];
+    }
 
+    const publicScope = query.includeInactive || query.isActive === false ? undefined : await this.publicScope();
     const result = query.search
       ? await this.productRepo.search(query.search, language, {
+          publicScope,
           categoryIds,
           itemCode: query.itemCode,
           minPrice: query.minPrice,
@@ -543,6 +577,7 @@ export class ProductService {
         }, { skip, limit, sort: { createdAt: -1 } })
       : await this.productRepo.getProductsWithAggregation(
           {
+            publicScope,
             categoryIds,
             search: query.search,
             itemCode: query.itemCode,
@@ -591,7 +626,55 @@ export class ProductService {
     return this.getAllProducts({ ...query, search });
   }
 
-  async createProduct(data: CreateProductInput) {
+  async importProducts(csv: string, apply: boolean) {
+    const report: { row: number; status: string; message?: string }[] = [];
+    const prepared: { row: number; data: CreateProductInput; key: string }[] = [];
+    const seen = new Set<string>();
+    for (const { row, valid, values } of parseProductCsv(csv)) {
+      try {
+        if (!valid) throw new Error("Column count differs from header");
+        const category = await this.resolveCategoryId(values.category);
+        const subcategory = await this.resolveCategoryId(values.subcategory);
+        if (!category || (values.subcategory && !subcategory)) throw new Error("Unknown category");
+        if (subcategory) await this.assertValidSubcategory(category, subcategory);
+        const parsed = createProductSchema.safeParse({ body: {
+          name: values.name, description: values.description || undefined, category, subcategory,
+          images: [values.image], sku: values.sku, basePrice: Number(values.basePrice),
+          stock: Number(values.stock || 0), lifecycle: "draft",
+          variants: values.variants ? JSON.parse(values.variants) : undefined,
+        } });
+        if (!parsed.success) throw new Error(parsed.error.issues.map(i => i.path.join(".") + " " + i.message).join(", "));
+        const data = parsed.data.body;
+        await this.checkPlacement(category, subcategory, [], data.variants);
+        const skus = data.variants?.length ? data.variants.map(v => v.sku) : [values.sku];
+        const identities = skus.map(skuKey);
+        if (new Set(identities).size !== skus.length || identities.some(k => seen.has(k))) throw new Error("Duplicate SKU in file");
+        identities.forEach(k => seen.add(k));
+        const key = createHash("sha256").update(JSON.stringify(data)).digest("hex");
+        if (await this.productRepo.exists({ csvImportKey: key })) {
+          report.push({ row, status: "unchanged" });
+          continue;
+        }
+        for (const sku of skus) {
+          if (await this.productRepo.findBySku(sku)) throw new Error("SKU already exists: " + sku);
+        }
+        prepared.push({ row, data, key });
+        report.push({ row, status: "ready" });
+      } catch (error) {
+        report.push({ row, status: "error", message: error instanceof Error ? error.message : "Invalid row" });
+      }
+    }
+    if (apply && !report.some(r => r.status === "error")) {
+      for (const item of prepared) {
+        const result = report.find(r => r.row === item.row)!;
+        try { await this.createProduct(item.data, item.key); result.status = "created"; }
+        catch (error) { result.status = "error"; result.message = error instanceof ApiError ? error.message : "Could not save row"; }
+      }
+    }
+    return report;
+  }
+
+  async createProduct(data: CreateProductInput, csvImportKey?: string) {
     const translations = await buildAutoTranslations(data);
     const name = translations.title.en || data.name;
     const categoryId = data.categoryId || data.category;
@@ -607,6 +690,7 @@ export class ProductService {
       await this.assertValidSubcategory(categoryId, subcategoryId);
     }
 
+    await this.checkPlacement(categoryId, subcategoryId, data.secondaryCategoryIds, data.variants);
     const slug = data.slug ? slugify(data.slug) : undefined;
     const images = await normalizeImages(data.images);
     const variants = await this.buildVariants({
@@ -656,6 +740,7 @@ export class ProductService {
     }
 
     return this.productRepo.create({
+      csvImportKey,
       name,
       ...(slug ? { slug } : {}),
       description: translations.description.en || data.description || "",
@@ -673,6 +758,7 @@ export class ProductService {
       minimumOrderQty: channel.minimumOrderQty,
       hsCode: channel.hsCode,
       countryOfOrigin: channel.countryOfOrigin,
+      secondaryCategoryIds: data.secondaryCategoryIds as unknown as IProduct["secondaryCategoryIds"],
       category: categoryId as unknown as IProduct["category"],
       subcategory: subcategoryId
         ? (subcategoryId as unknown as IProduct["subcategory"])
@@ -723,7 +809,8 @@ export class ProductService {
       variantFieldDefs: data.variantFieldDefs ?? [],
       variantAttributes: sanitizeVariantAttributes(data.variantAttributes) ?? {},
       isFeatured: data.isFeatured ?? false,
-      isActive: data.isActive ?? true,
+      lifecycle: data.lifecycle ?? (data.isActive === false ? "draft" : "published"),
+      isActive: data.lifecycle ? data.lifecycle === "published" : data.isActive ?? true,
       salesCount: 0,
       isNewArrival: data.isNewArrival ?? true,
       discount: defaultProductDiscount(),
@@ -748,11 +835,15 @@ export class ProductService {
       await this.assertAssignableCategory(categoryId);
     }
 
-    if (categoryId && subcategoryId) {
-      await this.assertValidSubcategory(categoryId, subcategoryId);
+    const primary = categoryId || refId(existing.category);
+    const child = subcategoryId === undefined ? refId(existing.subcategory) : subcategoryId;
+    if ((categoryId || subcategoryId !== undefined) && child) await this.assertValidSubcategory(primary, child);
+    if (categoryId || subcategoryId !== undefined || data.secondaryCategoryIds || data.variants || data.lifecycle === "published" || data.isActive === true) {
+      await this.checkPlacement(primary, child, data.secondaryCategoryIds ?? existing.secondaryCategoryIds?.map(String), data.variants ?? existing.variants);
     }
 
     const patch: Partial<IProduct> = {};
+    if (data.secondaryCategoryIds) patch.secondaryCategoryIds = data.secondaryCategoryIds as unknown as IProduct["secondaryCategoryIds"];
 
     if (data.name || data.title?.en) {
       patch.name = data.title?.en || data.name;
@@ -777,6 +868,11 @@ export class ProductService {
     }
     if (data.isActive !== undefined) {
       patch.isActive = data.isActive;
+      patch.lifecycle = data.isActive ? "published" : existing.lifecycle === "archived" ? "archived" : "draft";
+    }
+    if (data.lifecycle) {
+      patch.lifecycle = data.lifecycle;
+      patch.isActive = data.lifecycle === "published";
     }
     if (data.variantFieldDefs) {
       patch.variantFieldDefs = data.variantFieldDefs;
@@ -952,7 +1048,7 @@ export class ProductService {
       patch.slug = slugify(data.slug);
     }
 
-    if (data.variants || data.sku) {
+    if (data.variants || (data.sku && !existing.variants?.length)) {
       const variants = await this.buildVariants({
         variants: data.variants,
         sku: data.sku,
@@ -987,7 +1083,7 @@ export class ProductService {
     const limit = query.limit ?? 10;
     const skip = (page - 1) * limit;
     const language = query.language ?? "en";
-    const filter = { isActive: true };
+    const filter = await this.publicScope();
     const [data, total] = await Promise.all([
       this.productRepo.findAll(filter, {
         skip,
@@ -1016,8 +1112,7 @@ export class ProductService {
     const skip = (page - 1) * limit;
     const language = query.language ?? "en";
     const filter = {
-      isActive: true,
-      $or: [{ isNewArrival: true }, { isNewArrival: { $exists: false } }],
+      $and: [await this.publicScope(), { $or: [{ isNewArrival: true }, { isNewArrival: { $exists: false } }] }],
     };
     const [data, total] = await Promise.all([
       this.productRepo.findAll(filter, {
@@ -1229,6 +1324,23 @@ export class ProductService {
     ];
   }
 
+  private async checkPlacement(primary: string, child?: string | null, secondary: string[] = [],
+    variants?: { attributes?: Record<string, string | number | boolean> }[]) {
+    const categories = await this.categoryRepo.findAll();
+    const nodes = new Map(categories.map(node => [String(node._id), node]));
+    for (const id of [primary, ...(child ? [child] : []), ...secondary]) {
+      if (!categoryPath(id, nodes).length) throw new ApiError(400, "Category or ancestor is unavailable");
+    }
+    if (new Set(secondary).size !== secondary.length || secondary.includes(primary) || (child && secondary.includes(child))) {
+      throw new ApiError(400, "Select distinct secondary categories");
+    }
+    const fields = fieldsOf(categoryPath(child || primary, nodes), new Map(categories.map(row => [row.slug, row])));
+    for (const variant of variants?.length ? variants : [{}]) {
+      const invalid = validateAttributeValues(fields, variant.attributes);
+      if (invalid) throw new ApiError(400, "Invalid attribute: " + invalid);
+    }
+  }
+
   private async assertAssignableCategory(categoryId: string) {
     const category = await this.categoryRepo.findById(categoryId);
     if (!category || category.deletedAt) {
@@ -1260,7 +1372,7 @@ export class ProductService {
     variants: IProductVariant[],
     excludeProductId?: string,
   ) {
-    const skus = variants.map((variant) => variant.sku);
+    const skus = variants.map((variant) => variant.sku.trim().toUpperCase());
     const uniqueSkus = new Set(skus);
 
     if (uniqueSkus.size !== skus.length) {

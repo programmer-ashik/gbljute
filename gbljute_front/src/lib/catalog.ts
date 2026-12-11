@@ -15,7 +15,7 @@ async function apiGet<T>(path: string, language: Language): Promise<T | null> {
         Accept: 'application/json',
         'x-language': language,
       },
-      next: { revalidate: 60 },
+      cache: 'no-store',
     });
     if (!response.ok) return null;
     return (await response.json()) as T;

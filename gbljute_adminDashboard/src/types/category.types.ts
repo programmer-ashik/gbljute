@@ -15,6 +15,8 @@ export interface Category {
   name: string;
   slug: string;
   description: string;
+  effectiveAttributeDefinitions?: import("./variantField.types").VariantFieldDefinition[];
+  attributeDefinitions?: import("./variantField.types").VariantFieldDefinition[];
   parentCategory?: string | null;
   icon?: string;
   image?: string;
@@ -27,6 +29,7 @@ export interface Category {
   };
   isActive: boolean;
   sortOrder: number;
+  isCoreFamily?: boolean;
   productCount?: number;
   subCategoryCount?: number;
   deletedAt?: string | null;
@@ -45,6 +48,7 @@ export interface CreateCategoryRequest {
   name: string;
   slug?: string;
   description?: string;
+  attributeDefinitions?: import("./variantField.types").VariantFieldDefinition[];
   parentCategory?: string | null;
   icon?: string;
   image?: string;
@@ -63,6 +67,7 @@ export interface UpdateCategoryRequest {
   name?: string;
   slug?: string;
   description?: string;
+  attributeDefinitions?: import("./variantField.types").VariantFieldDefinition[];
   parentCategory?: string | null;
   icon?: string;
   image?: string;

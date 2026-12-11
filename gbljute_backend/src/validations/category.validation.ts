@@ -27,6 +27,15 @@ const booleanQuery = z
     return value === true || value === "true";
   });
 
+const attributeDefinitions = z.array(z.object({
+  key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/).refine(key => !["constructor", "prototype", "__proto__"].includes(key)),
+  label: z.string().trim().min(1).max(80), type: z.enum(["number", "text", "select"]),
+  options: z.array(z.string().min(1).max(80)).max(100).optional(),
+  source: z.literal("category").default("category"), buyerVisible: z.boolean().default(false),
+  required: z.boolean().default(false), filterable: z.boolean().default(false), variantDefining: z.boolean().default(true),
+}).refine(f => f.type !== "select" || Boolean(f.options?.length), "Select fields require options"))
+.max(50).refine(defs => new Set(defs.map(f => f.key)).size === defs.length, "Duplicate attribute key");
+
 const idsSchema = z.array(idSchema).min(1, "At least one category ID is required");
 
 const categoryPageLimit = z.preprocess(
@@ -50,6 +59,7 @@ export const createCategorySchema = z.object({
   body: z.object({
     name: z.string().min(2).max(200),
     slug: z.string().min(2).max(200).optional(),
+    attributeDefinitions: attributeDefinitions.optional(),
     description: z.string().max(2000).optional(),
     parentCategory: idSchema.optional().nullable(),
     icon: z.string().optional(),
@@ -67,6 +77,7 @@ export const updateCategorySchema = z.object({
   body: z.object({
     name: z.string().min(2).max(200).optional(),
     slug: z.string().min(2).max(200).optional(),
+    attributeDefinitions: attributeDefinitions.optional(),
     description: z.string().max(2000).optional(),
     parentCategory: idSchema.optional().nullable(),
     icon: z.string().optional(),

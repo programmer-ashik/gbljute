@@ -140,6 +140,7 @@ const parentOf = (
 };
 
 export interface CategoryVariantContext {
+  definitions?: VariantFieldDefinition[];
   slugs: string[];
   names: string[];
 }
@@ -149,10 +150,13 @@ export const getCategoryVariantContext = (
   categoryId?: string,
   subCategoryId?: string,
 ): CategoryVariantContext => {
+  let definitions: VariantFieldDefinition[] | undefined;
   const slugs: string[] = [];
   const names: string[] = [];
   const push = (node?: CategoryTreeNode) => {
     if (!node) return;
+    const inherited = node.effectiveAttributeDefinitions ?? node.attributeDefinitions;
+    if (!definitions && inherited?.length) definitions = inherited;
     if (node.slug && !slugs.includes(node.slug)) slugs.push(node.slug);
     if (node.name && !names.includes(node.name)) names.push(node.name);
   };
@@ -168,10 +172,10 @@ export const getCategoryVariantContext = (
     push(parentOf(tree, categoryId));
   }
 
-  return { slugs, names };
+  return { slugs, names, definitions };
 };
 
-export const resolveCategoryVariantFields = (
+const legacyCategoryFields = (
   context: CategoryVariantContext,
 ): VariantFieldDefinition[] => {
   for (const slug of context.slugs) {
@@ -197,6 +201,12 @@ export const resolveCategoryVariantFields = (
   }
 
   return DEFAULT_FIELDS;
+};
+
+export const resolveCategoryVariantFields = (context: CategoryVariantContext): VariantFieldDefinition[] => {
+  const legacy = legacyCategoryFields(context);
+  const definitions = context.definitions ?? [];
+  return [...definitions, ...legacy.filter(f => !definitions.some(d => d.key === f.key))];
 };
 
 export const toVariantFieldKey = (label: string): string =>

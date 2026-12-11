@@ -1,3 +1,4 @@
+import { reservedSkuKeys } from "../utils/sku-identity.js";
 import mongoose, { Schema, Document, Model } from "mongoose";
 import { Category } from "./category.model.js";
 import {
@@ -128,6 +129,10 @@ export interface IProduct extends Document {
   name: string;
   slug: string;
   slugPath: string;
+  csvImportKey?: string;
+  reservedSkus?: string[];
+  previousPaths?: string[];
+  lifecycle?: "draft" | "published" | "archived";
   description: string;
   sku?: string;
   itemCode?: string;
@@ -144,6 +149,7 @@ export interface IProduct extends Document {
   hsCode?: string;
   countryOfOrigin?: string;
   category: mongoose.Types.ObjectId;
+  secondaryCategoryIds?: mongoose.Types.ObjectId[];
   subcategory?: mongoose.Types.ObjectId | null;
   basePrice: number;
   discountPrice?: number;
@@ -461,7 +467,7 @@ export async function assignProductSeoSlug(
   while (
     RESERVED_PRODUCT_SLUGS.has(leaf) ||
     (await Model.exists({
-      $or: [{ slug: leaf }, { slugPath }],
+      $or: [{ slug: leaf }, { slugPath }, { previousPaths: { $in: [leaf, slugPath] } }],
       ...(excludeId ? { _id: { $ne: excludeId } } : {}),
     }))
   ) {
@@ -471,6 +477,9 @@ export async function assignProductSeoSlug(
     slugPath = buildProductSlugPath({ categorySlug, subcategorySlug, leaf });
   }
 
+  if (!doc.isNew && doc.slugPath && doc.slugPath !== slugPath) {
+    doc.previousPaths = [...new Set([...(doc.previousPaths ?? []), doc.slugPath, ...(doc.slug && doc.slug !== leaf ? [doc.slug] : [])])];
+  }
   doc.slug = leaf;
   doc.slugPath = slugPath;
   if (!doc.seo) {
@@ -491,6 +500,10 @@ const productSchema = new Schema<IProduct>(
   {
     name: { type: String, required: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    csvImportKey: { type: String, select: false },
+    reservedSkus: { type: [String], default: undefined, select: false },
+    previousPaths: { type: [String], default: undefined },
+    lifecycle: { type: String, enum: ["draft", "published", "archived"] },
     slugPath: { type: String, lowercase: true, trim: true },
     description: { type: String },
     sku: { type: String, trim: true },
@@ -523,6 +536,7 @@ const productSchema = new Schema<IProduct>(
     hsCode: { type: String, trim: true, uppercase: true },
     countryOfOrigin: { type: String, trim: true, default: "Bangladesh" },
     category: { type: Schema.Types.ObjectId, ref: "Category", required: true },
+    secondaryCategoryIds: [{ type: Schema.Types.ObjectId, ref: "Category" }],
     subcategory: { type: Schema.Types.ObjectId, ref: "Category", default: null },
     basePrice: { type: Number, required: true },
     discountPrice: { type: Number, min: 0, default: 0 },
@@ -614,6 +628,9 @@ const syncProductTitleTranslations = (doc: IProduct): void => {
 productSchema.pre("validate", async function (next) {
   try {
     syncProductTitleTranslations(this);
+    if (this.isNew || this.isModified("variants")) {
+      this.reservedSkus = reservedSkuKeys(this.reservedSkus ?? [], (this.variants ?? []).map(v => v.sku));
+    }
     if (this.variants?.length) {
       const hasPrimary = this.variants.some((item) => item.isPrimary);
       if (!hasPrimary) this.variants[0].isPrimary = true;

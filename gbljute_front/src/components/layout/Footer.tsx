@@ -37,6 +37,7 @@ export function Footer({ initialCms }: { initialCms?: CmsPublicContent | null })
         <div className="text-sm text-sand">
           <p className="text-xs uppercase tracking-[0.18em] text-jute">{copy.footer.shop}</p>
           <div className="mt-4 flex flex-col gap-2">
+            <Link href="/catalogue">{language === "es" ? "Catálogo mayorista" : "Wholesale catalogue"}</Link>
             {shopLinks.map((item) => (
               <CmsLink key={item.href} href={item.href} openInNewTab={item.openInNewTab}>
                 {item.label}

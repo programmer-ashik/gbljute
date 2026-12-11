@@ -3,9 +3,7 @@ import type { NextRequest } from 'next/server';
 
 export const runtime = 'edge';
 
-export const alt = 'GBL Jute';
-export const size = { width: 1200, height: 630 };
-export const contentType = 'image/png';
+const size = { width: 1200, height: 630 };
 
 const MAX_TITLE = 90;
 const MAX_DESCRIPTION = 160;

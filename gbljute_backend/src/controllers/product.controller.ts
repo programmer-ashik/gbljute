@@ -12,6 +12,8 @@ import {
 } from "../validations/product.validation.js";
 import { param } from "../utils/params.js";
 
+const isStaff = (req: Request) => req.user?.role === "admin" || req.user?.role === "super_admin";
+
 export class ProductController {
   constructor(private productService: ProductService) {}
 
@@ -43,13 +45,14 @@ export class ProductController {
       minPrice: minPrice !== undefined ? Number(minPrice) : undefined,
       maxPrice: maxPrice !== undefined ? Number(maxPrice) : undefined,
       discountActive: discountActive as boolean | undefined,
-      isActive: isActive as boolean | undefined,
-      includeInactive: includeInactive as boolean | undefined,
+      isActive: isStaff(req) ? isActive as boolean | undefined : true,
+      includeInactive: isStaff(req) && includeInactive as boolean | undefined,
       isCustomizable: isCustomizable as boolean | undefined,
       isB2B: isB2B as boolean | undefined,
       isB2C: isB2C as boolean | undefined,
       language,
     });
+    if (!isStaff(req)) await this.productService.maskPrivateAttributes(products.data);
     res.status(200).json({ success: true, data: products });
   });
 
@@ -80,13 +83,14 @@ export class ProductController {
       minPrice: minPrice !== undefined ? Number(minPrice) : undefined,
       maxPrice: maxPrice !== undefined ? Number(maxPrice) : undefined,
       discountActive: discountActive as boolean | undefined,
-      isActive: isActive as boolean | undefined,
-      includeInactive: includeInactive as boolean | undefined,
+      isActive: isStaff(req) ? isActive as boolean | undefined : true,
+      includeInactive: isStaff(req) && includeInactive as boolean | undefined,
       isCustomizable: isCustomizable as boolean | undefined,
       isB2B: isB2B as boolean | undefined,
       isB2C: isB2C as boolean | undefined,
       language,
     });
+    if (!isStaff(req)) await this.productService.maskPrivateAttributes(products.data);
     res.status(200).json({ success: true, data: products });
   });
 
@@ -94,7 +98,9 @@ export class ProductController {
     const product = await this.productService.getProductById(
       param(req, "id"),
       req.language ?? "en",
+      isStaff(req),
     );
+    if (!isStaff(req)) await this.productService.maskPrivateAttributes([product]);
     res.status(200).json({ success: true, data: product });
   });
 
@@ -102,7 +108,9 @@ export class ProductController {
     const product = await this.productService.getProductBySlug(
       param(req, "slug"),
       req.language ?? "en",
+      isStaff(req),
     );
+    if (!isStaff(req)) await this.productService.maskPrivateAttributes([product]);
     res.status(200).json({ success: true, data: product });
   });
 
@@ -111,7 +119,9 @@ export class ProductController {
     const product = await this.productService.getProductByPath(
       path,
       req.language ?? "en",
+      isStaff(req),
     );
+    if (!isStaff(req)) await this.productService.maskPrivateAttributes([product]);
     res.status(200).json({ success: true, data: product });
   });
 
@@ -121,7 +131,13 @@ export class ProductController {
       req.language ?? "en",
       Number(req.query.limit ?? 8),
     );
+    if (!isStaff(req)) await this.productService.maskPrivateAttributes(products);
     res.status(200).json({ success: true, data: products });
+  });
+
+  importCsv = asyncHandler(async (req: Request, res: Response) => {
+    const data = await this.productService.importProducts(req.body.csv, req.body.apply === true);
+    res.json({ success: true, data });
   });
 
   createProduct = asyncHandler(async (req: Request, res: Response) => {
@@ -154,6 +170,7 @@ export class ProductController {
       limit: query.limit,
       language: req.language ?? query.lang ?? "en",
     });
+    if (!isStaff(req)) await this.productService.maskPrivateAttributes(products.data);
     res.status(200).json({ success: true, data: products });
   });
 
@@ -164,6 +181,7 @@ export class ProductController {
       limit: query.limit,
       language: req.language ?? query.lang ?? "en",
     });
+    if (!isStaff(req)) await this.productService.maskPrivateAttributes(products.data);
     res.status(200).json({ success: true, data: products });
   });
 

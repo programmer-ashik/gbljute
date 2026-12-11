@@ -1,3 +1,5 @@
+import { catalogueTaxonomy } from "./family-catalogue.service.js";
+import { families } from "../constants/product-families.js";
 import { FilterQuery } from "mongoose";
 import { CategoryRepository, CategoryTreeNode } from "../repositories/category.repository.js";
 import { ProductRepository } from "../repositories/product.repository.js";
@@ -82,15 +84,22 @@ const localizeTree = (
   nodes: CategoryTreeNode[],
   language: PreferredLanguage,
   productCounts: Map<string, number>,
+  taxonomy: Map<string, Awaited<ReturnType<typeof catalogueTaxonomy>>[number]>,
+  staff: boolean,
 ): unknown[] =>
   nodes.map((node) => {
     const localized = getLocalizedField(node as Translatable, language);
     const id = String(node._id);
     const children = Array.isArray(node.children)
-      ? localizeTree(node.children, language, productCounts)
+      ? localizeTree(node.children, language, productCounts, taxonomy, staff)
       : [];
+    const entry = taxonomy.get(id);
     return {
       ...localized,
+      familySlug: entry?.family,
+      isCoreFamily: Boolean(entry?.family && entry.family === entry.row.slug),
+      attributeDefinitions: entry?.row.attributeDefinitions?.filter(field => staff || field.buyerVisible),
+      effectiveAttributeDefinitions: entry?.fields.filter(field => staff || field.buyerVisible),
       productCount: productCounts.get(id) ?? 0,
       subCategoryCount: children.length,
       children,
@@ -138,7 +147,8 @@ export class CategoryService {
     }
     const localized = getLocalizedField(category, language);
     const stats = await this.categoryRepo.getCategoryStats(String(category._id));
-    return { ...localized, ...stats };
+    const activeProductCount = (await this.getProductCountMap()).get(String(category._id)) ?? 0;
+    return { ...localized, ...stats, activeProductCount };
   }
 
   async getAllCategories(
@@ -202,8 +212,12 @@ export class CategoryService {
     }
 
     if (data.slug || data.name) {
-      const slugSource = data.slug || slugify(data.name || existing.name);
+      const slugSource = data.slug || (families.some(f => f.slug === existing.slug) ? existing.slug : slugify(data.name || existing.name));
       data.slug = await this.ensureUniqueSlug(slugSource, id);
+      if (data.slug !== existing.slug) {
+        if (families.some(f => f.slug === existing.slug)) throw new ApiError(400, "Canonical family slug is permanent");
+        data.previousSlugs = [...new Set([...(existing.previousSlugs ?? []), existing.slug])];
+      }
     }
 
     if (data.parentCategory !== undefined) {
@@ -378,10 +392,11 @@ export class CategoryService {
     return category;
   }
 
-  async getCategoryTree(language: PreferredLanguage = "en") {
+  async getCategoryTree(language: PreferredLanguage = "en", staff = false) {
     const tree = await this.categoryRepo.findCategoryTree(language);
     const productCounts = await this.getProductCountMap();
-    return localizeTree(tree, language, productCounts);
+    const entries = await catalogueTaxonomy();
+    return localizeTree(tree, language, productCounts, new Map(entries.map(e => [String(e.row._id), e])), staff);
   }
 
   async getSubCategories(
@@ -404,6 +419,7 @@ export class CategoryService {
   async getAllChildIds(parentId: string): Promise<string[]> {
     const ids: string[] = [];
     const queue = [parentId];
+    const seen = new Set(queue);
 
     while (queue.length > 0) {
       const current = queue.shift() as string;
@@ -414,6 +430,8 @@ export class CategoryService {
 
       for (const child of children) {
         const childId = String(child._id);
+        if (seen.has(childId)) continue;
+        seen.add(childId);
         ids.push(childId);
         queue.push(childId);
       }
@@ -550,6 +568,7 @@ export class CategoryService {
     const stats = await this.categoryRepo.getCategoryStats(String(category._id));
     return {
       ...stats,
+      activeProductCount: (await this.getProductCountMap()).get(String(category._id)) ?? 0,
       name: category.name,
       slug: category.slug,
       isActive: category.isActive,
@@ -657,7 +676,7 @@ export class CategoryService {
 
     while (
       await this.categoryRepo.exists({
-        slug: candidate,
+        $or: [{ slug: candidate }, { previousSlugs: candidate }],
         ...(excludeId ? { _id: { $ne: excludeId } } : {}),
       })
     ) {

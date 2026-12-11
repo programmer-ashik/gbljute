@@ -1,3 +1,4 @@
+import { ProductCsvImport } from "@/components/products/ProductCsvImport";
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -95,6 +96,7 @@ const confirmToastOptions = {
 
 export function ProductsPage() {
   const navigate = useNavigate();
+  const publicSiteUrl = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/$/, "");
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -253,11 +255,13 @@ export function ProductsPage() {
             Search, filter, and manage catalog products. Inactive products stay visible under All or Inactive.
           </p>
         </div>
-        <Link to="/products/new" className="btn-primary">
-          Add Product
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {publicSiteUrl && <><a href={`${publicSiteUrl}/catalogue`} target="_blank" rel="noopener noreferrer" className="btn-secondary">View E-Catalogue</a><a href={`${publicSiteUrl}/api/v1/catalogue/pdf`} target="_blank" rel="noopener noreferrer" className="btn-secondary">Download catalogue PDF</a></>}
+          <Link to="/products/new" className="btn-primary">Add Product</Link>
+        </div>
       </div>
 
+      <ProductCsvImport />
       <div className="flex gap-2">
         {(
           [
@@ -416,6 +420,7 @@ export function ProductsPage() {
                             )}
                             <div>
                               <p className="font-medium text-heading">{productDisplayName(product)}</p>
+                              {publicSiteUrl && product.isActive && product.lifecycle !== "draft" && product.lifecycle !== "archived" && product.variants?.[0]?.sku && <a href={`${publicSiteUrl}/catalogue/variants/${encodeURIComponent(product.variants[0].sku)}`} target="_blank" rel="noopener noreferrer" className="text-xs underline">Public preview</a>}
                               <p className="text-xs text-mutedText">
                                 {product.isFeatured ? 'Featured · ' : ''}
                                 {product.averageRating.toFixed(1)} ({product.totalReviews})

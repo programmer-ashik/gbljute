@@ -1,6 +1,8 @@
+import { z } from "zod";
+import { writeLimiter } from "../middlewares/rate-limit.middleware.js";
 import { Router } from "express";
 import { productController } from "../container.js";
-import { authMiddleware } from "../middlewares/auth.middleware.js";
+import { authMiddleware, optionalAuthMiddleware } from "../middlewares/auth.middleware.js";
 import { authorize } from "../middlewares/authorize.middleware.js";
 import { validate } from "../middlewares/validate.middleware.js";
 import {
@@ -21,7 +23,11 @@ import {
 } from "../validations/product.validation.js";
 
 const router = Router();
+router.use((req, res, next) => req.method === "GET" ? optionalAuthMiddleware(req, res, next) : next());
 
+router.post("/import-csv", writeLimiter, authMiddleware, authorize("admin"),
+  validate(z.object({ body: z.object({ csv: z.string().min(1).max(400000), apply: z.boolean().default(false) }) })),
+  productController.importCsv);
 router.get("/", validate(getProductsQuerySchema), productController.getAllProducts);
 router.get("/search", validate(searchProductsQuerySchema), productController.searchProducts);
 router.get(

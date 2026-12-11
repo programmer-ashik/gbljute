@@ -6,6 +6,9 @@ import {
   PipelineStage,
   ClientSession,
 } from "mongoose";
+import { catalogueTaxonomy } from "../services/family-catalogue.service.js";
+import { skuKey } from "../utils/sku-identity.js";
+import { ApiError } from "../utils/api-error.js";
 import { IProduct } from "../models/product.model.js";
 import { SUPPORTED_LOCALES } from "../constants/locales.js";
 
@@ -32,7 +35,7 @@ export class ProductRepository {
   async findBySlugOrPath(value: string): Promise<IProduct | null> {
     const slug = decodeURIComponent(value).trim().toLowerCase();
     return this.model
-      .findOne({ $or: [{ slug }, { slugPath: slug }] })
+      .findOne({ $or: [{ slug }, { slugPath: slug }, { previousPaths: slug }] })
       .populate("category", "name slug parentCategory")
       .populate("subcategory", "name slug")
       .lean() as unknown as Promise<IProduct | null>;
@@ -41,7 +44,7 @@ export class ProductRepository {
   async findBySlugPath(slugPath: string): Promise<IProduct | null> {
     const normalized = decodeURIComponent(slugPath).replace(/^\/+|\/+$/g, "").toLowerCase();
     return this.model
-      .findOne({ slugPath: normalized })
+      .findOne({ $or: [{ slugPath: normalized }, { previousPaths: normalized }] })
       .populate("category", "name slug parentCategory")
       .populate("subcategory", "name slug")
       .lean() as unknown as Promise<IProduct | null>;
@@ -66,7 +69,10 @@ export class ProductRepository {
 
   async create(data: Partial<IProduct>): Promise<IProduct> {
     const doc = await this.model.create(data);
-    return doc.toObject() as IProduct;
+    const result = doc.toObject() as IProduct;
+    delete result.csvImportKey;
+    delete result.reservedSkus;
+    return result;
   }
 
   async update(
@@ -74,13 +80,27 @@ export class ProductRepository {
     data: UpdateQuery<IProduct>,
     options: { session?: ClientSession } = {},
   ): Promise<IProduct | null> {
-    const doc = await this.model.findById(id, null, { session: options.session });
+    const doc = await this.model.findById(id, null, { session: options.session }).select("+reservedSkus");
     if (!doc) return null;
+    if (Array.isArray(data.variants)) {
+      const prior = new Map(doc.variants.map(v => [skuKey(v.sku), v.sku]));
+      const reserved = new Set([...(doc.reservedSkus ?? []), ...prior.keys()]);
+      for (const variant of data.variants) {
+        if (reserved.has(skuKey(variant.sku)) && prior.get(skuKey(variant.sku)) !== variant.sku) {
+          throw new ApiError(409, "SKU is retired or has different capitalization");
+        }
+      }
+      doc.reservedSkus = [...reserved];
+      doc.increment();
+    }
     doc.set(data);
     await doc.save({ session: options.session });
     await doc.populate("category", "name slug parentCategory");
     await doc.populate("subcategory", "name slug");
-    return doc.toObject() as IProduct;
+    const result = doc.toObject() as IProduct;
+    delete result.csvImportKey;
+    delete result.reservedSkus;
+    return result;
   }
 
   async delete(id: string): Promise<IProduct | null> {
@@ -99,7 +119,7 @@ export class ProductRepository {
 
   async findBySku(sku: string): Promise<IProduct | null> {
     return this.model
-      .findOne({ "variants.sku": sku })
+      .findOne({ $or: [{ "variants.sku": sku }, { reservedSkus: skuKey(sku) }] }).collation({ locale: "en", strength: 2 })
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -147,10 +167,11 @@ export class ProductRepository {
       match.isActive = true;
     }
 
+    if (filter.publicScope) andFilters.push(filter.publicScope);
     if (filter.categoryIds?.length) {
       const ids = (filter.categoryIds as string[]).map((id) => new Types.ObjectId(id));
       andFilters.push({
-        $or: [{ category: { $in: ids } }, { subcategory: { $in: ids } }],
+        $or: [{ category: { $in: ids }, subcategory: null }, { subcategory: { $in: ids } }, { secondaryCategoryIds: { $in: ids } }],
       });
     } else if (filter.subcategory) {
       match.subcategory = new Types.ObjectId(filter.subcategory);
@@ -172,6 +193,7 @@ export class ProductRepository {
         $or: [
           { itemCode: rx },
           { sku: rx },
+          { "variants.sku": rx },
           { hsCode: rx },
           { [`translations.title.${language}`]: rx },
           { [`translations.${language}.name`]: rx },
@@ -268,6 +290,8 @@ export class ProductRepository {
     pipeline.push({
       $project: {
         _id: 1,
+        lifecycle: 1,
+        secondaryCategoryIds: 1,
         name: 1,
         description: 1,
         slug: 1,
@@ -364,23 +388,47 @@ export class ProductRepository {
     filter: FilterQuery<IProduct> = {},
   ): Promise<number> {
     return this.count({
-      $or: [{ category: categoryId }, { subcategory: categoryId }],
+      $or: [{ category: categoryId }, { subcategory: categoryId }, { secondaryCategoryIds: categoryId }],
       ...filter,
     });
   }
 
   async reassignCategory(fromId: string, toId: string) {
+    const from = new Types.ObjectId(fromId);
+    const to = new Types.ObjectId(toId);
+    const movePrimary = { $or: [{ $eq: ["$category", from] }, { $eq: ["$subcategory", from] }] };
     return this.model.updateMany(
-      { $or: [{ category: fromId }, { subcategory: fromId }] },
-      { $set: { category: toId, subcategory: null } },
+      { $or: [{ category: from }, { subcategory: from }, { secondaryCategoryIds: from }] },
+      [
+        { $set: { category: { $cond: [movePrimary, to, "$category"] }, subcategory: { $cond: [movePrimary, null, "$subcategory"] },
+          secondaryCategoryIds: { $map: { input: { $ifNull: ["$secondaryCategoryIds", []] }, as: "id", in: { $cond: [{ $eq: ["$$id", from] }, to, "$$id"] } } } } },
+        { $set: { secondaryCategoryIds: { $setDifference: ["$secondaryCategoryIds", ["$category", "$subcategory"]] } } },
+      ],
     );
   }
 
   async getProductCountsByCategory() {
-    return this.model.aggregate<{ _id: Types.ObjectId; productCount: number }>([
-      { $match: { isActive: true } },
-      { $group: { _id: "$category", productCount: { $sum: 1 } } },
-      { $sort: { productCount: -1 } },
+    const taxonomy = await catalogueTaxonomy();
+    const nodes = new Map(taxonomy.map(e => [String(e.row._id), e]));
+    const canonical = new Map(taxonomy.map(e => [e.row.slug, String(e.row._id)]));
+    const groups = await this.model.aggregate<{ _id: { category: Types.ObjectId; subcategory?: Types.ObjectId; secondary?: Types.ObjectId[] }; count: number }>([
+      { $match: { isActive: true, lifecycle: { $nin: ["draft", "archived"] } } },
+      { $group: { _id: { category: "$category", subcategory: "$subcategory", secondary: "$secondaryCategoryIds" }, count: { $sum: 1 } } },
     ]);
+    const counts = new Map<string, number>();
+    for (const { _id, count } of groups) {
+      if (!nodes.has(String(_id.category)) || (_id.subcategory && !nodes.has(String(_id.subcategory)))) continue;
+      const categories = new Set<string>();
+      for (const id of [_id.subcategory ?? _id.category, ...(_id.secondary ?? [])]) {
+        const entry = nodes.get(String(id));
+        if (!entry) continue;
+        entry.path.forEach(node => categories.add(String(node._id)));
+        const family = entry.family && canonical.get(entry.family);
+        if (family) categories.add(family);
+      }
+      for (const id of categories) counts.set(id, (counts.get(id) ?? 0) + count);
+    }
+    return [...counts].map(([id, productCount]) => ({ _id: new Types.ObjectId(id), productCount }))
+      .sort((a, b) => b.productCount - a.productCount);
   }
 }

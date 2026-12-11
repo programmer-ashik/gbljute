@@ -1,11 +1,13 @@
 import mongoose from "mongoose";
 import { Quotation, type IQuotation, type IQuotationItem, type QuotationStatus } from "../models/quotation.model.js";
+import { User } from "../models/user.model.js";
 import { Product } from "../models/product.model.js";
 import { ApiError } from "../utils/api-error.js";
 import { boxesNeeded, totalCbm } from "../utils/cbm.js";
 import { formatQuotationNumber } from "../utils/quotation-number.js";
 import { settingsService } from "./settings.service.js";
 import { importCostService } from "./import-cost.service.js";
+import { resolveUnitPrice } from "../utils/pricing.js";
 import { productQuoteSnapshot } from "../utils/product-quote.js";
 import { defaultQuotationPdfTemplate } from "../models/settings.model.js";
 import { env } from "../config/env.js";
@@ -91,7 +93,7 @@ export class QuotationService {
       ? new mongoose.Types.ObjectId(user.id)
       : user.id;
     const filter = {
-      $or: [{ createdBy }, { "client.email": email }],
+      $or: [{ createdBy }, { buyerAccountId: createdBy }, { buyerAccountId: { $exists: false }, "client.email": email }],
     };
     const [data, total] = await Promise.all([
       Quotation.find(filter)
@@ -104,7 +106,7 @@ export class QuotationService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  private async buildItems(incoming: IncomingItem[]): Promise<{
+  private async buildItems(incoming: IncomingItem[], staffOverride: boolean): Promise<{
     items: IQuotationItem[];
     subtotal: number;
     totalCbm: number;
@@ -116,7 +118,10 @@ export class QuotationService {
       const unitType = row.unitType ?? product.unitType ?? "piece";
       const qty = row.quantity * unitMultiplier(unitType);
       const unitPrice =
-        row.unitPrice != null ? row.unitPrice : product.basePrice;
+        staffOverride && row.unitPrice != null ? row.unitPrice : resolveUnitPrice({
+          variantPrice: product.basePrice, quantity: row.quantity, volumeTiers: product.volumeTiers,
+          boxPricing: product.boxPricing, customized: Boolean(row.customDesign), customization: product.customization,
+        }).unitPrice;
       const cbmPerUnit = product.cbmPerUnit ?? 0;
       const lineCbm = totalCbm(qty, cbmPerUnit);
       const lineTotal = Number((row.quantity * unitPrice).toFixed(2));
@@ -215,9 +220,9 @@ export class QuotationService {
     containerType?: "twentyFoot" | "fortyFoot";
     currency?: "USD" | "EUR";
     createdBy?: string;
-  }) {
+  }, staffOverride = false) {
     const settings = await settingsService.get();
-    const { items, subtotal, totalCbm: cbm } = await this.buildItems(body.items);
+    const { items, subtotal, totalCbm: cbm } = await this.buildItems(body.items, staffOverride);
     const validUntil = new Date();
     validUntil.setDate(validUntil.getDate() + (settings.quotation.validDays || 30));
     const quotationNumber = await this.nextNumber();
@@ -260,6 +265,9 @@ export class QuotationService {
       status: body.status ?? "pending",
       validUntil,
       createdBy: body.createdBy,
+      buyerAccountId: staffOverride
+        ? (await User.findOne({ email: body.client.email.toLowerCase(), isActive: true }).select("_id").lean())?._id ?? null
+        : body.createdBy,
     });
     created.pdfUrl = `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/api/v1/quotations/${created._id}/pdf`;
     await created.save();
@@ -285,20 +293,36 @@ export class QuotationService {
       notes?: string;
       validUntil?: Date | null;
     },
+    staffOverride = false,
   ) {
     const doc = await this.getById(id);
     if (body.client) Object.assign(doc.client, body.client);
+    if (staffOverride && body.client?.email) {
+      doc.buyerAccountId = (await User.findOne({ email: body.client.email.toLowerCase(), isActive: true }).select("_id"))?._id as mongoose.Types.ObjectId ?? null;
+    }
     if (body.notes !== undefined) doc.notes = body.notes;
     if (body.validUntil !== undefined) doc.validUntil = body.validUntil ?? undefined;
     if (body.items) {
-      const built = await this.buildItems(body.items);
-      doc.items = built.items;
-      doc.subtotal = built.subtotal;
-      doc.totalCbm = built.totalCbm;
-      doc.total = built.subtotal;
+      await this.refreshDraft(doc, body.items, staffOverride);
     }
     await doc.save();
     return doc;
+  }
+
+  private async refreshDraft(doc: IQuotation, lines: IncomingItem[], staffOverride: boolean) {
+    const built = await this.buildItems(lines, staffOverride);
+    const { landed, shippingMethod, containerType, boxesRequired } = await this.computeImportCost({
+      items: built.items, subtotal: built.subtotal, cbm: built.totalCbm, firstProductId: lines[0]?.product,
+      currency: doc.currency, shippingMethod: doc.shippingDetails?.method, containerType: doc.shippingDetails?.containerType,
+    });
+    doc.items = built.items;
+    doc.subtotal = built.subtotal;
+    doc.totalCbm = built.totalCbm;
+    doc.total = landed.totalLandedCost;
+    doc.costBreakdown = { subtotal: landed.subtotal, shippingCost: landed.shippingCost, insuranceCost: landed.insuranceCost,
+      customsDuty: landed.customsDuty, vatAmount: landed.vatAmount, handlingFees: landed.handlingFees,
+      agentCommission: landed.agentCommission, totalCost: landed.totalLandedCost };
+    doc.shippingDetails = { ...doc.shippingDetails, method: shippingMethod, containerType, totalCBM: built.totalCbm, boxesRequired };
   }
 
   async updateStatus(
@@ -324,14 +348,16 @@ export class QuotationService {
     return doc;
   }
 
-  async submit(id: string, email?: string) {
+  async submit(id: string, user: Parameters<QuotationService["assertAccess"]>[1]) {
     const doc = await this.getById(id);
-    if (email && doc.client.email.toLowerCase() !== email.toLowerCase()) {
-      throw new ApiError(403, "Forbidden");
-    }
+    this.assertAccess(doc, user);
     if (doc.status !== "draft") {
       throw new ApiError(400, "Only draft quotations can be submitted");
     }
+    await this.refreshDraft(doc, doc.items.map(line => ({
+      product: String(line.product), quantity: line.quantity, unitType: line.unitType,
+      notes: line.notes, customDesign: line.customDesign, unitPrice: line.unitPrice,
+    })), user?.role === "admin" || user?.role === "super_admin");
     doc.status = "pending";
     await doc.save();
     await emailService.sendQuotationRequestToAdmin({
@@ -351,12 +377,13 @@ export class QuotationService {
   }
 
   assertAccess(
-    doc: { client: { email: string }; createdBy?: unknown },
+    doc: { client: { email: string }; createdBy?: unknown; buyerAccountId?: unknown },
     user?: { id?: string; role?: string; email?: string },
   ) {
-    if (user?.role === "admin") return;
+    if (user?.role === "admin" || user?.role === "super_admin") return;
     if (user?.id && doc.createdBy && String(doc.createdBy) === String(user.id)) return;
-    if (user?.email && user.email.toLowerCase() === doc.client.email.toLowerCase()) return;
+    if (user?.id && doc.buyerAccountId && String(doc.buyerAccountId) === user.id) return;
+    if (doc.buyerAccountId === undefined && user?.email && user.email.toLowerCase() === doc.client.email.toLowerCase()) return;
     throw new ApiError(403, "Forbidden");
   }
 
@@ -381,8 +408,9 @@ export class QuotationService {
     return doc;
   }
 
-  async pdfBuffer(id: string) {
+  async pdfBuffer(id: string, user: Parameters<QuotationService["assertAccess"]>[1]) {
     const doc = await this.getById(id);
+    this.assertAccess(doc, user);
     const settings = await settingsService.get();
     const template = settings.quotationPdfTemplate ?? defaultQuotationPdfTemplate();
     return { buffer: await buildQuotationPdf(doc, template), quotation: doc };
@@ -401,8 +429,8 @@ export class QuotationService {
     notes?: string;
     designFiles?: Array<{ url: string; name?: string }>;
     currency?: "USD" | "EUR";
-  }) {
-    const { items, subtotal, totalCbm: cbm } = await this.buildItems(body.items);
+  }, staffOverride = false) {
+    const { items, subtotal, totalCbm: cbm } = await this.buildItems(body.items, staffOverride);
     const settings = await settingsService.get();
     const template = settings.quotationPdfTemplate ?? defaultQuotationPdfTemplate();
     const { landed, shippingMethod, containerType, currency, boxesRequired } =

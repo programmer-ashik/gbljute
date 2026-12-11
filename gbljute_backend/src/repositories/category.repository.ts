@@ -47,7 +47,7 @@ export class CategoryRepository {
 
   async findBySlug(slug: string): Promise<ICategory | null> {
     const normalized = decodeURIComponent(slug).trim().toLowerCase();
-    return this.findOne({ slug: normalized });
+    return this.findOne({ $or: [{ slug: normalized }, { previousSlugs: normalized }] });
   }
 
   async findByIdOrSlug(idOrSlug: string): Promise<ICategory | null> {
@@ -151,6 +151,7 @@ export class CategoryRepository {
   async findDescendantIds(parentId: string): Promise<string[]> {
     const ids: string[] = [];
     const queue = [parentId];
+    const seen = new Set(queue);
 
     while (queue.length > 0) {
       const current = queue.shift() as string;
@@ -160,6 +161,8 @@ export class CategoryRepository {
       });
       for (const child of children) {
         const childId = String(child._id);
+        if (seen.has(childId)) continue;
+        seen.add(childId);
         ids.push(childId);
         queue.push(childId);
       }
@@ -245,10 +248,10 @@ export class CategoryRepository {
         this.count({ parentCategory: id, ...notDeleted }),
         this.count({ parentCategory: id, isActive: true, ...notDeleted }),
         Product.countDocuments({
-          $or: [{ category: id }, { subcategory: id }],
+          $or: [{ category: id }, { subcategory: id }, { secondaryCategoryIds: id }],
         }),
         Product.countDocuments({
-          $or: [{ category: id }, { subcategory: id }],
+          $or: [{ category: id }, { subcategory: id }, { secondaryCategoryIds: id }],
           isActive: true,
         }),
       ]);

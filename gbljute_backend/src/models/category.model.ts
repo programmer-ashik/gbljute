@@ -15,6 +15,8 @@ export interface ICategoryTranslation {
 export type ICategoryTranslations = Record<SupportedLocale, ICategoryTranslation>;
 
 export interface ICategory extends Document {
+  previousSlugs?: string[];
+  attributeDefinitions?: import("../constants/product-families.js").FamilyField[];
   name: string;
   slug: string;
   description: string;
@@ -62,6 +64,8 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
       ar: { type: translationSchema, default: () => ({}) },
     },
     isActive: { type: Boolean, default: true },
+    previousSlugs: { type: [String], default: undefined },
+    attributeDefinitions: { type: [Schema.Types.Mixed], default: undefined },
     sortOrder: { type: Number, default: 0 },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },

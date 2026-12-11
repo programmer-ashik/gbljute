@@ -70,6 +70,7 @@ export interface IQuotation extends Document {
   validUntil?: Date;
   pdfUrl?: string;
   designFiles: Array<{ url: string; name?: string }>;
+  buyerAccountId?: mongoose.Types.ObjectId | null;
   createdBy?: mongoose.Types.ObjectId;
   reviewedBy?: mongoose.Types.ObjectId;
   createdAt: Date;
@@ -159,10 +160,11 @@ const quotationSchema = new Schema<IQuotation>(
     },
     validUntil: { type: Date },
     pdfUrl: { type: String },
+    buyerAccountId: { type: Schema.Types.ObjectId, ref: "User" },
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
     reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
-  { timestamps: true },
+  { timestamps: true, optimisticConcurrency: true },
 );
 
 quotationSchema.index({ "client.email": 1, createdAt: -1 });
