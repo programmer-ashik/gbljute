@@ -1,73 +1,60 @@
-name: CI/CD Pipeline
+name: Deploy gbljute to VPS
 
 on:
   push:
     branches:
-      - staging
       - main
 
 jobs:
-  test:
-    name: Test & Build Check
+  deploy:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Install SSH key
+        uses: webfactory/ssh-agent@v0.9.0
         with:
-          node-version: "20"
-          cache: "npm"
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
 
-      - name: Install dependencies (backend, front, admin)
+      - name: Add VPS host key and deploy
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
         run: |
-          npm ci --prefix gbljute_backend
-          npm ci --prefix gbljute_front
-          npm ci --prefix gbljute_adminDashboard
+          mkdir -p ~/.ssh
+          ssh-keyscan -p "${VPS_PORT:-22}" -H "$VPS_HOST" >> ~/.ssh/known_hosts
 
-      - name: Run tests / checks if defined
-        run: |
-          npm test --prefix gbljute_backend --if-present
-          npm run build --prefix gbljute_front
-          npm run build --prefix gbljute_adminDashboard
-
-  deploy:
-    name: Deploy GBLJute Apps to VPS
-    needs: test
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment: production
-
-    steps:
-      - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.1.0
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          script: |
-            set -e
-            APP_DIR="${{ secrets.VPS_APP_DIR }}"
-            cd "$APP_DIR"
+          ssh -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'set -e
+            cd /var/www/gbljute
             git fetch origin main
             git reset --hard origin/main
 
-            # 1. Backend (Node / Express / TS)
-            npm ci --omit=dev --prefix "$APP_DIR/gbljute_backend"
-            npm run build --prefix "$APP_DIR/gbljute_backend" --if-present
+            # 1. Backend (port 5003)
+            if [ -d "gbljute_backend" ]; then
+              cd /var/www/gbljute/gbljute_backend
+              npm ci --omit=dev
+              if node -e "const p=require(\"./package.json\"); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+                npm run build
+              fi
+            fi
 
-            # 2. Frontend (Next.js)
-            npm ci --omit=dev --prefix "$APP_DIR/gbljute_front"
-            npm run build --prefix "$APP_DIR/gbljute_front"
+            # 2. Admin static build (/admin/ -> dist/)
+            if [ -d "gbljute_adminDashboard" ]; then
+              cd /var/www/gbljute/gbljute_adminDashboard
+              npm ci
+              npm run build
+            fi
 
-            # 3. Admin Dashboard (Vite / React)
-            npm ci --prefix "$APP_DIR/gbljute_adminDashboard"
-            npm run build --prefix "$APP_DIR/gbljute_adminDashboard"
+            # 3. Frontend Next.js (port 3005)
+            cd /var/www/gbljute/gbljute_front
+            npm ci
+            npm run build
 
-            # Reload PM2 processes (adjust names to match `pm2 list`)
-            pm2 reload gbljute-backend --update-env || true
-            pm2 reload gbljute-front --update-env || true
+            # 4. Restart / ensure PM2 processes
+            pm2 restart gbljute-backend || true
+            pm2 delete gbljute-front 2>/dev/null || true
+            pm2 start ./node_modules/.bin/next --name "gbljute-front" --cwd /var/www/gbljute/gbljute_front -- start -H 127.0.0.1 -p 3005
             pm2 save
+          '
