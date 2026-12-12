@@ -51,6 +51,7 @@ import {
 import { cbmFromBoxSize, cbmFromCm } from "../utils/cbm.js";
 import { calculateContainerCapacity } from "../utils/container.js";
 import { settingsService } from "./settings.service.js";
+import { assignVariantIdentifiers } from "../utils/variant-identifiers.js";
 
 const withProductDefaults = <T extends object>(product: T) => {
   const source = product as T & {
@@ -211,7 +212,7 @@ const applyChannelFields = async (
   );
   let itemCode = data.itemCode?.trim().toUpperCase() || existing?.itemCode;
   if (!itemCode) {
-    const categoryId = data.categoryId || data.category || String(existing?.category ?? "");
+    const categoryId = data.subCategoryId || data.subcategory || data.categoryId || data.category || String(existing?.subcategory ?? existing?.category ?? "");
     itemCode = await settingsService.nextItemCode(categoryId);
   }
   return {
@@ -235,6 +236,7 @@ const applyChannelFields = async (
     countryOfOrigin: data.countryOfOrigin?.trim() || existing?.countryOfOrigin || "Bangladesh",
   };
 };
+
 
 type ProductImageInput =
   | string
@@ -700,7 +702,6 @@ export class ProductService {
       basePrice: data.basePrice,
       name,
     });
-    await this.validateVariantSkus(variants);
 
     const [specifications, manufacturer, materials, customization] = await Promise.all([
       expandFromEnglish(
@@ -734,6 +735,16 @@ export class ProductService {
     ]);
 
     const channel = await applyChannelFields(data, variants);
+    const identifiedVariants = assignVariantIdentifiers(variants, channel.itemCode);
+    identifiedVariants.forEach((variant, index) => {
+      if (variants[index]?.itemCode && variants[index]?.sku === variants[index]?.itemCode && variant.itemCode) {
+        variant.sku = variant.itemCode;
+      }
+    });
+    if (!data.variants?.length && /^[A-Z]{4}-[0-9]{3}$/.test(data.sku ?? "") && data.sku !== channel.itemCode) {
+      identifiedVariants[0]!.sku = channel.itemCode;
+    }
+    await this.validateVariantSkus(identifiedVariants);
     const duplicateCode = await this.productRepo.findOne({ itemCode: channel.itemCode });
     if (duplicateCode) {
       throw new ApiError(400, "Item code already exists");
@@ -744,7 +755,7 @@ export class ProductService {
       name,
       ...(slug ? { slug } : {}),
       description: translations.description.en || data.description || "",
-      sku: data.sku || variants[0]?.sku,
+      sku: identifiedVariants[0]?.sku || data.sku,
       itemCode: channel.itemCode,
       isCustomizable: channel.isCustomizable,
       customizationTemplate: channel.customizationTemplate as IProduct["customizationTemplate"],
@@ -766,7 +777,7 @@ export class ProductService {
       basePrice: data.basePrice,
       discountPrice: data.discountPrice ?? undefined,
       stock: data.stock ?? variants.reduce((sum, item) => sum + item.stock, 0),
-      variants,
+      variants: identifiedVariants,
       images,
       colorGalleries: data.colorGalleries?.length
         ? await Promise.all(
@@ -912,6 +923,7 @@ export class ProductService {
       patch.customization = await mapCustomization(data.customization);
     }
     const channel = await applyChannelFields(data, data.variants as IProductVariant[] | undefined, existing);
+    if (patch.variants) patch.variants = assignVariantIdentifiers(patch.variants, channel.itemCode);
     if (channel.itemCode && channel.itemCode !== existing.itemCode) {
       const duplicateCode = await this.productRepo.findOne({
         itemCode: channel.itemCode,
@@ -1292,6 +1304,8 @@ export class ProductService {
             stock: variant.stock,
             price: variant.price,
             sku: variant.sku,
+            itemCode: variant.itemCode,
+            slug: variant.slug,
             images: images.map((image) => ({
               ...image,
               color: image.color || colorEn,

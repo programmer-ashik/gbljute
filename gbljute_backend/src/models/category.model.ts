@@ -20,6 +20,7 @@ export interface ICategory extends Document {
   attributeDefinitions?: import("../constants/product-families.js").FamilyField[];
   name: string;
   slug: string;
+  itemCodePrefix?: string;
   description: string;
   parentCategory?: mongoose.Types.ObjectId | null;
   icon?: string;
@@ -54,6 +55,7 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
   {
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    itemCodePrefix: { type: String, uppercase: true, match: /^[A-Z]{4}$/ },
     description: { type: String, default: "" },
     parentCategory: { type: Schema.Types.ObjectId, ref: "Category", default: null },
     icon: { type: String },
@@ -79,6 +81,7 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
 );
 
 categorySchema.index({ slug: 1 }, { unique: true });
+categorySchema.index({ itemCodePrefix: 1 }, { unique: true, sparse: true });
 categorySchema.index({ parentCategory: 1, isActive: 1 });
 categorySchema.index({ isActive: 1, deletedAt: 1 });
 categorySchema.index({ sortOrder: 1 });

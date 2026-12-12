@@ -91,19 +91,18 @@ export const uploadImageQueue = async (
     concurrency: env.UPLOAD_CONCURRENCY,
     autoStart: true,
   });
-  const uploaded: UploadedAsset[] = [];
-
   try {
-    await Promise.all(
+    const uploaded = await Promise.all(
       files.map((file) =>
         queue.add(async () => {
-          const asset = await uploadOne(file, "image", format);
-          uploaded.push(asset);
-          return asset;
+          return uploadOne(file, "image", format);
         }),
       ),
     );
-    return uploaded;
+    if (uploaded.some((asset) => !asset)) {
+      throw new Error("Image upload did not complete");
+    }
+    return uploaded as UploadedAsset[];
   } catch (error) {
     await cleanupLocalFiles(files);
     logger.error(

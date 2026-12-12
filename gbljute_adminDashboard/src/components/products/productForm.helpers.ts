@@ -23,6 +23,8 @@ export const productImageRowSchema = z.object({
 });
 
 export const productVariantRowSchema = z.object({
+  itemCode: z.string().optional(),
+  slug: z.string().optional(),
   size: z.enum(['S', 'M', 'L', 'XL', 'ONE']),
   color: z.string().min(1, 'Color is required'),
   colorEs: z.string().optional(),
@@ -158,6 +160,8 @@ export type ProductFormValues = z.infer<typeof productFormSchema>;
 export const emptyImageRow = { url: '', altEn: '', altEs: '' };
 
 export const emptyVariantRow = {
+  itemCode: '',
+  slug: '',
   size: 'ONE' as ProductSize,
   color: 'Natural',
   colorEs: 'Natural',
@@ -286,6 +290,8 @@ export function productToFormValues(product: Product): ProductFormValues {
     subCategoryId: refId(product.subcategory),
     images,
     variants: (product.variants ?? []).map((variant, index) => ({
+      itemCode: variant.itemCode ?? '',
+      slug: variant.slug ?? '',
       size: variant.size,
       color: variant.colorName?.en || variant.color,
       colorEs: variant.colorName?.es || variant.color,
@@ -367,6 +373,8 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
     ? values.subCategoryId
     : null;
   const variants = values.variants.map((variant, index) => ({
+    itemCode: variant.itemCode?.trim() || undefined,
+    slug: variant.slug?.trim() || undefined,
     size: variant.size,
     color: variant.color.trim(),
     colorName: {

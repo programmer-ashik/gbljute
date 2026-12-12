@@ -3,6 +3,8 @@ import type { PreferredLanguage } from './user.types';
 export type ProductSize = 'S' | 'M' | 'L' | 'XL' | 'ONE';
 
 export interface ProductVariant {
+  itemCode?: string;
+  slug?: string;
   size: ProductSize;
   sizeName?: LocalizedText;
   color: string;

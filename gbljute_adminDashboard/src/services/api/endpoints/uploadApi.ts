@@ -24,6 +24,13 @@ export const uploadApi = apiSlice.injectEndpoints({
         };
       },
     }),
+    uploadProductImages: builder.mutation<ApiSuccessResponse<UploadedAsset[]>, File[]>({
+      query: (files) => {
+        const body = new FormData();
+        files.forEach((file) => body.append('files', file));
+        return { url: '/uploads/product-images', method: 'POST', body };
+      },
+    }),
     uploadCategoryImages: builder.mutation<ApiSuccessResponse<UploadedAsset[]>, File[]>({
       query: (files) => {
         const body = new FormData();
@@ -44,4 +51,4 @@ export const uploadApi = apiSlice.injectEndpoints({
   }),
 });
 
-export const { useUploadImagesMutation, useUploadCategoryImagesMutation, useDeleteImagesMutation } = uploadApi;
+export const { useUploadImagesMutation, useUploadProductImagesMutation, useUploadCategoryImagesMutation, useDeleteImagesMutation } = uploadApi;

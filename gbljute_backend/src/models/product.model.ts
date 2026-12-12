@@ -38,6 +38,8 @@ export interface IContainerCapacity {
 }
 
 export interface IProductVariant {
+  itemCode?: string;
+  slug?: string;
   size: ProductSize;
   sizeName?: ILocalizedText;
   color: string;
@@ -216,6 +218,8 @@ const productImageObjectSchema = new Schema<IProductImage>(
 
 const productVariantSchema = new Schema<IProductVariant>(
   {
+    itemCode: { type: String, uppercase: true, trim: true, match: /^[A-Z]{4}-[0-9]{3}-[A-Z]{2}$/ },
+    slug: { type: String, lowercase: true, trim: true },
     size: {
       type: String,
       enum: ["S", "M", "L", "XL", "ONE"],

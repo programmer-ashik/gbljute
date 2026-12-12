@@ -58,3 +58,11 @@ The repository uses React, Express/TypeScript, MongoDB/Mongoose, and Cloudinary.
 | Canonical families | `product-families.ts` defines five families; the older seed hierarchy does not yet match. Requires a separately reviewed live-data migration. |
 
 Cloudinary cleanup is best effort and cannot be atomic with MongoDB. Abandoned uploads can remain orphaned. Seed placeholder images are remote URLs and are not converted to WebP by seeding. No live database was changed.
+
+## Product WebP, item codes, and preview (2026-12-12)
+
+Product records already store `images` as an array of image objects and variants store image arrays. The admin uploader previously sent product files through the generic image endpoint without WebP conversion. Existing item codes use several legacy formats; replacing them would break live references, so new auto-generated codes use the short format while existing codes remain unchanged. The category prefix map is stored per category and must be assigned against the live category collection; this workspace has no verified production database snapshot. The admin preview is illustrative and uses unsaved form values.
+
+## Product form identity and media selection (2026-12-12)
+
+The form previously generated a slug only while blank, so editing the title after the first keystroke left a stale slug. New variants copied the same default SKU. The item-code API was called only by a manual button. Product image upload and URL entry were separate controls, and the uploader remounted image rows in a scrollable Outlet. Product SEO inputs were already optional in validation but appeared as a full required-looking section. The backend product model had only a product-level item code and no persisted variant item code/slug fields.

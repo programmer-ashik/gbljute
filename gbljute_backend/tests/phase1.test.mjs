@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { parseProductCsv } from '../dist/utils/product-csv.js';
 import { categoryPath, familyOf, fieldsOf, validateAttributeValues } from '../dist/constants/product-families.js';
 import { reservedSkuKeys } from '../dist/utils/sku-identity.js';
+import { generateItemCode } from '../dist/utils/item-code.js';
+import { Product } from '../dist/models/product.model.js';
 
 const node = (id, slug, parentCategory, isActive = true) => [id, { _id: id, slug, parentCategory, isActive }];
 test('nested tote, bags and rugs resolve without reclassifying mixed decor', () => {
@@ -35,4 +37,33 @@ test('CSV supports quoted commas, doubled quotes, CRLF, and reports malformed in
   assert.equal(row.row, 2);
   assert.throws(() => parseProductCsv(header + '\n"open'));
   assert.equal(parseProductCsv(header + '\nshort,row')[0].valid, false);
+});
+
+test('short item codes skip existing database codes and validate components', async () => {
+  const originalExists = Product.exists;
+  const checked = [];
+  Product.exists = async (filter) => {
+    checked.push(filter.itemCode);
+    return checked.length === 1 ? { _id: 'existing' } : null;
+  };
+  try {
+    assert.equal(await generateItemCode({ categoryCode: 'BG', itemCode: 'BL', lastSeq: 0, variantCode: 'NA' }), 'BGBL-002-NA');
+    assert.equal(String(checked[0]), '/^BGBL-001-NA$/i');
+    await assert.rejects(generateItemCode({ categoryCode: 'B1', itemCode: 'BL', lastSeq: 0 }));
+    await assert.rejects(generateItemCode({ categoryCode: 'BG', itemCode: 'BL', lastSeq: 999 }));
+  } finally {
+    Product.exists = originalExists;
+  }
+});
+
+test('variant identifiers stay distinct for repeated colors and follow the final product code', async () => {
+  const { assignVariantIdentifiers } = await import('../dist/utils/variant-identifiers.js');
+  const variants = [
+    { color: 'Natural', size: 'ONE', sku: 'OLD-1' },
+    { color: 'Natural', size: 'ONE', sku: 'OLD-2' },
+  ];
+  const result = assignVariantIdentifiers(variants, 'JULA-002');
+  assert.equal(result[0].itemCode, 'JULA-002-NA');
+  assert.notEqual(result[1].itemCode, result[0].itemCode);
+  assert.notEqual(result[1].slug, result[0].slug);
 });

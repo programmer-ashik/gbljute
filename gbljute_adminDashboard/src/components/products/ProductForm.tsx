@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
+import { toast } from "react-toastify";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   useGetCategoryTreeQuery,
   useLazyGetNextItemCodeQuery,
 } from "@/services/api";
-import { slugify } from "@/utils";
+import { suggestedSku, suggestedSlug, suggestedVariantIdentities } from "@/components/products/productForm.identities";
+import { getErrorMessage } from "@/utils";
 import { FormField } from "@/components/forms/FormField";
 import { FormInput, FormTextarea } from "@/components/forms/FormInput";
 import { HeadlessSelect, HeadlessMultiSelect } from "@/components/ui/HeadlessSelect";
@@ -18,10 +20,9 @@ import {
   productFormSchema,
   type ProductFormValues,
 } from "@/components/products/productForm.helpers";
-import { ImageUploader } from "@/components/products/ImageUploader";
+import { ProductImageSource } from "@/components/products/ProductImageSource";
 import { DynamicVariantFields } from "@/components/products/DynamicVariantFields";
 import { AddCustomVariantField } from "@/components/products/AddCustomVariantField";
-import { useDestroyUploadedMedia } from "@/hooks/useDestroyUploadedMedia";
 import {
   extractIsolatedVariantState,
   useIsolatedVariantFields,
@@ -52,6 +53,19 @@ function findNested(nodes: CategoryTreeNode[], id: string): CategoryTreeNode | u
     const child = findNested(node.children ?? [], id);
     if (child) return child;
   }
+}
+
+function ImageUrlDetails({ id, initialOpen, title, children }: {
+  id?: string;
+  initialOpen: boolean;
+  title: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(initialOpen);
+  return <details id={id} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className='cursor-pointer text-sm font-medium text-primaryText'>{title}</summary>
+    {children}
+  </details>;
 }
 
 interface ProductFormProps {
@@ -85,6 +99,7 @@ export function ProductForm({
     handleSubmit,
     watch,
     setValue,
+    setError,
     control,
     formState: { errors },
   } = useForm<ProductFormValues>({
@@ -112,6 +127,14 @@ export function ProductForm({
 
   const titleEn = watch("titleEn");
   const slug = watch("slug");
+  const sku = watch("sku");
+  const variants = watch("variants");
+  const generatedSlug = useRef("");
+  const generatedSku = useRef("");
+  const generatedVariantSkus = useRef<Record<number, string>>({});
+  const generatedVariantCodes = useRef<Record<number, string>>({});
+  const generatedVariantSlugs = useRef<Record<number, string>>({});
+  const itemCodePreview = watch("itemCode");
   const categoryId = watch("categoryId");
   const subCategoryId = watch("subCategoryId");
   const previousCategory = useRef(categoryId);
@@ -120,7 +143,7 @@ export function ProductForm({
   const boxWidth = watch("boxWidth");
   const boxHeight = watch("boxHeight");
   const [fetchItemCode] = useLazyGetNextItemCodeQuery();
-  const destroyUploadedMedia = useDestroyUploadedMedia();
+  const [showPreview, setShowPreview] = useState(false);
   const variantIds = useMemo(
     () => variantFields.fields.map((item) => item.id),
     [variantFields.fields],
@@ -137,11 +160,6 @@ export function ProductForm({
     initialState: hydratedVariantState?.initialState,
     attributesByIndex: hydratedVariantState?.attributesByIndex,
   });
-  const splitCommaUrls = (value?: string) =>
-    (value ?? "")
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
   const cbmPreview =
     boxLength > 0 && boxWidth > 0 && boxHeight > 0
       ? ((boxLength * boxWidth * boxHeight) / 1_000_000).toFixed(6)
@@ -153,10 +171,59 @@ export function ProductForm({
   }, [parents, categoryId]);
 
   useEffect(() => {
-    if (titleEn && !slug) {
-      setValue("slug", slugify(titleEn));
+    const next = suggestedSlug(titleEn, variants.find((variant) => variant.isPrimary) ?? variants[0]);
+    if (next && (!slug || slug === generatedSlug.current) && slug !== next) {
+      setValue('slug', next, { shouldValidate: true });
+      generatedSlug.current = next;
     }
-  }, [titleEn, slug, setValue]);
+  }, [titleEn, slug, variants, setValue]);
+
+  useEffect(() => {
+    const identifiers = suggestedVariantIdentities(itemCodePreview ?? '', variants);
+    variants.forEach((variant, index) => {
+      const next = identifiers[index]?.itemCode || suggestedSku(titleEn, variant, index);
+      if (next && (!variant.sku || variant.sku === generatedVariantSkus.current[index]) && variant.sku !== next) {
+        setValue(`variants.${index}.sku`, next, { shouldValidate: true });
+        generatedVariantSkus.current[index] = next;
+      }
+    });
+    const next = variants.length
+      ? identifiers[0]?.itemCode || suggestedSku(titleEn, variants[0], 0)
+      : /^[A-Z]{4}-[0-9]{3}$/.test(itemCodePreview ?? '') ? itemCodePreview : suggestedSku(titleEn);
+    if (next && (!sku || sku === generatedSku.current) && sku !== next) {
+      setValue('sku', next, { shouldValidate: true });
+      generatedSku.current = next;
+    }
+  }, [titleEn, variants, sku, itemCodePreview, setValue]);
+
+  useEffect(() => {
+    const identifiers = suggestedVariantIdentities(itemCodePreview ?? '', variants);
+    variants.forEach((variant, index) => {
+      const next = identifiers[index];
+      if (!next) return;
+      if (next.itemCode && (!variant.itemCode || variant.itemCode === generatedVariantCodes.current[index]) && variant.itemCode !== next.itemCode) {
+        setValue(`variants.${index}.itemCode`, next.itemCode);
+        generatedVariantCodes.current[index] = next.itemCode;
+      }
+      if (next.slug && (!variant.slug || variant.slug === generatedVariantSlugs.current[index]) && variant.slug !== next.slug) {
+        setValue(`variants.${index}.slug`, next.slug);
+        generatedVariantSlugs.current[index] = next.slug;
+      }
+    });
+  }, [itemCodePreview, variants, setValue]);
+
+  useEffect(() => {
+    if (!autoItemCode) return;
+    const selected = subCategoryId || categoryId;
+    if (!selected) { setValue('itemCode', ''); return; }
+    let cancelled = false;
+    fetchItemCode(selected).unwrap().then((result) => {
+      if (!cancelled) setValue('itemCode', result.data.itemCode);
+    }).catch(() => {
+      if (!cancelled) setValue('itemCode', '');
+    });
+    return () => { cancelled = true; };
+  }, [autoItemCode, categoryId, subCategoryId, fetchItemCode, setValue]);
 
   useEffect(() => {
     if (previousCategory.current && previousCategory.current !== categoryId) {
@@ -166,6 +233,11 @@ export function ProductForm({
   }, [categoryId, setValue]);
 
   const submit = handleSubmit(async (values) => {
+    if (!values.autoItemCode && (!product || values.itemCode?.toUpperCase() !== product.itemCode?.toUpperCase()) &&
+      !/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/.test(values.itemCode?.toUpperCase() ?? '')) {
+      setError('itemCode', { message: 'Use AAAA-001 or AAAA-001-AA (maximum 11 characters)' });
+      return;
+    }
     const payload = formValuesToPayload(values);
     await onSubmit(
       withIsolatedVariantFields(
@@ -345,11 +417,12 @@ export function ProductForm({
             <FormField
               label='Item code'
               error={errors.itemCode?.message}
-              tooltip='Format PRD-CATEGORY-YEAR-SEQ. Auto-generated on save unless you enter a unique code.'
+              tooltip='Format AAAA-001 or AAAA-001-AA. Category prefixes are assigned from the database; existing product codes remain valid.'
             >
               <div className='flex gap-2'>
                 <FormInput
-                  placeholder='PRD-BAG-2026-001'
+                  placeholder='BGBL-001-NA'
+                  maxLength={product ? 40 : 11}
                   disabled={autoItemCode}
                   error={Boolean(errors.itemCode)}
                   {...register("itemCode")}
@@ -357,10 +430,15 @@ export function ProductForm({
                 <button
                   type='button'
                   className='btn-secondary whitespace-nowrap'
+                  disabled={!categoryId}
                   onClick={async () => {
-                    const result = await fetchItemCode(categoryId || undefined).unwrap();
-                    setValue("itemCode", result.data.itemCode);
-                    setValue("autoItemCode", false);
+                    try {
+                      const result = await fetchItemCode(subCategoryId || categoryId).unwrap();
+                      setValue("itemCode", result.data.itemCode);
+                      setValue("autoItemCode", true);
+                    } catch (error) {
+                      toast.error(getErrorMessage(error, 'Could not generate item code'));
+                    }
                   }}
                 >
                   Generate
@@ -446,19 +524,19 @@ export function ProductForm({
           <div className='flex items-center justify-between gap-3'>
             <h3 className='font-semibold text-heading'>Images</h3>
             <div className='flex gap-2'>
-              <ImageUploader
-                label='Upload to Cloudinary'
+              <ProductImageSource
                 onUploaded={(urls) => {
-                  urls.forEach((url) => imageFields.append({ url, altEn: titleEn, altEs: '' }));
+                  imageFields.replace([
+                    ...watch('images').filter((image) => image.url.trim()),
+                    ...urls.map((url) => ({ url, altEn: titleEn, altEs: '' })),
+                  ]);
+                }}
+                onAddUrl={() => {
+                  if (!watch('images').some((image) => !image.url.trim())) {
+                    imageFields.append({ ...emptyImageRow }, { shouldFocus: false });
+                  }
                 }}
               />
-              <button
-                type='button'
-                className='btn-secondary'
-                onClick={() => imageFields.append({ ...emptyImageRow })}
-              >
-                Add image
-              </button>
             </div>
           </div>
           {errors.images?.root?.message && (
@@ -484,18 +562,11 @@ export function ProductForm({
                     Preview
                   </span>
                 )}
-                <FormField
-                  label='Image URL'
-                  required
-                  error={errors.images?.[index]?.url?.message}
-                  tooltip='Required public https URL for this image.'
-                >
-                  <FormInput
-                    placeholder='https://...'
-                    error={Boolean(errors.images?.[index]?.url)}
-                    {...register(`images.${index}.url`)}
-                  />
-                </FormField>
+                <ImageUrlDetails initialOpen={!watch(`images.${index}.url`)} title='Image URL'>
+                  <FormField label='Image URL' required error={errors.images?.[index]?.url?.message}>
+                    <FormInput placeholder='https://...' error={Boolean(errors.images?.[index]?.url)} {...register(`images.${index}.url`)} />
+                  </FormField>
+                </ImageUrlDetails>
                 <FormField
                   label='Alt text'
                   error={errors.images?.[index]?.altEn?.message}
@@ -509,7 +580,6 @@ export function ProductForm({
                       type='button'
                       className='btn-secondary mb-0.5'
                       onClick={() => {
-                        void destroyUploadedMedia([watch(`images.${index}.url`)]);
                         imageFields.remove(index);
                       }}
                     >
@@ -541,7 +611,7 @@ export function ProductForm({
                   ...emptyVariantRow,
                   price:
                     Number(watch("price")) > 0 ? Number(watch("price")) : 0,
-                  sku: watch("sku") || "",
+                  sku: "",
                 })
               }
             >
@@ -622,6 +692,14 @@ export function ProductForm({
                   </FormField>
                 </div>
                 <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+                  <FormField label='Variant item code'>
+                    <FormInput placeholder='Generated from product code and color' {...register(`variants.${index}.itemCode`)} />
+                  </FormField>
+                  <FormField label='Variant slug'>
+                    <FormInput placeholder='Generated from color and size' {...register(`variants.${index}.slug`)} />
+                  </FormField>
+                </div>
+                <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
                   <FormField
                     label='SKU'
                     required
@@ -664,31 +742,30 @@ export function ProductForm({
                 </div>
                 <div className='flex items-end gap-2'>
                   <div className='flex-1'>
-                    <FormField
-                      label='Variant / color image URLs'
-                      error={errors.variants?.[index]?.imagesText?.message}
-                      tooltip='Images for this color. Selecting this swatch on the storefront shows only this set.'
-                    >
-                      <FormInput
-                        placeholder='https://..., https://...'
-                        error={Boolean(errors.variants?.[index]?.imagesText)}
-                        {...register(`variants.${index}.imagesText`)}
-                      />
-                    </FormField>
+                    <ImageUrlDetails id={`variant-image-details-${index}`} initialOpen={!watch(`variants.${index}.imagesText`)} title='Variant image URLs'>
+                      <FormField label='Variant / color image URLs' error={errors.variants?.[index]?.imagesText?.message} tooltip='Images for this color. Selecting this swatch on the storefront shows only this set.'>
+                        <FormInput id={`variant-image-url-${index}`} placeholder='https://..., https://...' error={Boolean(errors.variants?.[index]?.imagesText)} {...register(`variants.${index}.imagesText`)} />
+                      </FormField>
+                    </ImageUrlDetails>
                   </div>
-                  <ImageUploader
-                    label='Upload'
+                  <ProductImageSource
+                    label="Add variant images"
                     onUploaded={(urls) => {
                       const current = watch(`variants.${index}.imagesText`) ?? '';
                       const next = [...current.split(',').map((item) => item.trim()).filter(Boolean), ...urls];
                       setValue(`variants.${index}.imagesText`, next.join(', '));
+                    }}
+                    onAddUrl={() => {
+                      const details = document.getElementById(`variant-image-details-${index}`) as HTMLDetailsElement | null;
+                      if (details) details.open = true;
+                      const input = document.getElementById(`variant-image-url-${index}`) as HTMLInputElement | null;
+                      input?.focus({ preventScroll: true });
                     }}
                   />
                   <button
                     type='button'
                     className='btn-secondary'
                     onClick={() => {
-                      void destroyUploadedMedia(splitCommaUrls(watch(`variants.${index}.imagesText`)));
                       variantFields.remove(index);
                     }}
                   >
@@ -911,8 +988,10 @@ export function ProductForm({
           </div>
         </section>
 
-        <section className='space-y-4'>
-          <h3 className='font-semibold text-heading'>SEO</h3>
+        <details className='rounded-lg border border-borderDefault p-4'>
+          <summary className='cursor-pointer font-semibold text-heading'>SEO (optional)</summary>
+          <div className='mt-4 space-y-4'>
+          <p className='text-xs text-mutedText'>Leave these blank to use the product name and description.</p>
           <div className='grid gap-4 sm:grid-cols-2'>
             <FormField
               label='Meta title'
@@ -945,9 +1024,11 @@ export function ProductForm({
               />
             </FormField>
           </div>
-        </section>
+          </div>
+        </details>
 
         <div className='flex gap-3 pt-2'>
+          <button type='button' onClick={() => setShowPreview(true)} className='btn-secondary'>Preview product</button>
           <button
             type='submit'
             disabled={isSubmitting}
@@ -960,6 +1041,32 @@ export function ProductForm({
           </button>
         </div>
       </form>
+      {showPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPreview(false); }}>
+          <div role="dialog" aria-modal="true" aria-label="Product preview" onKeyDown={(event) => { if (event.key === 'Escape') setShowPreview(false); }} className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Preview before saving</p><h2 className="mt-1 text-2xl font-semibold">{titleEn || 'Untitled product'}</h2></div>
+              <button type="button" autoFocus className="btn-secondary" onClick={() => setShowPreview(false)} aria-label="Close preview">Close</button>
+            </div>
+            <div className="mt-6 grid gap-6 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
+                {watch('images').filter((image) => image.url.trim()).length ? watch('images').filter((image) => image.url.trim()).map((image, index) => (
+                  <img key={`${image.url}-${index}`} src={image.url} alt={image.altEn || titleEn || 'Product preview'} className="aspect-square w-full rounded-lg bg-slate-100 object-cover" />
+                )) : <div className="col-span-2 flex aspect-square items-center justify-center rounded-lg bg-slate-100 text-slate-500">No product images yet</div>}
+              </div>
+              <div className="space-y-4 text-sm">
+                <p className="text-slate-500">{mainChoices.find((category) => category._id === categoryId)?.name}{subCategoryId ? ` / ${subcategories.find((category) => category._id === subCategoryId)?.name ?? ''}` : ''}</p>
+                <p className="whitespace-pre-wrap text-slate-700">{watch('descriptionEn') || 'Add a description to preview it here.'}</p>
+                <p className="font-semibold">€{Number(watch('price') || 0).toFixed(2)}</p>
+                <p>Item code: {autoItemCode ? 'Assigned when saved' : watch('itemCode') || 'Not set'}</p>
+                <p>Status: {watch('lifecycle') || 'published'}</p>
+                {watch('variants').length > 0 && <div><p className="font-semibold">Variants</p><ul className="mt-2 space-y-1">{watch('variants').map((variant, index) => <li key={index}>{variant.color || 'Color'} · {variant.size} · {variant.sku || 'SKU pending'}{variant.itemCode ? ` · ${variant.itemCode}` : ''}{variant.slug ? ` · ${variant.slug}` : ''}</li>)}</ul></div>}
+              </div>
+            </div>
+            <p className="mt-6 text-xs text-slate-500">Illustrative admin preview. Saving may change translated text, images, and calculated fields.</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

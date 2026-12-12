@@ -10,6 +10,15 @@ import { deleteUploadsSchema } from "../validations/upload.validation.js";
 const router = Router();
 
 router.post(
+  "/product-images",
+  authMiddleware,
+  authorize("admin"),
+  writeLimiter,
+  handleUpload,
+  uploadController.uploadProductImages,
+);
+
+router.post(
   "/category-images",
   authMiddleware,
   authorize("admin"),
