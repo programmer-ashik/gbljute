@@ -17,8 +17,7 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ??
   (typeof window === 'undefined' ? SERVER_API_BASE_URL : '/api/v1');
 
-export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? '';
 
 export const AUTH_TOKEN_KEY = 'gbljute_front_access_token';
 export const AUTH_REFRESH_TOKEN_KEY = 'gbljute_front_refresh_token';

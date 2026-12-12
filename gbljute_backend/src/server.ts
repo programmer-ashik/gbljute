@@ -42,6 +42,7 @@ import settingsRoutes from "./routes/settings.routes.js";
 import importRoutes from "./routes/import.routes.js";
 
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(requestIdMiddleware);
 app.use(cookieParser(env.COOKIE_SECRET));
