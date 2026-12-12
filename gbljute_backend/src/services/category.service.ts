@@ -113,6 +113,8 @@ export class CategoryService {
   ) {}
 
   async createCategory(data: Partial<ICategory>) {
+    if (data.images !== undefined) data.image = data.images[0] ?? "";
+    else if (data.image) data.images = [data.image];
     this.validateTranslations(data.translations, true);
 
     const name = data.name || data.translations?.en?.name;
@@ -199,6 +201,8 @@ export class CategoryService {
 
   async updateCategory(id: string, data: Partial<ICategory>) {
     const existing = await this.requireCategory(id);
+    if (data.images !== undefined) data.image = data.images[0] ?? "";
+    else if (data.image !== undefined) data.images = data.image ? [data.image] : [];
 
     if (data.translations || data.name || data.description !== undefined) {
       this.validateTranslations(data.translations, false);
@@ -232,8 +236,11 @@ export class CategoryService {
     if (!category) {
       throw new ApiError(404, "Category not found", "NOT_FOUND");
     }
-    if (data.image !== undefined) {
-      await destroyRemovedCloudinaryUrls([existing.image], [category.image]);
+    if (data.image !== undefined || data.images !== undefined) {
+      await destroyRemovedCloudinaryUrls(
+        [existing.image, ...(existing.images ?? [])],
+        [category.image, ...(category.images ?? [])],
+      );
     }
     return category;
   }
@@ -379,6 +386,7 @@ export class CategoryService {
       for (const childId of childIds.reverse()) {
         const child = await this.categoryRepo.delete(childId);
         if (child?.image) removedImages.push(child.image);
+        removedImages.push(...(child?.images ?? []));
       }
     }
 
@@ -387,6 +395,7 @@ export class CategoryService {
       throw new ApiError(404, "Category not found", "NOT_FOUND");
     }
     if (category.image) removedImages.push(category.image);
+    removedImages.push(...(category.images ?? []));
     await destroyRemovedCloudinaryUrls(removedImages, []);
 
     return category;

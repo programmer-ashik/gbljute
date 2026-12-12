@@ -24,6 +24,7 @@ export interface ICategory extends Document {
   parentCategory?: mongoose.Types.ObjectId | null;
   icon?: string;
   image?: string;
+  images?: string[];
   translations: ICategoryTranslations;
   isActive: boolean;
   sortOrder: number;
@@ -57,6 +58,7 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
     parentCategory: { type: Schema.Types.ObjectId, ref: "Category", default: null },
     icon: { type: String },
     image: { type: String },
+    images: { type: [String], default: undefined },
     heroSection: { title: { type: String, default: "" }, subtitle: { type: String, default: "" }, description: { type: String, default: "" }, imageUrl: { type: String, default: "" }, enabled: { type: Boolean, default: true } },
     translations: {
       en: { type: translationSchema, default: () => ({}) },

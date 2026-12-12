@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput, FormTextarea } from '@/components/forms/FormInput';
-import { AnimatedSelect } from '@/components/ui/AnimatedSelect';
+import { HeadlessSelect } from '@/components/ui/HeadlessSelect';
 import type { VariantAttributeMap, VariantFieldDefinition } from '@/types/variantField.types';
 
 interface DynamicVariantFieldsProps {
@@ -91,7 +91,7 @@ function DynamicVariantInput({
 
   if (field.type === 'select') {
     return (
-      <AnimatedSelect
+      <HeadlessSelect
         aria-label={field.label}
         value={value}
         onChange={onChange}

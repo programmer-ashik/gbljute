@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput } from '@/components/forms/FormInput';
-import { AnimatedSelect } from '@/components/ui/AnimatedSelect';
+import { HeadlessSelect } from '@/components/ui/HeadlessSelect';
 import type { VariantFieldInputType } from '@/types/variantField.types';
 
 const FIELD_TYPE_OPTIONS = [
@@ -98,7 +98,7 @@ export function AddCustomVariantField({ onAdd }: AddCustomVariantFieldProps) {
           />
         </FormField>
         <FormField label="Input type">
-          <AnimatedSelect
+          <HeadlessSelect
             aria-label="Custom field type"
             value={type}
             onChange={(value) => setType(value as VariantFieldInputType)}

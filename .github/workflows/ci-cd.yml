@@ -3,7 +3,7 @@ name: Deploy gbljute to VPS
 on:
   push:
     branches:
-      - main
+      - staging
 
 jobs:
   deploy:
@@ -17,7 +17,7 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
 
-      - name: Add VPS host key and deploy
+      - name: Add VPS host key and deploy staging
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -28,33 +28,43 @@ jobs:
 
           ssh -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'set -e
             cd /var/www/gbljute
-            git fetch origin main
-            git reset --hard origin/main
+            git fetch origin staging
+            git checkout -B staging origin/staging
+            git reset --hard origin/staging
 
-            # 1. Backend (port 5003)
-            if [ -d "gbljute_backend" ]; then
+            # 1. Backend (port 5003) - keep devDeps for tsc, then build
+            if [ -d "/var/www/gbljute/gbljute_backend" ]; then
               cd /var/www/gbljute/gbljute_backend
-              npm ci --omit=dev
+              npm ci
               if node -e "const p=require(\"./package.json\"); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
                 npm run build
               fi
+              test -f dist/server.js
             fi
 
             # 2. Admin static build (/admin/ -> dist/)
-            if [ -d "gbljute_adminDashboard" ]; then
+            if [ -d "/var/www/gbljute/gbljute_adminDashboard" ]; then
               cd /var/www/gbljute/gbljute_adminDashboard
               npm ci
               npm run build
             fi
 
-            # 3. Frontend Next.js (port 3005)
+            # 3. Frontend Next.js (port 3005 -> .next-prod in production)
             cd /var/www/gbljute/gbljute_front
             npm ci
             npm run build
+            test -f .next-prod/BUILD_ID
 
             # 4. Restart / ensure PM2 processes
-            pm2 restart gbljute-backend || true
+            pm2 restart gbljute-backend --update-env || pm2 start /var/www/gbljute/gbljute_backend/dist/server.js --name "gbljute-backend" --cwd /var/www/gbljute/gbljute_backend
             pm2 delete gbljute-front 2>/dev/null || true
             pm2 start ./node_modules/.bin/next --name "gbljute-front" --cwd /var/www/gbljute/gbljute_front -- start -H 127.0.0.1 -p 3005
             pm2 save
+
+            # 5. Live health checks
+            sleep 3
+            curl -sfI https://www.gbltrade.es/ | head -n 1
+            curl -sfI https://www.gbltrade.es/admin/ | head -n 1
+            curl -fsS -o /dev/null https://www.gbltrade.es/api/v1/catalogue
+            curl -fsS -o /dev/null https://www.gbltrade.es/catalogue
           '

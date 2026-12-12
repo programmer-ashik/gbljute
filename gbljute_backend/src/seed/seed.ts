@@ -233,6 +233,7 @@ const buildCategoryDoc = (
     description: input.descriptions.en,
     icon: input.icon,
     image: input.image || image(`cat-${slug}`),
+    images: input.images ?? [input.image || image(`cat-${slug}`)],
     sortOrder: input.sortOrder ?? 0,
     isActive: input.isActive ?? true,
     translations,
@@ -247,16 +248,18 @@ const buildCategoryDoc = (
 };
 
 const seedCategories = async (adminId?: mongoose.Types.ObjectId) => {
-  await Category.deleteMany({});
-  logger.info("Cleared existing categories");
-
   const bySlug = new Map<string, { _id: mongoose.Types.ObjectId; slug: string }>();
   const created: { _id: mongoose.Types.ObjectId; slug: string }[] = [];
 
   const roots = CATEGORY_SEEDS.filter((item) => !item.parentSlug);
   for (const input of roots) {
     const doc = buildCategoryDoc(input, adminId);
-    const category = await Category.create(doc);
+    const category = await Category.findOneAndUpdate(
+      { slug: input.slug },
+      { $setOnInsert: doc },
+      { upsert: true, new: true, runValidators: true },
+    );
+    if (!category) throw new Error(`Unable to seed category ${input.slug}`);
     const entry = { _id: category._id, slug: category.slug };
     bySlug.set(category.slug, entry);
     created.push(entry);
@@ -281,7 +284,12 @@ const seedCategories = async (adminId?: mongoose.Types.ObjectId) => {
         ...buildCategoryDoc(input, adminId),
         parentCategory: parent._id,
       };
-      const category = await Category.create(doc);
+      const category = await Category.findOneAndUpdate(
+        { slug: input.slug },
+        { $setOnInsert: doc },
+        { upsert: true, new: true, runValidators: true },
+      );
+      if (!category) throw new Error(`Unable to seed category ${input.slug}`);
       const entry = { _id: category._id, slug: category.slug };
       bySlug.set(category.slug, entry);
       created.push(entry);

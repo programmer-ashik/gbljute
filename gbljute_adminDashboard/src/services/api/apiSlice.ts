@@ -3,11 +3,11 @@ import {
   type BaseQueryFn,
   type FetchArgs,
   type FetchBaseQueryError,
-} from '@reduxjs/toolkit/query/react';
-import { createApi } from '@reduxjs/toolkit/query/react';
-import { API_BASE_URL } from '@/utils';
-import { clearAuthTokens, getAccessToken } from '@/utils/storage';
-import { logout } from '@/store/authSlice';
+} from "@reduxjs/toolkit/query/react";
+import { createApi } from "@reduxjs/toolkit/query/react";
+import { API_BASE_URL } from "@/utils";
+import { clearAuthTokens, getAccessToken } from "@/utils/storage";
+import { logout } from "@/store/authSlice";
 
 interface AuthSliceState {
   accessToken: string | null;
@@ -19,16 +19,16 @@ interface ApiRootState {
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
-  credentials: 'include',
+  credentials: "include",
   prepareHeaders: (headers, { getState }) => {
     const token =
       (getState() as ApiRootState).auth.accessToken ?? getAccessToken();
 
     if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
+      headers.set("Authorization", `Bearer ${token}`);
     }
 
-    headers.set('Accept', 'application/json');
+    headers.set("Accept", "application/json");
     return headers;
   },
 });
@@ -49,34 +49,34 @@ const baseQueryWithReauth: BaseQueryFn<
 };
 
 export const apiSlice = createApi({
-  reducerPath: 'api',
+  reducerPath: "api",
   baseQuery: baseQueryWithReauth,
   tagTypes: [
-    'User',
-    'Users',
-    'Product',
-    'Products',
-    'Order',
-    'Orders',
-    'Category',
-    'Categories',
-    'Dashboard',
-    'Stock',
-    'AbandonedCart',
-    'Cart',
-    'Review',
-    'Wishlist',
-    'Customer',
-    'CmsSettings',
-    'CmsBanners',
-    'CmsNav',
-    'CmsCertificates',
-    'CmsPartners',
-    'CmsBlogs',
-    'AppSettings',
-    'Templates',
-    'Quotations',
-    'ImportConfig',
+    "User",
+    "Users",
+    "Product",
+    "Products",
+    "Order",
+    "Orders",
+    "Category",
+    "Categories",
+    "Dashboard",
+    "Stock",
+    "AbandonedCart",
+    "Cart",
+    "Review",
+    "Wishlist",
+    "Customer",
+    "CmsSettings",
+    "CmsBanners",
+    "CmsNav",
+    "CmsCertificates",
+    "CmsPartners",
+    "CmsBlogs",
+    "AppSettings",
+    "Templates",
+    "Quotations",
+    "ImportConfig",
   ],
   endpoints: () => ({}),
 });
