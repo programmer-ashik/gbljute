@@ -22,3 +22,7 @@ Run backend typecheck/tests and admin build. In staging, upload two category pho
 ## Next reviewed phase
 
 Reconcile legacy seed taxonomy with the five canonical family slugs, preserving existing links and product placement. Design additive migration/backfill and rollback before changing production taxonomy. Other catalogue, BOQ, RFQ, and pricing requirements remain separate phases.
+
+## Production catalogue connectivity — 2026-12-12
+
+The storefront's server-side catalogue fetch previously preferred `API_BASE_URL`, whose checked-in local value is `http://localhost:5000/api/v1`. The Next.js rewrite uses `BACKEND_URL`. Production server fetches now prefer the same `BACKEND_URL`, and catalogue failures log the API origin and status or network reason. This is a configuration-only rollout; no schema or endpoint change. Set the deployed `BACKEND_URL` to the backend origin reachable from the Next.js process, rebuild/restart the storefront, then verify `/api/v1/catalogue` and `/catalogue` publicly. Rollback is the previous storefront release; preserve existing backend data. Live verification remains pending because this environment cannot resolve the public domain.

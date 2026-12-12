@@ -37,9 +37,21 @@ export async function catalogueTemplateFetch(): Promise<CatalogueTemplate> {
 }
 export async function catalogueFetch<T>(suffix: string): Promise<T | null> {
   const language = await getRequestLanguage();
-  const response = await fetch(SERVER_API_BASE_URL + '/catalogue' + suffix,
-    { cache: 'no-store', headers: { 'x-language': language } });
+  let response: Response;
+  try {
+    response = await fetch(SERVER_API_BASE_URL + '/catalogue' + suffix,
+      { cache: 'no-store', headers: { 'x-language': language } });
+  } catch (error) {
+    console.error('Catalogue API request failed', {
+      apiOrigin: new URL(SERVER_API_BASE_URL).origin,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+    throw new Error('Catalogue unavailable');
+  }
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error('Catalogue unavailable');
+  if (!response.ok) {
+    console.error('Catalogue API returned an error', { status: response.status, apiOrigin: new URL(SERVER_API_BASE_URL).origin });
+    throw new Error('Catalogue unavailable');
+  }
   return response.json() as Promise<T>;
 }

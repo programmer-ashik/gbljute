@@ -1,7 +1,17 @@
 import type { CurrencyCode, Language } from '@/types';
 
+const localApiUrl = 'http://localhost:5000/api/v1';
+const configuredServerApiUrl = process.env.API_BASE_URL;
+const backendApiUrl = process.env.BACKEND_URL
+  ? `${process.env.BACKEND_URL.replace(/\/$/, '')}/api/v1`
+  : undefined;
+
+// BACKEND_URL is the production server-to-server address used by Next rewrites.
+// A checked-in local API_BASE_URL must not override it on a deployed server.
 export const SERVER_API_BASE_URL =
-  process.env.API_BASE_URL ?? 'http://localhost:5000/api/v1';
+  process.env.NODE_ENV === 'production'
+    ? backendApiUrl ?? configuredServerApiUrl ?? localApiUrl
+    : configuredServerApiUrl ?? backendApiUrl ?? localApiUrl;
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ??
