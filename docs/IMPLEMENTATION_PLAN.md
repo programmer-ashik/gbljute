@@ -5,3 +5,20 @@ The maintained [implementation roadmap](IMPLEMENTATION_ROADMAP.md) contains the 
 ## Editorial catalogue template checkpoint — 2026-12-11
 
 Implemented: admin-editable cover/overview/contact and subcategory hero, shared book/PDF page sequence, 2×2 product sheets, category-specific cover, additive API routes and schema. The public PDF and PDF QR now use `/api/v1/catalogue/export-pdf`; the prior `/pdf`, staff PDF and SKU sheet routes remain. No migration or existing record rewrite was required. The renderer needs `CHROME_EXECUTABLE_PATH`; Chrome sandboxing is on by default. Isolated 20-product integration and Chrome PDF pagination tests pass. Next verification: inspect actual desktop/mobile book and downloaded PDF with approved production images and compare against reference JPGs when supplied. No BOQ/RFQ or other phase work is included.
+# Category media implementation plan — 2026-12-12
+
+## Current increment
+
+Add `images` to the category model, API validation, seed documents, and admin form. Preserve `image` as the first/cover URL. Upload category images in WebP through an admin-only endpoint. After a successful category edit, clean removed Cloudinary URLs; after permanent deletion, clean all category URLs. Keep images during soft deletion. Make category-only seeding insert missing slugs without replacing existing records.
+
+## Deployment, migration, and rollback
+
+No required backfill: legacy `image` displays as a one-image gallery and is copied to `images` on edit. Deploy backend before admin. Rolling back code leaves the legacy cover readable; `images` can remain in MongoDB. Do not run full `npm run seed` against production, since it drops collections. Do not automate category seeding in CI/CD. Review missing slugs and take a backup before manually running `npm run seed:categories`.
+
+## Verification and acceptance
+
+Run backend typecheck/tests and admin build. In staging, upload two category photos, verify WebP Cloudinary URLs and saved `images`, reload the editor, remove one and save, then verify the old asset is deleted. Permanently delete a disposable category and verify media cleanup. Check that category IDs and product links survive category-only seeding. Build checks alone do not prove Cloudinary behavior.
+
+## Next reviewed phase
+
+Reconcile legacy seed taxonomy with the five canonical family slugs, preserving existing links and product placement. Design additive migration/backfill and rollback before changing production taxonomy. Other catalogue, BOQ, RFQ, and pricing requirements remain separate phases.

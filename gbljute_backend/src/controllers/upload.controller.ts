@@ -9,6 +9,17 @@ import {
 } from "../services/upload.service.js";
 
 export class UploadController {
+  uploadCategoryImages = asyncHandler(async (req: Request, res: Response) => {
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+    if (!files.length) throw new ApiError(400, "No files uploaded", "NO_FILES");
+    try {
+      const data = await uploadImageQueue(files, "webp");
+      res.status(201).json({ success: true, data });
+    } catch (error) {
+      await cleanupLocalFiles(files);
+      throw error;
+    }
+  });
   uploadImages = asyncHandler(async (req: Request, res: Response) => {
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
     if (!files.length) {

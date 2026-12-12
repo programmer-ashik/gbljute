@@ -44,3 +44,17 @@ Findings above are from local source tracing. Lint, build and typecheck results 
 ## Editorial catalogue template update — 2026-12-11
 
 Reuse: `AppSettings`, `Category`, `readCatalogue`, existing Front templates navigation and book reader. Extend: additive `catalogueSettings`, category `heroSection`, public page/config/export endpoints, and admin editors. Create: HTML template and Chrome PDF renderer. The old PDFKit routes and template remain for compatibility. No data migration was run. Category ordering continues to use existing `sortOrder` control. The referenced JPGs were not available, so exact visual matching and browser review with real images remain open. See `ECATALOGUE_STATUS.md` for tests and setup.
+# Category media gap analysis — 2026-12-12
+
+The repository uses React, Express/TypeScript, MongoDB/Mongoose, and Cloudinary. Categories had one `image` URL. The admin image field deleted files before the category save; update cleanup handled the single image only. The category seed used legacy slugs and `--categories` deleted records and recreated IDs. The full `npm run seed` path still drops collections and must not run against production.
+
+| Capability | Status and action |
+| --- | --- |
+| Category gallery | Added optional `images: string[]`; retained `image` cover for existing clients. Legacy records need no immediate migration. |
+| WebP upload | Added admin-only `/uploads/category-images`, using the existing Cloudinary account and file limits. |
+| Replace/remove | Admin stages gallery changes until save; category service removes retired URLs after successful update. |
+| Permanent delete | Removes gallery and cover URLs after deletion. Soft delete retains media for restore. |
+| Idempotent category-only seed | Inserts missing slugs and retains existing IDs, media, and edits. |
+| Canonical families | `product-families.ts` defines five families; the older seed hierarchy does not yet match. Requires a separately reviewed live-data migration. |
+
+Cloudinary cleanup is best effort and cannot be atomic with MongoDB. Abandoned uploads can remain orphaned. Seed placeholder images are remote URLs and are not converted to WebP by seeding. No live database was changed.
