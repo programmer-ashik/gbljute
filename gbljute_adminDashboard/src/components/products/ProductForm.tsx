@@ -8,7 +8,7 @@ import {
 import { slugify } from "@/utils";
 import { FormField } from "@/components/forms/FormField";
 import { FormInput, FormTextarea } from "@/components/forms/FormInput";
-import { AnimatedSelect } from "@/components/ui/AnimatedSelect";
+import { HeadlessSelect, HeadlessMultiSelect } from "@/components/ui/HeadlessSelect";
 import {
   defaultCustomizationSides,
   defaultProductFormValues,
@@ -75,10 +75,10 @@ export function ProductForm({
   title = "Product",
   subtitle,
 }: ProductFormProps) {
-  const { data: treeData, isFetching: loadingSubs } = useGetCategoryTreeQuery();
+  const { data: treeData, isFetching: loadingSubs, isError: categoryLoadError } = useGetCategoryTreeQuery();
   const parents = useMemo(() => treeData?.data ?? [], [treeData]);
   const mainChoices = useMemo(() => [...parents, ...flattenDescendants(parents).filter(node =>
-    node.depth > 1 && node.isCoreFamily)], [parents]);
+    node.depth > 1 && node.isCoreFamily)].filter(node => node.isActive && !node.deletedAt), [parents]);
 
   const {
     register,
@@ -239,6 +239,7 @@ export function ProductForm({
 
         <section className='space-y-4'>
           <h3 className='font-semibold text-heading'>Category</h3>
+          {categoryLoadError && <p role="alert" className="text-sm text-red-600">Categories could not be loaded. Retry before saving this product.</p>}
           <div className='grid gap-4 sm:grid-cols-2'>
             <FormField
               label='Main category'
@@ -250,10 +251,11 @@ export function ProductForm({
                 name='categoryId'
                 control={control}
                 render={({ field }) => (
-                  <AnimatedSelect
+                  <HeadlessSelect
                     aria-label='Main category'
                     value={field.value}
                     onChange={field.onChange}
+                    disabled={loadingSubs || categoryLoadError}
                     error={Boolean(errors.categoryId)}
                     options={[
                       { value: "", label: "Select main category" },
@@ -275,7 +277,7 @@ export function ProductForm({
                 name='subCategoryId'
                 control={control}
                 render={({ field }) => (
-                  <AnimatedSelect
+                  <HeadlessSelect
                     aria-label='Subcategory'
                     value={field.value ?? ""}
                     onChange={field.onChange}
@@ -301,11 +303,23 @@ export function ProductForm({
         </section>
 
         <section className='space-y-4'>
-          <FormField label="Additional catalogue categories">
-            <select multiple className="w-full rounded border p-2" {...register("secondaryCategoryIds")}>
-              {flattenDescendants(parents).filter(node => node._id !== categoryId && node._id !== subCategoryId).map(node =>
-                <option key={node._id} value={node._id}>{node.name}</option>)}
-            </select>
+          <FormField label="Additional catalogue categories" error={errors.secondaryCategoryIds?.message}>
+            <Controller
+              name="secondaryCategoryIds"
+              control={control}
+              render={({ field }) => (
+                <HeadlessMultiSelect
+                  aria-label="Additional catalogue categories"
+                  value={field.value ?? []}
+                  onChange={field.onChange}
+                  disabled={loadingSubs || categoryLoadError}
+                  error={Boolean(errors.secondaryCategoryIds)}
+                  options={flattenDescendants(parents)
+                    .filter(node => node.isActive && !node.deletedAt && node._id !== categoryId && node._id !== subCategoryId)
+                    .map(node => ({ value: node._id, label: node.name }))}
+                />
+              )}
+            />
           </FormField>
           <h3 className='font-semibold text-heading'>Identity & pricing</h3>
           <div className='grid gap-4 sm:grid-cols-2'>
@@ -401,12 +415,14 @@ export function ProductForm({
             </FormField>
           </div>
           <div className='flex flex-wrap gap-6'>
-            <label className='flex items-center gap-2 text-sm text-primaryText'>
-              Publication
-              <select className="rounded border p-2" defaultValue={defaultValues?.lifecycle ?? "published"} {...register("lifecycle")}>
-                <option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option>
-              </select>
-            </label>
+            <div className="w-48">
+              <FormField label="Publication" error={errors.lifecycle?.message}>
+                <Controller name="lifecycle" control={control} render={({ field }) => (
+                  <HeadlessSelect aria-label="Publication" value={field.value ?? "published"} onChange={field.onChange}
+                    options={[{ value: "published", label: "Published" }, { value: "draft", label: "Draft" }, { value: "archived", label: "Archived" }]} />
+                )} />
+              </FormField>
+            </div>
             <label className='flex items-center gap-2 text-sm text-primaryText'>
               <input
                 type='checkbox'
@@ -563,7 +579,7 @@ export function ProductForm({
                       name={`variants.${index}.size`}
                       control={control}
                       render={({ field: sizeField }) => (
-                        <AnimatedSelect
+                        <HeadlessSelect
                           aria-label={`Variant ${index + 1} size`}
                           value={sizeField.value}
                           onChange={sizeField.onChange}
@@ -753,12 +769,11 @@ export function ProductForm({
             <FormField label='Units per box'>
               <FormInput type='number' min='1' {...register('boxUnits')} />
             </FormField>
-            <FormField label='Unit type'>
-              <select className='form-input w-full rounded-lg border border-slate-200 px-3 py-2' {...register('unitType')}>
-                <option value='piece'>Piece</option>
-                <option value='set'>Set</option>
-                <option value='dozen'>Dozen</option>
-              </select>
+            <FormField label='Unit type' error={errors.unitType?.message}>
+              <Controller name='unitType' control={control} render={({ field }) => (
+                <HeadlessSelect aria-label='Unit type' value={field.value} onChange={field.onChange}
+                  options={[{ value: 'piece', label: 'Piece' }, { value: 'set', label: 'Set' }, { value: 'dozen', label: 'Dozen' }]} />
+              )} />
             </FormField>
             <FormField label='Minimum order qty'>
               <FormInput type='number' min='1' {...register('minimumOrderQty')} />
