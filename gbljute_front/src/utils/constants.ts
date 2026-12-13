@@ -51,7 +51,4 @@ export const CURRENCY_SYMBOL: Record<CurrencyCode, string> = {
   USDT: "USDT",
 };
 
-export const HERO_IMAGES = [
-  "https://images.unsplash.com/photo-1610701596007-11502861dcfa?auto=format&fit=crop&w=1800&q=80",
-  "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=1800&q=80",
-];
+export const HERO_IMAGES = [""];
