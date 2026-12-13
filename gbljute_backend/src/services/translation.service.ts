@@ -1,4 +1,3 @@
-import { translate } from "@vitalets/google-translate-api";
 import PQueue from "p-queue";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "../config/env.js";
@@ -36,6 +35,60 @@ const cache = new Map<string, string>();
 const cacheKey = (text: string, from: SupportedLocale, to: SupportedLocale) =>
   `${from}:${to}:${text}`;
 
+const retryDelayMs = (response: Response) => {
+  const retryAfter = response.headers.get("retry-after");
+  if (!retryAfter) return RATE_LIMIT_COOLDOWN_MS;
+  const seconds = Number(retryAfter);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1000, 10 * 60_000);
+  }
+  const date = Date.parse(retryAfter);
+  return Number.isNaN(date)
+    ? RATE_LIMIT_COOLDOWN_MS
+    : Math.min(Math.max(date - Date.now(), 0), 10 * 60_000);
+};
+
+const googleTranslationText = (payload: unknown): string => {
+  if (!Array.isArray(payload) || !Array.isArray(payload[0])) return "";
+  return payload[0]
+    .map((part) => Array.isArray(part) && typeof part[0] === "string"
+      ? part[0]
+      : "")
+    .join("")
+    .trim();
+};
+
+async function translateWithGoogle(
+  text: string,
+  from: SupportedLocale,
+  to: SupportedLocale,
+  signal: AbortSignal,
+): Promise<string> {
+  const url = new URL("https://translate.googleapis.com/translate_a/single");
+  url.searchParams.set("client", "gtx");
+  url.searchParams.set("sl", from);
+  url.searchParams.set("tl", to);
+  url.searchParams.set("dt", "t");
+  url.searchParams.set("q", text);
+
+  const response = await fetch(url, {
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(env.TRANSLATION_REQUEST_TIMEOUT_MS),
+    ]),
+  });
+  if (!response.ok) {
+    if (response.status === 429) {
+      googleRateLimitedUntil = Date.now() + retryDelayMs(response);
+    }
+    throw new Error(`Google Translate HTTP ${response.status}`);
+  }
+
+  const translated = googleTranslationText(await response.json());
+  if (!translated) throw new Error("Google Translate response unavailable");
+  return translated;
+}
+
 async function translateWithMyMemory(
   text: string,
   from: SupportedLocale,
@@ -65,8 +118,9 @@ async function translateWithMyMemory(
     ]),
   });
   if (!response.ok) {
-    if (response.status === 429)
-      myMemoryRateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+    if (response.status === 429) {
+      myMemoryRateLimitedUntil = Date.now() + retryDelayMs(response);
+    }
     throw new Error(`MyMemory HTTP ${response.status}`);
   }
   const payload = (await response.json()) as {
@@ -91,22 +145,12 @@ async function translateChunk(
 ): Promise<string> {
   if (Date.now() >= googleRateLimitedUntil) {
     try {
-      const result = await translate(text, {
-        from,
-        to,
-        fetchOptions: {
-          signal: AbortSignal.any([
-            signal,
-            AbortSignal.timeout(env.TRANSLATION_REQUEST_TIMEOUT_MS),
-          ]),
-        },
-      });
-      const translated = result.text?.trim();
+      const translated = await translateWithGoogle(text, from, to, signal);
       if (translated) return translated;
     } catch (error) {
       if (signal.aborted) throw error;
       const message = error instanceof Error ? error.message : String(error);
-      if (/too many requests|429|rate/i.test(message)) {
+      if (/429|rate/i.test(message) && Date.now() >= googleRateLimitedUntil) {
         googleRateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
       }
       logger.warn(
