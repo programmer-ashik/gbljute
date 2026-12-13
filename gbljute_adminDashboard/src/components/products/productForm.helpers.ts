@@ -7,17 +7,30 @@ const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Select a valid category'
 const optionalUrlList = z.string().refine((value) => {
   if (!value.trim()) return true;
   return value.split(',').every((item) => {
-    try {
-      new URL(item.trim());
-      return true;
-    } catch {
-      return false;
-    }
+    return validSiteUrl(item.trim()) && Boolean(item.trim());
   });
 }, 'Use valid image URLs, separated by commas');
 
+const publicSiteOrigin = (): string => {
+  const configured = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.trim();
+  if (configured && !/localhost:5173|127\.0\.0\.1:5173/.test(configured)) return configured.replace(/\/$/, '');
+  if (typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
+    return window.location.origin;
+  }
+  return 'http://localhost:3000';
+};
+
+const validSiteUrl = (value: string): boolean => {
+  if (!value.trim()) return true;
+  if (value.startsWith('/') && !value.startsWith('//')) return true;
+  try { return /^https?:$/.test(new URL(value).protocol); } catch { return false; }
+};
+
+const absoluteSiteUrl = (value: string): string =>
+  value.startsWith('/') && !value.startsWith('//') ? new URL(value, publicSiteOrigin()).toString() : value;
+
 export const productImageRowSchema = z.object({
-  url: z.string().url('Enter a valid image URL'),
+  url: z.string().min(1, 'Add an image URL').refine(validSiteUrl, 'Enter an HTTPS URL or a site-relative path'),
   altEn: z.string().optional(),
   altEs: z.string().optional(),
 });
@@ -99,7 +112,7 @@ export const productFormSchema = z
     metaDescriptionEn: z.string().optional(),
     metaDescriptionEs: z.string().optional(),
     keywords: z.string().optional(),
-    canonicalUrl: z.string().url('Enter a valid URL').optional().or(z.literal('')),
+    canonicalUrl: z.string().refine(validSiteUrl, 'Enter an HTTPS URL or a site-relative path').optional(),
     lifecycle: z.enum(["draft", "published", "archived"]).optional(),
     isActive: z.boolean(),
     isFeatured: z.boolean(),
@@ -265,7 +278,8 @@ const splitUrls = (value?: string): string[] =>
   (value ?? '')
     .split(',')
     .map((item) => item.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map(absoluteSiteUrl);
 
 export function productToFormValues(product: Product): ProductFormValues {
   const productImages = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
@@ -305,7 +319,9 @@ export function productToFormValues(product: Product): ProductFormValues {
     productWeightGr: product.weight ?? 0,
     productMeasure: product.primaryMeasure ?? (product.weight && !product.widthCm ? 'weight' : 'size'),
     categoryId: refId(product.category),
-    secondaryCategoryIds: product.secondaryCategoryIds ?? [],
+    secondaryCategoryIds: Array.isArray(product.secondaryCategoryIds)
+      ? product.secondaryCategoryIds.map(refId).filter(Boolean)
+      : [],
     subCategoryId: refId(product.subcategory),
     images,
     variants: (Array.isArray(product.variants) ? product.variants : []).filter(Boolean).map((variant, index) => ({
@@ -471,7 +487,7 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
       : undefined,
     variants: variants.length > 0 ? variants : undefined,
     images: values.images.map((image) => ({
-      url: image.url.trim(),
+      url: absoluteSiteUrl(image.url.trim()),
       altText: {
         en: image.altEn?.trim() || values.titleEn.trim(),
       },
@@ -503,7 +519,7 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
         en: values.metaDescriptionEn?.trim() || values.descriptionEn.trim(),
       },
       keywords,
-      canonicalUrl: values.canonicalUrl?.trim() || undefined,
+      canonicalUrl: values.canonicalUrl?.trim() ? absoluteSiteUrl(values.canonicalUrl.trim()) : undefined,
     },
     lifecycle: values.lifecycle ?? (values.isActive ? "published" : "draft"),
     isActive: values.lifecycle ? values.lifecycle === "published" : values.isActive,

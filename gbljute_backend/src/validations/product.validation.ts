@@ -90,7 +90,7 @@ const customizationSideSchema = z.object({
 });
 
 const productVariantSchema = z.object({
-  itemCode: z.string().regex(/^[A-Z]{4}-[0-9]{3}-[A-Z]{2}$/).optional(),
+  itemCode: z.string().regex(/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/).optional(),
   slug: z.string().max(200).optional(),
   size: z.enum(["S", "M", "L", "XL", "ONE"]),
   sizeName: optionalLocalizedTextSchema.optional(),

@@ -11,12 +11,20 @@ import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { useAppDispatch } from "@/store";
 import { addQuoteItem } from "@/store";
 import { useGetAppSettingsQuery, useGetTemplatesQuery } from "@/services/api";
-import { productIsCustomizable, showDirectPurchase, showQuotation } from "@/utils/commerce";
+import {
+  productIsCustomizable,
+  showDirectPurchase,
+  showQuotation,
+} from "@/utils/commerce";
 import { useProductActions } from "@/hooks/useProductActions";
 import { useShopCurrency } from "@/hooks/useShopCurrency";
 import { colorToHex, isLightSwatch } from "@/lib/colorSwatch";
 import { effectivePrice, vatLabel } from "@/utils/money";
-import { categoryHref, productItemCode, collectProductGallery } from "@/utils/product";
+import {
+  categoryHref,
+  productItemCode,
+  collectProductGallery,
+} from "@/utils/product";
 import {
   GRAMMAGE_OPTIONS,
   defaultGrammage,
@@ -75,7 +83,9 @@ export function ProductDetailPage({
   const { data: templatesData } = useGetTemplatesQuery();
   const settings = settingsData?.data;
   const templates = templatesData?.data ?? [];
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>();
+  const [selectedTemplateId, setSelectedTemplateId] = useState<
+    string | undefined
+  >();
   const locale = LOCALE_INTL[language];
   const { addToBag, adding } = useProductActions();
   const [activeImage, setActiveImage] = useState(0);
@@ -101,6 +111,7 @@ export function ProductDetailPage({
     () => [...new Set((product.variants ?? []).map((item) => item.color))],
     [product.variants],
   );
+  console.log(product);
   const weights = useMemo(
     () =>
       [
@@ -115,11 +126,14 @@ export function ProductDetailPage({
       ? weights.map((value) => `${value}gr` as GrammageOption)
       : [...GRAMMAGE_OPTIONS];
   const primaryVariant = variants.find((item) => item.isPrimary) ?? variants[0];
-  const initialVariant = resolveProductVariant(product, {
-    color: initialColor,
-    size: initialSize,
-  }) ?? primaryVariant;
-  const [size, setSize] = useState<ProductSize | "">(initialVariant?.size ?? "");
+  const initialVariant =
+    resolveProductVariant(product, {
+      color: initialColor,
+      size: initialSize,
+    }) ?? primaryVariant;
+  const [size, setSize] = useState<ProductSize | "">(
+    initialVariant?.size ?? "",
+  );
   const [color, setColor] = useState(initialVariant?.color ?? "");
   const [selectedColor, setSelectedColor] = useState<string | null>(
     initialVariant?.color ?? null,
@@ -280,11 +294,26 @@ export function ProductDetailPage({
   const colorLabelTexts = (name: string) => {
     const match = variants.find((item) => item.color === name);
     return {
-      en: pickLocaleValue(match?.colorName, "en") || localizeColorKey(name, "en") || name,
-      es: pickLocaleValue(match?.colorName, "es") || localizeColorKey(name, "es") || name,
-      nl: pickLocaleValue(match?.colorName, "nl") || localizeColorKey(name, "nl") || name,
-      de: pickLocaleValue(match?.colorName, "de") || localizeColorKey(name, "de") || name,
-      ar: pickLocaleValue(match?.colorName, "ar") || localizeColorKey(name, "ar") || name,
+      en:
+        pickLocaleValue(match?.colorName, "en") ||
+        localizeColorKey(name, "en") ||
+        name,
+      es:
+        pickLocaleValue(match?.colorName, "es") ||
+        localizeColorKey(name, "es") ||
+        name,
+      nl:
+        pickLocaleValue(match?.colorName, "nl") ||
+        localizeColorKey(name, "nl") ||
+        name,
+      de:
+        pickLocaleValue(match?.colorName, "de") ||
+        localizeColorKey(name, "de") ||
+        name,
+      ar:
+        pickLocaleValue(match?.colorName, "ar") ||
+        localizeColorKey(name, "ar") ||
+        name,
     };
   };
 
@@ -306,9 +335,11 @@ export function ProductDetailPage({
     ].filter(Boolean),
   ) as string[];
   const primaryDimensions = [product.widthCm, product.heightCm, product.depthCm]
-    .filter((value): value is number => typeof value === 'number' && value > 0)
-    .join(' × ');
-  const dimensions = variantSizeLabel(selected) || (primaryDimensions ? `${primaryDimensions} cm` : '');
+    .filter((value): value is number => typeof value === "number" && value > 0)
+    .join(" × ");
+  const dimensions =
+    variantSizeLabel(selected) ||
+    (primaryDimensions ? `${primaryDimensions} cm` : "");
   const seoDimensions = seoDimensionLabel(selected);
   const baseName = productLocalizedTitle(product, language) || product.name;
   const displayTitle = buildVariantSeoTitle({
@@ -318,7 +349,8 @@ export function ProductDetailPage({
     dimensions: seoDimensions,
   });
   const baseDescription =
-    productLocalizedDescription(product, language).trim() || fallbackDescription(language);
+    productLocalizedDescription(product, language).trim() ||
+    fallbackDescription(language);
   const variantDescription = pickLocaleValue(selected?.description, language);
   const description =
     variantDescription ||
@@ -363,7 +395,8 @@ export function ProductDetailPage({
     }
     return [...labelsBySize.entries()].map(([choiceSize, label]) => ({
       size: choiceSize,
-      label: (labelFreq.get(label) ?? 0) > 1 ? `${label} · ${choiceSize}` : label,
+      label:
+        (labelFreq.get(label) ?? 0) > 1 ? `${label} · ${choiceSize}` : label,
     }));
   }, [language, product.variants]);
 
@@ -454,18 +487,20 @@ export function ProductDetailPage({
         >
           {showCustomizer ? (
             <>
-            <ProductCustomizer
-              images={displayedImages}
-              language={language}
-              productName={displayTitle}
-              imageAlt={imageAlt}
-              activeIndex={activeImage}
-              onChange={setActiveImage}
-              copy={copy.product}
-              templates={templates}
-              selectedTemplateId={selectedTemplateId}
-              onSelectTemplate={(template) => setSelectedTemplateId(template?._id)}
-            />
+              <ProductCustomizer
+                images={displayedImages}
+                language={language}
+                productName={displayTitle}
+                imageAlt={imageAlt}
+                activeIndex={activeImage}
+                onChange={setActiveImage}
+                copy={copy.product}
+                templates={templates}
+                selectedTemplateId={selectedTemplateId}
+                onSelectTemplate={(template) =>
+                  setSelectedTemplateId(template?._id)
+                }
+              />
             </>
           ) : (
             <ProductGallery
@@ -706,7 +741,10 @@ export function ProductDetailPage({
                                 const checked = selectedSides.includes(
                                   side.key,
                                 );
-                                const label = pickLocalized(side.label, language);
+                                const label = pickLocalized(
+                                  side.label,
+                                  language,
+                                );
                                 return (
                                   <motion.label
                                     key={side.key}
@@ -898,10 +936,7 @@ export function ProductDetailPage({
             <p className='mt-2 text-sm text-ink-muted'>
               {activeTier.discountPct >= 35
                 ? copy.product.bestBulkRate
-                : copy.product.bulkDropsTo.replace(
-                    "{price}",
-                    format(bestBulk),
-                  )}
+                : copy.product.bulkDropsTo.replace("{price}", format(bestBulk))}
             </p>
             <p className='mt-1 text-sm font-medium'>
               {copy.product.total}: {format(lineTotal)}
@@ -945,39 +980,43 @@ export function ProductDetailPage({
           </div>
 
           {canBuy ? (
-          <button
-            type='button'
-            disabled={adding || unavailable || outOfStock}
-            onClick={onAdd}
-            className='mt-6 w-full rounded-full bg-sage-dark py-4 text-sm font-bold uppercase tracking-[0.18em] text-white transition duration-200 hover:bg-sage hover:shadow-[0_8px_24px_rgba(109,124,97,0.28)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40'
-          >
-            {outOfStock ? (
-              copy.product.outOfStock
-            ) : (
-              <LocaleText
-                language={language}
-                texts={dictTexts((item) => item.product.addToCartWide)}
-              />
-            )}
-          </button>
+            <button
+              type='button'
+              disabled={adding || unavailable || outOfStock}
+              onClick={onAdd}
+              className='mt-6 w-full rounded-full bg-sage-dark py-4 text-sm font-bold uppercase tracking-[0.18em] text-white transition duration-200 hover:bg-sage hover:shadow-[0_8px_24px_rgba(109,124,97,0.28)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40'
+            >
+              {outOfStock ? (
+                copy.product.outOfStock
+              ) : (
+                <LocaleText
+                  language={language}
+                  texts={dictTexts((item) => item.product.addToCartWide)}
+                />
+              )}
+            </button>
           ) : null}
           {canQuote ? (
             <button
-              type="button"
+              type='button'
               onClick={() => {
                 dispatch(
                   addQuoteItem(
                     quoteDraftFromProduct(product, language, {
                       name: displayTitle,
-                      quantity: Math.max(quantity, product.minimumOrderQty ?? 1),
+                      quantity: Math.max(
+                        quantity,
+                        product.minimumOrderQty ?? 1,
+                      ),
                       unitPrice,
-                      boxSize: product.boxSize ?? resolveVariantBoxSize(selected),
+                      boxSize:
+                        product.boxSize ?? resolveVariantBoxSize(selected),
                     }),
                   ),
                 );
                 router.push("/wholesale");
               }}
-              className="mt-3 w-full rounded-full border border-ink py-4 text-sm font-bold uppercase tracking-[0.18em]"
+              className='mt-3 w-full rounded-full border border-ink py-4 text-sm font-bold uppercase tracking-[0.18em]'
             >
               {copy.quote.add}
             </button>
@@ -989,7 +1028,10 @@ export function ProductDetailPage({
           ) : null}
           <p className='mt-3 text-[12px] leading-5 text-ink-muted'>
             {copy.product.boxDiscountNotice
-              .replace("{pct}", String(product.boxPricing?.extraDiscountPct ?? 2))
+              .replace(
+                "{pct}",
+                String(product.boxPricing?.extraDiscountPct ?? 2),
+              )
               .replace("{n}", String(boxUnits))}
           </p>
           <p className='text-[12px] leading-5 text-ink-muted'>
@@ -1030,13 +1072,17 @@ export function ProductDetailPage({
                 {dimensions ? (
                   <div className='flex justify-between gap-4'>
                     <dt>{copy.product.dimensions}</dt>
-                    <dd className='text-ink'>{variantDisplaySize(selected, language) || dimensions}</dd>
+                    <dd className='text-ink'>
+                      {variantDisplaySize(selected, language) || dimensions}
+                    </dd>
                   </div>
                 ) : null}
-                {(selected?.weight || product.weight) ? (
+                {selected?.weight || product.weight ? (
                   <div className='flex justify-between gap-4'>
                     <dt>{copy.product.weightLabel}</dt>
-                    <dd className='text-ink'>{selected?.weight ?? product.weight} g</dd>
+                    <dd className='text-ink'>
+                      {selected?.weight ?? product.weight} g
+                    </dd>
                   </div>
                 ) : null}
                 <div className='flex justify-between gap-4'>
@@ -1052,7 +1098,9 @@ export function ProductDetailPage({
                 {product.cbmPerUnit ? (
                   <div className='flex justify-between gap-4'>
                     <dt>{copy.quote.cbm}</dt>
-                    <dd className='text-ink'>{product.cbmPerUnit.toFixed(4)}</dd>
+                    <dd className='text-ink'>
+                      {product.cbmPerUnit.toFixed(4)}
+                    </dd>
                   </div>
                 ) : null}
                 {manufacturerCopy ? (
@@ -1089,7 +1137,9 @@ export function ProductDetailPage({
                   </p>
                 </div>
               ) : null}
-              <p className={`${materialsCopy ? "mt-3 " : ""}text-sm leading-7 text-ink-muted`}>
+              <p
+                className={`${materialsCopy ? "mt-3 " : ""}text-sm leading-7 text-ink-muted`}
+              >
                 {copy.product.materialCareBody}
               </p>
             </Accordion>

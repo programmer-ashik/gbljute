@@ -77,7 +77,18 @@ interface ProductFormProps {
   submitLabel?: string;
   title?: string;
   subtitle?: string;
+  submitError?: string | null;
 }
+
+const firstValidationError = (value: unknown): string | null => {
+  if (!value || typeof value !== 'object') return null;
+  if ('message' in value && typeof value.message === 'string') return value.message;
+  for (const child of Object.values(value)) {
+    const message = firstValidationError(child);
+    if (message) return message;
+  }
+  return null;
+};
 
 export function ProductForm({
   defaultValues,
@@ -88,6 +99,7 @@ export function ProductForm({
   submitLabel = "Save Product",
   title = "Product",
   subtitle,
+  submitError,
 }: ProductFormProps) {
   const { data: treeData, isFetching: loadingSubs, isError: categoryLoadError } = useGetCategoryTreeQuery();
   const parents = useMemo(() => treeData?.data ?? [], [treeData]);
@@ -155,6 +167,7 @@ export function ProductForm({
     : '0';
   const [fetchItemCode] = useLazyGetNextItemCodeQuery();
   const [showPreview, setShowPreview] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const variantIds = useMemo(
     () => variantFields.fields.map((item) => item.id),
     [variantFields.fields],
@@ -270,6 +283,7 @@ export function ProductForm({
   }, [categoryId, setValue]);
 
   const submit = handleSubmit(async (values) => {
+    setValidationError(null);
     if (!values.autoItemCode && values.itemCode?.trim() && (!product || values.itemCode?.toUpperCase() !== product.itemCode?.toUpperCase()) &&
       !/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/.test(values.itemCode?.toUpperCase() ?? '')) {
       setError('itemCode', { message: 'Use AAAA-001 or AAAA-001-AA (maximum 11 characters)' });
@@ -284,6 +298,9 @@ export function ProductForm({
         isolatedVariants.fields,
       ),
     );
+  }, (invalid) => {
+    setValidationError(firstValidationError(invalid) ?? 'Please check the required product fields.');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   return (
@@ -292,6 +309,12 @@ export function ProductForm({
         <h2 className='text-page-title'>{title}</h2>
         {subtitle && <p className='text-page-subtitle'>{subtitle}</p>}
       </div>
+
+      {(validationError || submitError) && (
+        <div role='alert' className='rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-error'>
+          {validationError ? `Cannot save product: ${validationError}` : `Update failed: ${submitError}`}
+        </div>
+      )}
 
       <form onSubmit={submit} className='surface-card space-y-8 p-6'>
         <section className='space-y-4'>
