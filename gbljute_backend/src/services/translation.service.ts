@@ -1,5 +1,6 @@
 import { translate } from "@vitalets/google-translate-api";
 import PQueue from "p-queue";
+import { AsyncLocalStorage } from "node:async_hooks";
 import logger from "../config/logger.js";
 import {
   DEFAULT_LOCALE,
@@ -10,6 +11,14 @@ import {
 } from "../constants/locales.js";
 
 const CHUNK_SIZE = 4500;
+const REQUEST_TIMEOUT_MS = 3000;
+const PRODUCT_TRANSLATION_BUDGET_MS = 4500;
+const RATE_LIMIT_COOLDOWN_MS = 60_000;
+const deadlineStore = new AsyncLocalStorage<number>();
+let rateLimitedUntil = 0;
+export const withProductTranslationBudget = <T>(work: () => Promise<T>): Promise<T> =>
+  deadlineStore.run(Date.now() + PRODUCT_TRANSLATION_BUDGET_MS, work);
+
 /** Keep requests slow enough to avoid Google Translate IP rate limits. */
 const queue = new PQueue({ concurrency: 1, interval: 1500, intervalCap: 1 });
 const cache = new Map<string, string>();
@@ -21,6 +30,7 @@ async function translateWithMyMemory(
   text: string,
   from: SupportedLocale,
   to: SupportedLocale,
+  signal: AbortSignal,
 ): Promise<string> {
   const MM_CHUNK = 450;
   if (text.length > MM_CHUNK) {
@@ -30,7 +40,7 @@ async function translateWithMyMemory(
     }
     const chunks: string[] = [];
     for (const part of parts) {
-      chunks.push(await translateWithMyMemory(part, from, to));
+      chunks.push(await translateWithMyMemory(part, from, to, signal));
     }
     return chunks.join("");
   }
@@ -38,8 +48,9 @@ async function translateWithMyMemory(
   const url = new URL("https://api.mymemory.translated.net/get");
   url.searchParams.set("q", text);
   url.searchParams.set("langpair", `${from}|${to}`);
-  const response = await fetch(url);
+  const response = await fetch(url, { signal });
   if (!response.ok) {
+    if (response.status === 429) rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
     throw new Error(`MyMemory HTTP ${response.status}`);
   }
   const payload = (await response.json()) as {
@@ -49,6 +60,7 @@ async function translateWithMyMemory(
   const translated = payload.responseData?.translatedText?.trim();
   const status = Number(payload.responseStatus);
   if (!translated || (status && status !== 200)) {
+    if (status === 429) rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
     throw new Error("MyMemory translation unavailable");
   }
   return translated;
@@ -58,22 +70,22 @@ async function translateChunk(
   text: string,
   from: SupportedLocale,
   to: SupportedLocale,
+  signal: AbortSignal,
 ): Promise<string> {
   try {
-    const result = await translate(text, { from, to });
+    const result = await translate(text, { from, to, fetchOptions: { signal } });
     const translated = result.text?.trim();
     if (translated) return translated;
   } catch (error) {
-    const message = (error as Error).message || "";
-    if (!/too many requests|429|rate/i.test(message)) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (signal.aborted || /too many requests|429|rate/i.test(message)) {
+      if (!signal.aborted) rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
       throw error;
     }
-    logger.warn(
-      `Google Translate ${from}->${to} rate-limited; trying MyMemory fallback`,
-    );
+    logger.warn(`Google Translate ${from}->${to} failed; trying MyMemory fallback`);
   }
 
-  return translateWithMyMemory(text, from, to);
+  return translateWithMyMemory(text, from, to, signal);
 }
 
 export async function translateText(
@@ -86,43 +98,32 @@ export async function translateText(
   const key = cacheKey(source, from, to);
   const cached = cache.get(key);
   if (cached) return cached;
-
-  const attempt = async (retries: number): Promise<string> => {
-    try {
-      let translated: string;
-      if (source.length <= CHUNK_SIZE) {
-        translated = (await queue.add(() => translateChunk(source, from, to))) as string;
-      } else {
-        const parts: string[] = [];
-        for (let index = 0; index < source.length; index += CHUNK_SIZE) {
-          parts.push(source.slice(index, index + CHUNK_SIZE));
-        }
-        const chunks: string[] = [];
-        for (const part of parts) {
-          chunks.push((await queue.add(() => translateChunk(part, from, to))) as string);
-        }
-        translated = chunks.join("");
-      }
-      cache.set(key, translated);
-      return translated;
-    } catch (error) {
-      const message = (error as Error).message || "";
-      if (retries > 0 && /too many requests|429|rate|unavailable|timeout/i.test(message)) {
-        const waitMs = 4000 * (5 - retries);
-        logger.warn(
-          `Translation ${from}->${to} rate-limited; retrying in ${waitMs}ms (${retries} left)`,
-        );
-        await new Promise((resolve) => setTimeout(resolve, waitMs));
-        return attempt(retries - 1);
-      }
-      logger.warn(
-        `Translation ${from}->${to} failed: ${message}. Using source text.`,
+  const remaining = Math.min(REQUEST_TIMEOUT_MS, (deadlineStore.getStore() ?? Infinity) - Date.now());
+  if (remaining <= 0 || Date.now() < rateLimitedUntil) return text;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), remaining);
+  try {
+    const chunks: string[] = [];
+    for (let index = 0; index < source.length; index += CHUNK_SIZE) {
+      if (controller.signal.aborted) return text;
+      const part = source.slice(index, index + CHUNK_SIZE);
+      const translated = await queue.add(
+        () => translateChunk(part, from, to, controller.signal),
+        { signal: controller.signal },
       );
-      return text;
+      if (!translated) return text;
+      chunks.push(translated);
     }
-  };
-
-  return attempt(4);
+    const translated = chunks.join("");
+    cache.set(key, translated);
+    return translated;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.warn(`Translation ${from}->${to} failed: ${message}. Using source text.`);
+    return text;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const resolveSourceLocale = (

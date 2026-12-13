@@ -321,9 +321,11 @@ export function buildProductJsonLd(
     .map((item) => item.price)
     .filter((price) => typeof price === 'number' && price > 0);
   const selectedPrice = variant?.price || effectivePrice(product);
-  const inStock =
-    (variant ? variant.stock > 0 : product.stock > 0) ||
-    (product.variants ?? []).some((item) => item.stock > 0);
+  const inStock = variant
+    ? variant.stock > 0
+    : Array.isArray(product.variants) && product.variants.length > 0
+      ? product.variants.some((item) => item?.stock > 0)
+      : product.stock > 0;
   const availability = inStock
     ? 'https://schema.org/InStock'
     : 'https://schema.org/OutOfStock';

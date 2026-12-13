@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import logger from "../config/logger.js";
 import { parseProductCsv } from "../utils/product-csv.js";
 import { skuKey } from "../utils/sku-identity.js";
 import { createProductSchema } from "../validations/product.validation.js";
@@ -40,6 +41,7 @@ import {
   buildFieldTranslations,
   expandFromEnglish,
   inferSourceLocale,
+  withProductTranslationBudget,
   type ProductFieldTranslations,
 } from "./translation.service.js";
 import type { IProductTranslation, IProductTranslations } from "../models/product.model.js";
@@ -369,7 +371,7 @@ const buildAutoTranslations = async (
   const sourceLocale =
     data.sourceLanguage ??
     inferSourceLocale([titleInput, descriptionInput, seoTitleInput]);
-  const fields = await buildFieldTranslations({
+  const translationInput = {
     title: titleInput,
     description: descriptionInput,
     seoTitle: seoTitleInput,
@@ -382,7 +384,23 @@ const buildAutoTranslations = async (
       description: existing?.description,
       seoTitle: existing?.seoTitle,
     },
-  });
+  };
+  let fields: ProductFieldTranslations;
+  try {
+    fields = await buildFieldTranslations(translationInput);
+  } catch (error) {
+    logger.warn(`Product translation failed; using source text: ${error instanceof Error ? error.message : String(error)}`);
+    const sourceTitle = titleInput[sourceLocale] || data.name || existing?.title?.en || "";
+    const sourceDescription = descriptionInput[sourceLocale] || data.description || existing?.description?.en || "";
+    const sourceSeoTitle = seoTitleInput[sourceLocale] || sourceTitle;
+    const fallback = (source: string): LocaleMap => ({ ...emptyLocaleMap(),
+      en: source, es: source, nl: source, de: source, ar: source });
+    fields = {
+      title: fallback(sourceTitle),
+      description: fallback(sourceDescription),
+      seoTitle: fallback(sourceSeoTitle),
+    };
+  }
   return assembleTranslations(fields, data, existing);
 };
 
@@ -677,6 +695,10 @@ export class ProductService {
   }
 
   async createProduct(data: CreateProductInput, csvImportKey?: string) {
+    return withProductTranslationBudget(() => this.createProductWithTranslationBudget(data, csvImportKey));
+  }
+
+  private async createProductWithTranslationBudget(data: CreateProductInput, csvImportKey?: string) {
     const translations = await buildAutoTranslations(data);
     const name = translations.title.en || data.name;
     const categoryId = data.categoryId || data.category;
