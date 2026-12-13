@@ -65,6 +65,6 @@ jobs:
             sleep 3
             curl -sfI https://www.gbltrade.es/ | head -n 1
             curl -sfI https://www.gbltrade.es/admin/ | head -n 1
-            curl -fsS -o /dev/null https://www.gbltrade.es/api/v1/catalogue
-            curl -fsS -o /dev/null https://www.gbltrade.es/catalogue
+            curl -sf -o /dev/null https://www.gbltrade.es/api/v1/catalogue
+            curl -sf -o /dev/null https://www.gbltrade.es/catalogue
           '
