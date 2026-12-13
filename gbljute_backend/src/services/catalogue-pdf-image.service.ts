@@ -27,6 +27,9 @@ export async function loadPdfImage(raw: string): Promise<string | undefined> {
   try { url = new URL(raw); } catch { return undefined; }
   if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443')) return undefined;
   if (isIP(url.hostname) && !isPublicImageAddress(url.hostname)) return undefined;
+  if (url.hostname === 'res.cloudinary.com' && url.pathname.includes('/image/upload/')) {
+    url.pathname = url.pathname.replace('/image/upload/', '/image/upload/f_jpg,q_85,w_1200/');
+  }
   return new Promise(resolve => {
     let settled = false;
     const finish = (value?: string) => { if (!settled) { settled = true; resolve(value); } };

@@ -479,20 +479,20 @@ export default function BookReader({
                 className='flex min-h-0 min-w-0 flex-col overflow-hidden border border-[#e4ddd2] bg-white'
               >
                 {/* image */}
-                <div className='h-[56%] min-h-0 bg-[#ede6dd]'>
+                <div className='h-[145px] shrink-0 bg-[#ede6dd] sm:h-[165px]'>
                   {photo ? (
                     <CatalogImage
                       src={photo}
                       alt={product.name}
                       width={300}
                       height={370}
-                      className='h-full w-full object-fit'
+                      className='h-full w-full object-contain'
                     />
                   ) : (
                     picture(undefined, product.name)
                   )}
                 </div>
-                <div className='min-h- p-2 sm:p-3 '>
+                <div className='min-h-0 p-2 sm:p-3'>
                   <p className='text-[9px] font-bold uppercase tracking-wider text-[#1f8a4c]'>
                     {product.itemCode || current?.category.name}
                   </p>

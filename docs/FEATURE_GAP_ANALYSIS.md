@@ -1,5 +1,9 @@
 # Global Jute feature gap analysis
 
+## Product translation finding — 2026-12-13
+
+The five configured locales are English, Spanish, Dutch, German, and Arabic. The prior create path translated many fields synchronously and could exceed the proxy timeout; its later 4.5 second budget saved source-text placeholders without a completion path. The configured database had six products at inspection, and JULA-001 had distinct title, description, and SEO title values in all five locales. Google Translate returned HTTP 429 during verification; MyMemory returned translations for a test phrase in all four target locales. An additive pending/lease/retry worker and backfill command now provide a completion path. Existing product backfill and final database verification must be recorded separately from code/build verification.
+
 ## Scope and evidence
 
 Repository audit, 10 December 2026. “Present” means an existing source path connects the UI to the API. “Partial” includes working foundations and disconnected code, distinguished below. “Missing” means no corresponding application flow was found. Production data, deployed routes, supplier evidence and live integrations were not inspected. The roadmap and database plan describe proposed changes.

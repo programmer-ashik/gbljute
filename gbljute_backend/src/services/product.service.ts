@@ -774,6 +774,8 @@ export class ProductService {
 
     return this.productRepo.create({
       csvImportKey,
+      translationPending: true,
+      translationRetryAt: new Date(),
       name,
       ...(slug ? { slug } : {}),
       description: translations.description.en || data.description || "",
@@ -851,6 +853,10 @@ export class ProductService {
   }
 
   async updateProduct(id: string, data: UpdateProductInput) {
+    return withProductTranslationBudget(() => this.updateProductWithTranslationBudget(id, data));
+  }
+
+  private async updateProductWithTranslationBudget(id: string, data: UpdateProductInput) {
     const existing = await this.productRepo.findById(id);
     if (!existing) {
       throw new ApiError(404, "Product not found");
@@ -1097,6 +1103,11 @@ export class ProductService {
       }
     }
 
+    if (shouldTranslate || data.variants || data.images || data.colorGalleries || data.packagingNotes || data.careInstructions) {
+      patch.translationPending = true;
+      patch.translationRetryAt = new Date();
+      patch.translationLeaseUntil = undefined;
+    }
     const product = await this.productRepo.update(id, patch);
     if (!product) {
       throw new ApiError(404, "Product not found");

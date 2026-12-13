@@ -32,7 +32,7 @@ async function render(category,sku,staff=false){const stream=new PassThrough();c
 test('full, category and SKU PDFs stream print pages with QR image',async()=>{
   install();try{
     for(const [category,sku,pages] of [[undefined,undefined,4],['bags',undefined,4],[undefined,'BAG-1',4]]){
-      const pdf=await render(category,sku);assert.match(pdf,/^%PDF-/);assert.match(pdf,/\/Type \/Page\b/);assert.match(pdf,/\/Subtype \/Image/);assert.ok(pdf.length>1000);assert.equal((pdf.match(/\/Type \/Page\b/g)??[]).length,pages);if(category==='bags')assert.ok((pdf.match(/\/Subtype \/Image/g)??[]).length>=2,'product photo and QR image are embedded');
+      const pdf=await render(category,sku);assert.match(pdf,/^%PDF-/);assert.match(pdf,/\/Type \/Page\b/);assert.match(pdf,/\/Subtype \/Image/);assert.ok(pdf.length>1000);assert.equal((pdf.match(/\/Type \/Page\b/g)??[]).length,pages);if(category==='bags')assert.ok((pdf.match(/\/Subtype \/Image/g)??[]).length>=2,'product photo and QR image are embedded');assert.match(pdf,/\/URI\s*\(/,'category and product links are clickable');
     }
   }finally{restore()}
 });

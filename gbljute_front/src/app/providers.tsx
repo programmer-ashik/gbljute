@@ -17,22 +17,21 @@ import { localeFromPath } from '@/i18n/locales';
 import type { Language, CmsPublicContent } from '@/types';
 
 function LocaleSyncInner({
-  ssrLanguage,
   store,
 }: {
-  ssrLanguage: Language;
   store: AppStore;
 }) {
   const pathname = usePathname();
 
   useEffect(() => {
     const fromPath = localeFromPath(pathname);
-    const next = fromPath ?? ssrLanguage;
     const current = store.getState().locale.language;
-    if (next && next !== current) {
-      store.dispatch(setLanguage(next));
+    // Unprefixed pages keep the current selection. The root layout may still
+    // contain the language from the first server render after navigation.
+    if (fromPath && fromPath !== current) {
+      store.dispatch(setLanguage(fromPath));
     }
-  }, [pathname, ssrLanguage, store]);
+  }, [pathname, store]);
 
   return null;
 }
@@ -56,7 +55,7 @@ export function Providers({
   return (
     <Provider store={storeRef.current}>
       <AuthInitializer>
-        <LocaleSyncInner ssrLanguage={language} store={storeRef.current} />
+        <LocaleSyncInner store={storeRef.current} />
         <div className="flex min-h-screen max-w-[100vw] flex-col overflow-x-clip bg-canvas">
           {hideChrome ? <AuthBar /> : <Header initialCms={cms} />}
           <main className="flex-1 overflow-x-clip">

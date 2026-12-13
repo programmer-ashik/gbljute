@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/seed/seed.ts",
     "migrate:families": "tsx src/migrations/product-families.ts",
+    "migrate:product-translations": "tsx src/migrations/product-translations.ts",
     "seed:drop": "tsx src/seed/seed.ts --drop",
     "seed:slugs": "tsx src/seed/seed.ts --slugs",
     "seed:categories": "tsx src/seed/seed.ts --categories",

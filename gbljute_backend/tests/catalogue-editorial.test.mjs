@@ -13,12 +13,18 @@ const product = { id:'one', name:'Natural tote', itemCode:'GBL-JHB-001', categor
 const category = {slug:'tote-bags',name:'Tote Bags',description:'',image:'',heroSection:{title:'Tote Bags',subtitle:'Natural collection',description:'',imageUrl:'',enabled:true}};
 const config = {cover:{yearLabel:'2027 collections',mainTitle:'ECO BAGS',subtitle:'JUTE / CANVAS',heroImage:'',leftDecorImage:'',rightDecorImage:'',footerBrand:'GBL JUTE',footerEmail:'',footerAddress:''},overview:{blocks:[]},contactPage:{title:'Contact us',subtitle:'',email:'',phone:'',website:'gbljute.com',address:'',secondaryInfo:'',bannerImage:''}};
 test('editorial HTML includes cover, overview, hero, products, and contact without prices', () => {
-  const html = buildEditorialHtml({config,categories:[category],products:[product]});
+  const html = buildEditorialHtml({config,categories:[category],products:[product]}, {
+    siteUrl:'https://gbltrade.es', qrBySku:{'GBL-JHB-001-OLV-ONE':'data:image/png;base64,AAAA'}, language:'en',
+  });
   assert.equal((html.match(/class="sheet /g)||[]).length, 5);
   assert.ok(html.indexOf('class="sheet hero"') < html.indexOf('class="sheet products"'));
   assert.match(html,/GBL-JHB-001-OLV-ONE/);
   assert.doesNotMatch(html,/priceCode|P-\d{5}/);
   assert.match(html,/@page\{size:A4;margin:0\}/);
+  assert.match(html,/https:\/\/gbltrade\.es\/catalogue\?category=tote-bags/);
+  assert.match(html,/https:\/\/gbltrade\.es\/catalogue\/variants\/GBL-JHB-001-OLV-ONE/);
+  assert.match(html,/class="collection-image"/);
+  assert.match(html,/class="product-qr" src="data:image\/png;base64,AAAA"/);
 });
 test('PDF image replacement removes the entire failed image tag and alt text', async () => {
   const html = '<div><img src="http://127.0.0.1/private.png" alt="Horticulture"></div>';
@@ -29,6 +35,8 @@ test('PDF image replacement removes the entire failed image tag and alt text', a
   assert.equal(isPublicImageAddress('192.168.1.1'), false);
   assert.equal(isPublicImageAddress('::1'), false);
   assert.equal(isPublicImageAddress('8.8.8.8'), true);
+  const qr = '<img src="data:image/png;base64,AAAA" alt="QR">';
+  assert.equal(await inlineImages(qr), qr);
 });
 test('Chrome prints five editorial A4 pages', async t => {
   const chrome = process.env.CHROME_EXECUTABLE_PATH;

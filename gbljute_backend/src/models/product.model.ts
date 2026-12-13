@@ -171,6 +171,9 @@ export interface IProduct extends Document {
   isNewArrival: boolean;
   discount: IProductDiscount;
   translations: IProductTranslations;
+  translationPending?: boolean;
+  translationRetryAt?: Date;
+  translationLeaseUntil?: Date;
   specifications?: ILocalizedText;
   manufacturer?: ILocalizedText;
   materials?: ILocalizedText;
@@ -569,6 +572,9 @@ const productSchema = new Schema<IProduct>(
       de: { type: productTranslationSchema, default: () => ({}) },
       ar: { type: productTranslationSchema, default: () => ({}) },
     },
+    translationPending: { type: Boolean, default: false, index: true },
+    translationRetryAt: { type: Date },
+    translationLeaseUntil: { type: Date },
     specifications: { type: localizedTextSchema },
     manufacturer: { type: localizedTextSchema },
     materials: { type: localizedTextSchema },
