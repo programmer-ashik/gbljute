@@ -9,7 +9,7 @@ const LEASE_MS = 10 * 60_000;
 const translateMap = async (map?: ILocalizedText | null) =>
   map && SUPPORTED_LOCALES.some((locale) => Boolean(map[locale]?.trim()))
     ? fillLocaleMap(map as LocaleMap, undefined, "en", map as LocaleMap)
-    : map;
+    : undefined;
 
 const translateImages = async (images: Array<string | IProductImage> = []) =>
   Promise.all(images.map(async (image) => typeof image === "string" ? image : {

@@ -12,14 +12,14 @@ import {
 
 const CHUNK_SIZE = 4500;
 const REQUEST_TIMEOUT_MS = 3000;
-const PRODUCT_TRANSLATION_BUDGET_MS = 4500;
 const RATE_LIMIT_COOLDOWN_MS = 60_000;
-const deadlineStore = new AsyncLocalStorage<number>();
+const deferredProductStore = new AsyncLocalStorage<boolean>();
 const failureStore = new AsyncLocalStorage<{ count: number }>();
 let googleRateLimitedUntil = 0;
 let myMemoryRateLimitedUntil = 0;
-export const withProductTranslationBudget = <T>(work: () => Promise<T>): Promise<T> =>
-  deadlineStore.run(Date.now() + PRODUCT_TRANSLATION_BUDGET_MS, work);
+/** Product writes prepare source/manual text only; the durable job translates later. */
+export const withDeferredProductTranslations = <T>(work: () => Promise<T>): Promise<T> =>
+  deferredProductStore.run(true, work);
 export const trackTranslationFailures = async <T>(work: () => Promise<T>): Promise<{ value: T; failed: boolean }> => {
   const state = { count: 0 };
   const value = await failureStore.run(state, work);
@@ -110,7 +110,7 @@ export async function translateText(
   const cached = cache.get(key);
   if (cached) return cached;
   const textBudget = failureStore.getStore() ? 15_000 : REQUEST_TIMEOUT_MS;
-  const remaining = Math.min(textBudget, (deadlineStore.getStore() ?? Infinity) - Date.now());
+  const remaining = textBudget;
   if (remaining <= 0 || (Date.now() < googleRateLimitedUntil && Date.now() < myMemoryRateLimitedUntil)) {
     const state = failureStore.getStore();
     if (state) state.count += 1;
@@ -146,7 +146,7 @@ export async function translateText(
       chunks.push(translated);
     }
     const translated = chunks.join("");
-    cache.set(key, translated);
+    if (translated.trim() !== source) cache.set(key, translated);
     return translated;
   } catch (error) {
     const state = failureStore.getStore();
@@ -236,6 +236,19 @@ export async function fillLocaleMap(
   const sourceText = source.text.trim();
   map[source.from] = sourceText;
 
+  if (deferredProductStore.getStore()) {
+    for (const locale of SUPPORTED_LOCALES) {
+      if (locale === source.from) continue;
+      const explicit = normalized[locale]?.trim();
+      if (isDistinctLocalization(explicit, sourceText, locale, source.from)) {
+        map[locale] = explicit as string;
+      } else if (!refresh && isDistinctLocalization(existing?.[locale], sourceText, locale, source.from)) {
+        map[locale] = existing![locale] as string;
+      }
+    }
+    return map;
+  }
+
   // Translate locales one-by-one (same queue as products) to avoid 429 bursts.
   for (const locale of SUPPORTED_LOCALES) {
     if (locale === source.from) continue;
@@ -255,12 +268,21 @@ export async function fillLocaleMap(
     }
 
     try {
-      map[locale] = await translateText(source.text, source.from, locale);
+      const translated = await translateText(source.text, source.from, locale);
+      if (translated.trim() === sourceText) {
+        const state = failureStore.getStore();
+        if (state) state.count += 1;
+        map[locale] = "";
+      } else {
+        map[locale] = translated;
+      }
     } catch (error) {
       logger.warn(
         `fillLocaleMap ${source.from}->${locale} failed: ${(error as Error).message}. Keeping source text.`,
       );
-      map[locale] = source.text;
+      const state = failureStore.getStore();
+      if (state) state.count += 1;
+      map[locale] = "";
     }
   }
 

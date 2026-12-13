@@ -68,6 +68,14 @@ Login returns `accessToken`, `refreshToken`, and `token` (same as access).
 
 Products and categories include EN/ES `translations`. Variants have size, color, stock, price, and SKU.
 
+Product create/update saves source and manually supplied locale values first. The saved
+`translationPending` flag is the durable queue: an immediate background attempt and
+the minute cron fill ES/NL/DE/AR fields. Failed or rate-limited locales remain empty
+and pending for retry; storefront reads fall back to English until they succeed.
+Use `npm run migrate:product-translations` for a read-only preview and
+`npm run migrate:product-translations -- --apply` to queue existing products,
+including old English-mirrored locale values, for the same background worker.
+
 ### Cart, orders, reviews, wishlist
 
 | Method | Path | Auth |

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import logger from "../config/logger.js";
+import { triggerProductTranslationJob } from "../jobs/product-translation.job.js";
 import { parseProductCsv } from "../utils/product-csv.js";
 import { skuKey } from "../utils/sku-identity.js";
 import { createProductSchema } from "../validations/product.validation.js";
@@ -41,7 +42,7 @@ import {
   buildFieldTranslations,
   expandFromEnglish,
   inferSourceLocale,
-  withProductTranslationBudget,
+  withDeferredProductTranslations,
   type ProductFieldTranslations,
 } from "./translation.service.js";
 import type { IProductTranslation, IProductTranslations } from "../models/product.model.js";
@@ -393,8 +394,7 @@ const buildAutoTranslations = async (
     const sourceTitle = titleInput[sourceLocale] || data.name || existing?.title?.en || "";
     const sourceDescription = descriptionInput[sourceLocale] || data.description || existing?.description?.en || "";
     const sourceSeoTitle = seoTitleInput[sourceLocale] || sourceTitle;
-    const fallback = (source: string): LocaleMap => ({ ...emptyLocaleMap(),
-      en: source, es: source, nl: source, de: source, ar: source });
+    const fallback = (source: string): LocaleMap => ({ ...emptyLocaleMap(), [sourceLocale]: source });
     fields = {
       title: fallback(sourceTitle),
       description: fallback(sourceDescription),
@@ -695,10 +695,12 @@ export class ProductService {
   }
 
   async createProduct(data: CreateProductInput, csvImportKey?: string) {
-    return withProductTranslationBudget(() => this.createProductWithTranslationBudget(data, csvImportKey));
+    const product = await withDeferredProductTranslations(() => this.createProductWithDeferredTranslations(data, csvImportKey));
+    triggerProductTranslationJob();
+    return product;
   }
 
-  private async createProductWithTranslationBudget(data: CreateProductInput, csvImportKey?: string) {
+  private async createProductWithDeferredTranslations(data: CreateProductInput, csvImportKey?: string) {
     const translations = await buildAutoTranslations(data);
     const name = translations.title.en || data.name;
     const categoryId = data.categoryId || data.category;
@@ -858,10 +860,12 @@ export class ProductService {
   }
 
   async updateProduct(id: string, data: UpdateProductInput) {
-    return withProductTranslationBudget(() => this.updateProductWithTranslationBudget(id, data));
+    const product = await withDeferredProductTranslations(() => this.updateProductWithDeferredTranslations(id, data));
+    if (product.translationPending) triggerProductTranslationJob();
+    return product;
   }
 
-  private async updateProductWithTranslationBudget(id: string, data: UpdateProductInput) {
+  private async updateProductWithDeferredTranslations(id: string, data: UpdateProductInput) {
     const existing = await this.productRepo.findById(id);
     if (!existing) {
       throw new ApiError(404, "Product not found");
