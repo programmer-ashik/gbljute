@@ -20,6 +20,7 @@ import { getProductTitle } from "@/utils/productDisplay";
 import { quoteDraftFromProduct } from "@/utils/quoteDraft";
 import { t, dictTexts } from "@/i18n/dictionary";
 import { LocaleText } from "@/components/i18n/LocaleText";
+import { safeImageSrc, useImageFallback } from '@/utils/image';
 import { useGetAppSettingsQuery } from "@/services/api";
 import {
   productIsCustomizable,
@@ -41,7 +42,7 @@ export function ProductCard({ product }: { product: Product }) {
   const canBuy = showDirectPurchase(settings, product);
   const canQuote = showQuotation(settings, product);
   const title = getProductTitle(product, language);
-  const image = product.images[0];
+  const image = Array.isArray(product.images) ? product.images[0] : undefined;
   const src = productImageSrc(image);
   const alt = productImageAlt(image, language, title);
   const price = effectivePrice(product);
@@ -88,7 +89,8 @@ export function ProductCard({ product }: { product: Product }) {
         >
           {src ? (
             <img
-              src={src}
+              src={safeImageSrc(src)}
+              onError={useImageFallback}
               alt={alt}
               className='h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]'
             />

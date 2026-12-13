@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { Provider } from 'react-redux';
 import { ToastContainer } from 'react-toastify';
 import { makeStore, type AppStore } from '@/store/store';
-import { setLanguage } from '@/store';
+import { setLanguage, useAppSelector } from '@/store';
+import { writeLanguage } from '@/utils/storage';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { AuthBar } from '@/components/layout/AuthBar';
@@ -36,6 +37,14 @@ function LocaleSyncInner({
   return null;
 }
 
+function LocalePersistence() {
+  const language = useAppSelector((state) => state.locale.language);
+  useEffect(() => {
+    writeLanguage(language);
+  }, [language]);
+  return null;
+}
+
 export function Providers({
   children,
   language,
@@ -56,6 +65,7 @@ export function Providers({
     <Provider store={storeRef.current}>
       <AuthInitializer>
         <LocaleSyncInner store={storeRef.current} />
+        <LocalePersistence />
         <div className="flex min-h-screen max-w-[100vw] flex-col overflow-x-clip bg-canvas">
           {hideChrome ? <AuthBar /> : <Header initialCms={cms} />}
           <main className="flex-1 overflow-x-clip">

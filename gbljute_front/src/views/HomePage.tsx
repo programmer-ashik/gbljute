@@ -12,6 +12,7 @@ import { uniqueBy } from "@/utils/cms";
 import { useGetCmsContentQuery } from "@/services/api";
 import { LocaleText } from "@/components/i18n/LocaleText";
 import { LOCALE_INTL } from "@/i18n/locales";
+import { safeImageSrc, useImageFallback } from '@/utils/image';
 import type {
   CmsBanner,
   CmsBlog,
@@ -39,8 +40,8 @@ export function HomePage({
   const [paused, setPaused] = useState(false);
 
   const banners: CmsBanner[] = uniqueBy(
-    content?.banners?.length
-      ? content.banners
+    Array.isArray(content?.banners) && content.banners.length
+      ? content.banners.filter(Boolean)
       : copy.hero.slides.map((item, index) => ({
           _id: `fallback-${index}`,
           image: HERO_IMAGES[index] ?? HERO_IMAGES[0] ?? "",
@@ -56,8 +57,8 @@ export function HomePage({
   );
 
   const certificates: CmsCertificate[] = uniqueBy(
-    content?.certificates?.length
-      ? content.certificates.map((item, index) => {
+    Array.isArray(content?.certificates) && content.certificates.length
+      ? content.certificates.filter(Boolean).map((item, index) => {
           const fallback = copy.certs.items[index];
           return {
             ...item,
@@ -76,11 +77,11 @@ export function HomePage({
   );
 
   const partners: CmsPartner[] = uniqueBy(
-    (content?.partners ?? []).filter((item) => item.image),
+    (Array.isArray(content?.partners) ? content.partners : []).filter((item) => item?.image),
     (item) => item._id || `${item.image}|${item.name}`.toLowerCase(),
   );
   const blogs: CmsBlog[] = uniqueBy(
-    content?.blogs ?? [],
+    Array.isArray(content?.blogs) ? content.blogs.filter(Boolean) : [],
     (item) => item.slug || item._id,
   );
   const current = banners[slide] ?? banners[0];
@@ -107,7 +108,8 @@ export function HomePage({
         <AnimatePresence mode='wait'>
           <motion.img
             key={current?._id ?? current?.image}
-            src={current?.image}
+            src={safeImageSrc(current?.image)}
+            onError={useImageFallback}
             alt={current?.title}
             initial={{ opacity: 0, scale: 1.04 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -186,7 +188,8 @@ export function HomePage({
               {item.image ? (
                 <div className='w-full bg-red-400 flex justify-center items-center'>
                   <img
-                    src={item.image}
+                    src={safeImageSrc(item.image)}
+                    onError={useImageFallback}
                     alt={item.title}
                     className='h-full w-auto min-w-full object-fit'
                   />
@@ -220,7 +223,8 @@ export function HomePage({
               const logo = (
                 <div className='flex h-28 w-full items-center justify-center px-4 sm:h-32'>
                   <img
-                    src={partner.image}
+                    src={safeImageSrc(partner.image)}
+                    onError={useImageFallback}
                     alt={partner.name}
                     className='min-h-[460px] w-full max-w-[420px] object-contain sm:max-h-full sm:max-w-[360px]'
                   />
@@ -269,7 +273,8 @@ export function HomePage({
                     className='block overflow-hidden'
                   >
                     <img
-                      src={post.image}
+                      src={safeImageSrc(post.image)}
+                      onError={useImageFallback}
                       alt={post.title}
                       className='h-48 w-full object-cover'
                     />

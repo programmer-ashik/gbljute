@@ -305,7 +305,10 @@ export function ProductDetailPage({
       item.colorName?.ar,
     ].filter(Boolean),
   ) as string[];
-  const dimensions = variantSizeLabel(selected);
+  const primaryDimensions = [product.widthCm, product.heightCm, product.depthCm]
+    .filter((value): value is number => typeof value === 'number' && value > 0)
+    .join(' × ');
+  const dimensions = variantSizeLabel(selected) || (primaryDimensions ? `${primaryDimensions} cm` : '');
   const seoDimensions = seoDimensionLabel(selected);
   const baseName = productLocalizedTitle(product, language) || product.name;
   const displayTitle = buildVariantSeoTitle({
@@ -1008,6 +1011,16 @@ export function ProductDetailPage({
                 </p>
               ) : null}
               <dl className='mt-3 grid gap-2 text-sm text-ink-muted'>
+                <div className='flex justify-between gap-4'>
+                  <dt>{copy.product.titleLabel}</dt>
+                  <dd className='text-ink'>{displayTitle}</dd>
+                </div>
+                {materialsCopy ? (
+                  <div className='flex justify-between gap-4'>
+                    <dt>{copy.product.materials}</dt>
+                    <dd className='text-ink'>{materialsCopy}</dd>
+                  </div>
+                ) : null}
                 {displayColor ? (
                   <div className='flex justify-between gap-4'>
                     <dt>{copy.product.color}</dt>
@@ -1020,10 +1033,10 @@ export function ProductDetailPage({
                     <dd className='text-ink'>{variantDisplaySize(selected, language) || dimensions}</dd>
                   </div>
                 ) : null}
-                {grammage ? (
+                {(selected?.weight || product.weight) ? (
                   <div className='flex justify-between gap-4'>
-                    <dt>{copy.product.fabricWeight}</dt>
-                    <dd className='text-ink'>{grammage}</dd>
+                    <dt>{copy.product.weightLabel}</dt>
+                    <dd className='text-ink'>{selected?.weight ?? product.weight} g</dd>
                   </div>
                 ) : null}
                 <div className='flex justify-between gap-4'>

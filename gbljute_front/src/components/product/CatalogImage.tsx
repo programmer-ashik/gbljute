@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from 'react';
 import Image from 'next/image';
+import { IMAGE_PLACEHOLDER, safeImageSrc } from '@/utils/image';
 
 const OPTIMIZED_HOSTS = new Set(['images.unsplash.com', 'res.cloudinary.com']);
 
@@ -30,13 +34,17 @@ export function CatalogImage({
   width?: number;
   height?: number;
 }) {
-  const host = imageHost(src);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imageSrc = safeImageSrc(src);
+  const resolvedSrc = failedSrc === imageSrc ? IMAGE_PLACEHOLDER : imageSrc;
+  const host = imageHost(resolvedSrc);
   const unoptimized = host !== 'local' && !OPTIMIZED_HOSTS.has(host);
 
   if (fill) {
     return (
       <Image
-        src={src}
+        src={resolvedSrc}
+        onError={() => setFailedSrc(imageSrc)}
         alt={alt}
         fill
         priority={priority}
@@ -49,7 +57,8 @@ export function CatalogImage({
 
   return (
     <Image
-      src={src}
+      src={resolvedSrc}
+      onError={() => setFailedSrc(imageSrc)}
       alt={alt}
       width={width ?? 80}
       height={height ?? 80}

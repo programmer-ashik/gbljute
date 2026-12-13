@@ -53,7 +53,7 @@ export function MegaMenu({
   }, [activeId, categories]);
 
   const active = categories.find((item) => item._id === activeId) ?? categories[0];
-  const children = active?.children ?? [];
+  const children = Array.isArray(active?.children) ? active.children.filter(Boolean) : [];
 
   if (!categories.length) return null;
 
@@ -71,7 +71,7 @@ export function MegaMenu({
           <ul className="border-line lg:border-r">
             {categories.map((category) => {
               const selected = category._id === active?._id;
-              const hasChildren = (category.children ?? []).length > 0;
+              const hasChildren = Array.isArray(category.children) && category.children.length > 0;
               return (
                 <li key={category._id}>
                   <Link
@@ -106,7 +106,7 @@ export function MegaMenu({
                 {children.length > 0 ? (
                   <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                     {children.map((child) => {
-                      const nested = child.children ?? [];
+                      const nested = Array.isArray(child.children) ? child.children.filter(Boolean) : [];
                       return (
                         <div key={child._id}>
                           <Link

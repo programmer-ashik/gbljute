@@ -127,10 +127,17 @@ export async function translateText(
         return text;
       }
       const part = source.slice(index, index + CHUNK_SIZE);
-      const translated = await queue.add(
+      const queued = queue.add(
         () => translateChunk(part, from, to, controller.signal),
         { signal: controller.signal },
       );
+      // A provider can ignore AbortSignal. Bound the caller independently so
+      // product creation can save source text while the provider winds down.
+      const aborted = new Promise<never>((_, reject) => {
+        if (controller.signal.aborted) reject(new Error('Translation deadline exceeded'));
+        else controller.signal.addEventListener('abort', () => reject(new Error('Translation deadline exceeded')), { once: true });
+      });
+      const translated = await Promise.race([queued, aborted]);
       if (!translated) {
         const state = failureStore.getStore();
         if (state) state.count += 1;

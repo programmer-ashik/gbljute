@@ -88,6 +88,8 @@ export const dictionary = {
       shopAll: 'Shop all products',
     },
     product: {
+      titleLabel: 'Title',
+      weightLabel: 'Weight',
       addToCart: 'Add to bag',
       addToCartWide: 'Add to Cart',
       buyNow: 'Buy now',
@@ -461,6 +463,8 @@ export const dictionary = {
       shopAll: 'Ver todos los productos',
     },
     product: {
+      titleLabel: 'Título',
+      weightLabel: 'Peso',
       addToCart: 'Añadir a la cesta',
       addToCartWide: 'Añadir al carrito',
       buyNow: 'Comprar ahora',
@@ -775,6 +779,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 const mergeDict = (base: Dictionary, patch: DeepPartial<Dictionary>): Dictionary => {
   const merge = (current: unknown, extra: unknown): unknown => {
     if (extra == null) return current;
+    if (typeof current === 'string' && typeof extra === 'string' && !extra.trim()) return current;
     if (!isPlainObject(current) || !isPlainObject(extra)) return extra;
     const next: Record<string, unknown> = { ...current };
     for (const [key, value] of Object.entries(extra)) {
@@ -872,6 +877,8 @@ const localePatches: Partial<Record<Language, DeepPartial<Dictionary>>> = {
       shopAll: 'Alle producten',
     },
     product: {
+      titleLabel: 'Titel',
+      weightLabel: 'Gewicht',
       addToCart: 'In winkelwagen',
       addToCartWide: 'In winkelwagen',
       buyNow: 'Nu kopen',
@@ -1194,6 +1201,8 @@ const localePatches: Partial<Record<Language, DeepPartial<Dictionary>>> = {
       shopAll: 'Alle Produkte',
     },
     product: {
+      titleLabel: 'Titel',
+      weightLabel: 'Gewicht',
       addToCart: 'In den Warenkorb',
       addToCartWide: 'In den Warenkorb',
       buyNow: 'Jetzt kaufen',
@@ -1516,6 +1525,8 @@ const localePatches: Partial<Record<Language, DeepPartial<Dictionary>>> = {
       shopAll: 'كل المنتجات',
     },
     product: {
+      titleLabel: 'العنوان',
+      weightLabel: 'الوزن',
       addToCart: 'أضف إلى السلة',
       addToCartWide: 'أضف إلى السلة',
       buyNow: 'اشترِ الآن',

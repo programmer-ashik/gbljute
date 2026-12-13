@@ -84,6 +84,11 @@ export const productFormSchema = z
     price: z.coerce.number().positive('Price must be positive'),
     discountPrice: z.string().optional(),
     stock: z.coerce.number().int().min(0, 'Stock cannot be negative'),
+    productWidthCm: z.coerce.number().min(0),
+    productHeightCm: z.coerce.number().min(0),
+    productDepthCm: z.coerce.number().min(0),
+    productWeightGr: z.coerce.number().min(0),
+    productMeasure: z.enum(['size', 'weight']),
     categoryId: objectId,
     secondaryCategoryIds: z.array(objectId).optional(),
     subCategoryId: z.string().optional(),
@@ -154,14 +159,8 @@ export const productFormSchema = z
       }
       seen.add(sku);
     });
-    const defaultSku = values.sku?.trim().toUpperCase();
-    if (defaultSku && variantSkus.slice(1).includes(defaultSku)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Default SKU can only match the first variant SKU',
-        path: ['sku'],
-      });
-    }
+    // A saved product SKU may reference any existing variant, including a
+    // primary variant that is not the first row in the edit form.
   });
 
 export type ProductFormValues = z.infer<typeof productFormSchema>;
@@ -227,6 +226,11 @@ export const defaultProductFormValues: ProductFormValues = {
   price: 0,
   discountPrice: '',
   stock: 0,
+  productWidthCm: 0,
+  productHeightCm: 0,
+  productDepthCm: 0,
+  productWeightGr: 0,
+  productMeasure: 'size',
   categoryId: '',
   subCategoryId: '',
   images: [{ ...emptyImageRow }],
@@ -264,8 +268,9 @@ const splitUrls = (value?: string): string[] =>
     .filter(Boolean);
 
 export function productToFormValues(product: Product): ProductFormValues {
-  const images = product.images.length
-    ? product.images.map((image) => ({
+  const productImages = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
+  const images = productImages.length
+    ? productImages.map((image) => ({
         url: productImageSrc(image) ?? '',
         altEn: typeof image === 'string' ? '' : image.altText?.en ?? '',
         altEs: typeof image === 'string' ? '' : image.altText?.es ?? '',
@@ -288,17 +293,22 @@ export function productToFormValues(product: Product): ProductFormValues {
     materialsEn: product.materials?.en || product.translations?.en?.materials || '',
     materialsEs: product.materials?.es || product.translations?.es?.materials || '',
     slug: product.slug,
-    sku: product.sku ?? product.variants[0]?.sku ?? '',
+    sku: product.sku ?? product.variants?.[0]?.sku ?? '',
     itemCode: product.itemCode ?? '',
-    autoItemCode: !product.itemCode,
+    autoItemCode: false,
     price: product.basePrice,
     discountPrice: product.discountPrice ? String(product.discountPrice) : '',
     stock: product.stock ?? 0,
+    productWidthCm: product.widthCm ?? 0,
+    productHeightCm: product.heightCm ?? 0,
+    productDepthCm: product.depthCm ?? 0,
+    productWeightGr: product.weight ?? 0,
+    productMeasure: product.primaryMeasure ?? (product.weight && !product.widthCm ? 'weight' : 'size'),
     categoryId: refId(product.category),
     secondaryCategoryIds: product.secondaryCategoryIds ?? [],
     subCategoryId: refId(product.subcategory),
     images,
-    variants: (product.variants ?? []).map((variant, index) => ({
+    variants: (Array.isArray(product.variants) ? product.variants : []).filter(Boolean).map((variant, index) => ({
       itemCode: variant.itemCode ?? '',
       slug: variant.slug ?? '',
       size: variant.size,
@@ -332,7 +342,7 @@ export function productToFormValues(product: Product): ProductFormValues {
     metaTitleEs: product.seo?.metaTitle?.es ?? '',
     metaDescriptionEn: product.seo?.metaDescription?.en ?? '',
     metaDescriptionEs: product.seo?.metaDescription?.es ?? '',
-    keywords: (product.seo?.keywords ?? []).join(', '),
+    keywords: (Array.isArray(product.seo?.keywords) ? product.seo.keywords : []).join(', '),
     canonicalUrl: product.seo?.canonicalUrl ?? '',
     lifecycle: product.lifecycle ?? (product.isActive ? "published" : "draft"),
     isActive: product.isActive,
@@ -405,7 +415,7 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
       );
       return parts.length ? `D:${parts.join('x')}` : undefined;
     })(),
-    isPrimary: Boolean(variant.isPrimary) || index === 0,
+    isPrimary: Boolean(variant.isPrimary) || (index === 0 && !values.variants.some((item) => item.isPrimary)),
     images: splitUrls(variant.imagesText),
     title: {
       en: variant.titleEn?.trim() || '',
@@ -451,6 +461,14 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
     basePrice: values.price,
     discountPrice: discount ? Number(discount) : null,
     stock: variants.length > 0 ? variants.reduce((sum, item) => sum + item.stock, 0) : values.stock,
+    widthCm: values.productWidthCm || undefined,
+    heightCm: values.productHeightCm || undefined,
+    depthCm: values.productDepthCm || undefined,
+    weight: values.productWeightGr || undefined,
+    primaryMeasure: values.productMeasure,
+    cbmPerUnit: values.productWidthCm > 0 && values.productHeightCm > 0 && values.productDepthCm > 0
+      ? Number(((values.productWidthCm * values.productHeightCm * values.productDepthCm) / 1_000_000).toFixed(6))
+      : undefined,
     variants: variants.length > 0 ? variants : undefined,
     images: values.images.map((image) => ({
       url: image.url.trim(),

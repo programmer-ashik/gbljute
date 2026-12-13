@@ -22,6 +22,7 @@ import { useShopCurrency } from '@/hooks/useShopCurrency';
 import { LOCALE_LABELS, LOCALE_NAMES, resolveActiveLocales, SUPPORTED_LOCALES, withLocalePath } from '@/i18n/locales';
 import type { AppLocale } from '@/i18n/locales';
 import type { CmsPublicContent, CurrencyCode, Language } from '@/types';
+import { safeImageSrc, useImageFallback } from '@/utils/image';
 
 const CURRENCIES: Array<{ code: CurrencyCode; label: string }> = [
   { code: 'EUR', label: 'EUR €' },
@@ -61,11 +62,11 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
   const { data: cartData } = useGetCartQuery(undefined, { skip: !sessionReady });
   const [logoutRequest] = useLogoutMutation();
 
-  const categories = treeData?.data ?? [];
+  const categories = Array.isArray(treeData?.data) ? treeData.data.filter(Boolean) : [];
   const cartCount = !hasMounted
     ? 0
     : sessionReady
-      ? (cartData?.data.items ?? []).reduce((sum, item) => sum + item.quantity, 0)
+      ? (Array.isArray(cartData?.data?.items) ? cartData.data.items : []).reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0)
       : guestItems.reduce((sum, item) => sum + item.quantity, 0);
 
   useEffect(() => {
@@ -158,7 +159,8 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
 
   const logo = cms?.logo?.url ? (
     <img
-      src={cms.logo.url}
+    src={safeImageSrc(cms.logo.url)}
+    onError={useImageFallback}
       alt={cms.logo.alt || copy.brand}
       className="h-9 w-auto max-w-[180px] object-contain"
     />
@@ -377,7 +379,7 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
                 </CmsLink>
                 {isShopHref(item.href)
                   ? categories.map((category) => {
-                      const descendants = flattenCategoryDescendants(category.children ?? []);
+                      const descendants = flattenCategoryDescendants(Array.isArray(category.children) ? category.children : []);
                       const expanded = openMobileCategory === category._id;
                       return (
                         <div key={category._id} className="bg-canvas">

@@ -138,6 +138,11 @@ export interface Product {
   isCustomizable?: boolean;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   containerCapacity?: { twentyFoot: number; fortyFoot: number };

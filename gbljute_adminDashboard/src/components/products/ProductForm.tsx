@@ -126,10 +126,14 @@ export function ProductForm({
   const sideFields = useFieldArray({ control, name: "customizationSides" });
 
   const titleEn = watch("titleEn");
+  const descriptionEn = watch('descriptionEn');
   const slug = watch("slug");
   const sku = watch("sku");
   const variants = watch("variants");
   const generatedSlug = useRef("");
+  const generatedMetaTitle = useRef('');
+  const generatedMetaDescription = useRef('');
+  const generatedCanonicalUrl = useRef('');
   const generatedSku = useRef("");
   const generatedVariantSkus = useRef<Record<number, string>>({});
   const generatedVariantCodes = useRef<Record<number, string>>({});
@@ -142,6 +146,13 @@ export function ProductForm({
   const boxLength = watch("boxLength");
   const boxWidth = watch("boxWidth");
   const boxHeight = watch("boxHeight");
+  const productWidthCm = watch('productWidthCm');
+  const productHeightCm = watch('productHeightCm');
+  const productDepthCm = watch('productDepthCm');
+  const productMeasure = watch('productMeasure');
+  const productCbm = productWidthCm > 0 && productHeightCm > 0 && productDepthCm > 0
+    ? ((productWidthCm * productHeightCm * productDepthCm) / 1_000_000).toFixed(6)
+    : '0';
   const [fetchItemCode] = useLazyGetNextItemCodeQuery();
   const [showPreview, setShowPreview] = useState(false);
   const variantIds = useMemo(
@@ -177,6 +188,32 @@ export function ProductForm({
       generatedSlug.current = next;
     }
   }, [titleEn, slug, variants, setValue]);
+
+  useEffect(() => {
+    const title = titleEn?.trim();
+    const description = descriptionEn?.trim();
+    const currentTitle = watch('metaTitleEn')?.trim();
+    const currentDescription = watch('metaDescriptionEn')?.trim();
+    if (title && (!currentTitle || currentTitle === generatedMetaTitle.current)) {
+      setValue('metaTitleEn', title);
+      generatedMetaTitle.current = title;
+    }
+    if (description && (!currentDescription || currentDescription === generatedMetaDescription.current)) {
+      const nextDescription = description.slice(0, 160);
+      setValue('metaDescriptionEn', nextDescription);
+      generatedMetaDescription.current = nextDescription;
+    }
+    const currentCanonical = watch('canonicalUrl')?.trim();
+    if (slug && (!currentCanonical || currentCanonical === generatedCanonicalUrl.current)) {
+      const configuredSite = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/$/, '');
+      const site = import.meta.env.PROD && (!configuredSite || /localhost|127\.0\.0\.1/.test(configuredSite))
+        ? 'https://www.gbltrade.es'
+        : configuredSite || 'http://localhost:3000';
+      const nextCanonical = `${site}/en/products/${slug}`;
+      setValue('canonicalUrl', nextCanonical);
+      generatedCanonicalUrl.current = nextCanonical;
+    }
+  }, [titleEn, slug, descriptionEn, setValue, watch]);
 
   useEffect(() => {
     const identifiers = suggestedVariantIdentities(itemCodePreview ?? '', variants);
@@ -233,7 +270,7 @@ export function ProductForm({
   }, [categoryId, setValue]);
 
   const submit = handleSubmit(async (values) => {
-    if (!values.autoItemCode && (!product || values.itemCode?.toUpperCase() !== product.itemCode?.toUpperCase()) &&
+    if (!values.autoItemCode && values.itemCode?.trim() && (!product || values.itemCode?.toUpperCase() !== product.itemCode?.toUpperCase()) &&
       !/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/.test(values.itemCode?.toUpperCase() ?? '')) {
       setError('itemCode', { message: 'Use AAAA-001 or AAAA-001-AA (maximum 11 characters)' });
       return;
@@ -260,7 +297,7 @@ export function ProductForm({
         <section className='space-y-4'>
           <h3 className='font-semibold text-heading'>Product content</h3>
           <p className='text-sm text-slate-500'>
-            Enter English only. Other storefront languages are generated automatically on save.
+            Enter English content. Spanish, Dutch, German, and Arabic translations are queued after save and may take a short time to appear.
           </p>
           <FormField
             label='Name'
@@ -491,6 +528,25 @@ export function ProductForm({
                 {...register("stock")}
               />
             </FormField>
+          </div>
+          <div className='space-y-3 rounded-lg border border-borderDefault p-4'>
+            <h4 className='font-semibold text-heading'>Primary product measurements</h4>
+            <FormField label='Show size or weight first'>
+              <Controller name='productMeasure' control={control} render={({ field }) => (
+                <HeadlessSelect aria-label='Primary measurement' value={field.value} onChange={field.onChange}
+                  options={[{ value: 'size', label: 'Size' }, { value: 'weight', label: 'Weight' }]} />
+              )} />
+            </FormField>
+            <div className='grid gap-4 sm:grid-cols-3'>
+              <FormField label='Width (cm)'><FormInput type='number' min='0' step='0.1' {...register('productWidthCm')} /></FormField>
+              <FormField label='Height (cm)'><FormInput type='number' min='0' step='0.1' {...register('productHeightCm')} /></FormField>
+              <FormField label='Depth (cm)'><FormInput type='number' min='0' step='0.1' {...register('productDepthCm')} /></FormField>
+            </div>
+            <div className='grid gap-4 sm:grid-cols-2'>
+              <FormField label='Weight (g)'><FormInput type='number' min='0' step='0.1' {...register('productWeightGr')} /></FormField>
+              <FormField label='Calculated CBM / unit'><FormInput value={productCbm} readOnly /></FormField>
+            </div>
+            <p className='text-xs text-mutedText'>Primary display: {productMeasure === 'weight' ? 'weight' : 'size'}. Both measurements are saved when entered.</p>
           </div>
           <div className='flex flex-wrap gap-6'>
             <div className="w-48">

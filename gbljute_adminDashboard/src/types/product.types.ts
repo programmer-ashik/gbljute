@@ -101,6 +101,11 @@ export interface Product {
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   containerCapacity?: { twentyFoot: number; fortyFoot: number };
@@ -183,6 +188,11 @@ export interface CreateProductRequest {
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   isB2B?: boolean;

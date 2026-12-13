@@ -39,7 +39,7 @@ MongoDB transactions (checkout and stock adjustments) need a replica set or Atla
 
 ## API
 
-Base URL: `http://localhost:5000/api/v1`  
+Base URL: `http://127.0.0.1:5003/api/v1`
 Health: `GET /health`
 
 Send `Authorization: Bearer <accessToken>` on protected routes.

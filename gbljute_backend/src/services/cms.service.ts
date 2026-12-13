@@ -21,6 +21,7 @@ import {
 import { buildBlogTranslations, expandFromEnglish } from "./translation.service.js";
 import { destroyRemovedCloudinaryUrls } from "./upload.service.js";
 import type { LocaleMap } from "../constants/locales.js";
+import { env } from "../config/env.js";
 
 const emptyText = (): ILocalizedText => emptyLocalizedText();
 
@@ -174,7 +175,7 @@ const defaultNav = () => [
 const defaultBanners = () => [
   {
     image:
-      "https://images.unsplash.com/photo-1590874103328-eac38a941954?auto=format&fit=crop&w=1800&q=80",
+      `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/images/placeholder.svg`,
     title: { en: "Jute, without compromise", es: "Yute, sin concesiones" },
     subtitle: {
       en: "Biodegradable fibre, quiet design, and materials chosen for a longer life — not a louder season.",
@@ -190,7 +191,7 @@ const defaultBanners = () => [
   },
   {
     image:
-      "https://images.unsplash.com/photo-1610701596007-11502861dcfa?auto=format&fit=crop&w=1800&q=80",
+      `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/images/placeholder.svg`,
     title: { en: "Craft you can trace", es: "Oficio que se puede rastrear" },
     subtitle: {
       en: "Fair Trade workshops, OEKO-TEX certified textiles, and zero plastic packaging from mill to door.",
@@ -206,7 +207,7 @@ const defaultBanners = () => [
   },
   {
     image:
-      "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=1800&q=80",
+      `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/images/placeholder.svg`,
     title: { en: "Made for European homes", es: "Hecho para hogares europeos" },
     subtitle: {
       en: "Bags, rugs, and storage designed with restraint — warm neutrals, honest texture, lasting use.",

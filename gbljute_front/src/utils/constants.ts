@@ -1,6 +1,6 @@
 import type { CurrencyCode, Language } from "@/types";
 
-const localApiUrl = "http://localhost:5000/api/v1";
+const localApiUrl = "http://127.0.0.1:5003/api/v1";
 const configuredServerApiUrl = process.env.API_BASE_URL;
 const backendApiUrl = process.env.BACKEND_URL
   ? `${process.env.BACKEND_URL.replace(/\/$/, "")}/api/v1`
@@ -17,7 +17,8 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ??
   (typeof window === "undefined" ? SERVER_API_BASE_URL : "/api/v1");
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.NODE_ENV === "production" ? "https://www.gbltrade.es" : "http://localhost:3000");
 
 export const AUTH_TOKEN_KEY = "gbljute_front_access_token";
 export const AUTH_REFRESH_TOKEN_KEY = "gbljute_front_refresh_token";

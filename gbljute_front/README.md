@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-The app runs on [http://localhost:3000](http://localhost:3000) and proxies `/api/*` to the backend at `http://localhost:5000`.
+The app runs on [http://localhost:3000](http://localhost:3000) and proxies `/api/*` to the backend at `http://127.0.0.1:5003` by default.
 
 SEO is handled by the App Router: `generateMetadata`, server-rendered catalog HTML, JSON-LD, `sitemap.xml`, and `robots.txt`.
 

@@ -142,6 +142,11 @@ export interface IProduct extends Document {
   customizationTemplate?: mongoose.Types.ObjectId | null;
   unitType: ProductUnitType;
   cbmPerUnit: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: "size" | "weight";
   boxSize: IBoxSize;
   unitsPerBox: number;
   containerCapacity: IContainerCapacity;
@@ -527,6 +532,11 @@ const productSchema = new Schema<IProduct>(
       default: "piece",
     },
     cbmPerUnit: { type: Number, default: 0, min: 0 },
+    widthCm: { type: Number, min: 0 },
+    heightCm: { type: Number, min: 0 },
+    depthCm: { type: Number, min: 0 },
+    weight: { type: Number, min: 0 },
+    primaryMeasure: { type: String, enum: ["size", "weight"], default: "size" },
     boxSize: {
       length: { type: Number, default: 0, min: 0 },
       width: { type: Number, default: 0, min: 0 },

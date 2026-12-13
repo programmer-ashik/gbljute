@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CatalogImage } from "@/components/product/CatalogImage";
 import { productImageAlt, productImageSrc } from "@/utils/product";
+import { safeImageSrc, useImageFallback } from '@/utils/image';
 import type { Language, ProductImage } from "@/types";
 
 type GalleryImage = string | ProductImage;
@@ -241,7 +242,8 @@ export function ProductGallery({
             </>
           ) : null}
           <img
-            src={src}
+            src={safeImageSrc(src)}
+            onError={useImageFallback}
             alt={alt}
             className='max-h-full max-w-full object-contain'
             onClick={(event) => event.stopPropagation()}

@@ -8,6 +8,7 @@ import { CmsLink } from '@/components/cms/CmsLink';
 import { t } from '@/i18n/dictionary';
 import { resolveContact, resolveNav } from '@/utils/cms';
 import type { CmsPublicContent } from '@/types';
+import { safeImageSrc, useImageFallback } from '@/utils/image';
 
 export function Footer({ initialCms }: { initialCms?: CmsPublicContent | null }) {
   const dispatch = useAppDispatch();
@@ -25,7 +26,8 @@ export function Footer({ initialCms }: { initialCms?: CmsPublicContent | null })
         <div>
           {cms?.logo?.url ? (
             <img
-              src={cms.logo.url}
+              src={safeImageSrc(cms.logo.url)}
+              onError={useImageFallback}
               alt={cms.logo.alt || copy.brand}
               className="h-10 w-auto max-w-[180px] object-contain brightness-0 invert"
             />

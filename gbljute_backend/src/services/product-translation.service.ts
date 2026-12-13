@@ -46,11 +46,17 @@ export async function runProductTranslationJob(): Promise<boolean> {
         existing: current,
       });
       const translations = { ...current, ...fields } as IProduct["translations"];
+      const specifications = await translateMap(product.specifications);
+      const manufacturer = await translateMap(product.manufacturer);
+      const materials = await translateMap(product.materials);
       for (const locale of SUPPORTED_LOCALES) {
         translations[locale] = {
           ...current?.[locale],
           name: fields.title[locale],
           description: fields.description[locale],
+          specifications: specifications?.[locale] ?? current?.[locale]?.specifications ?? "",
+          manufacturer: manufacturer?.[locale] ?? current?.[locale]?.manufacturer ?? "",
+          materials: materials?.[locale] ?? current?.[locale]?.materials ?? "",
         };
       }
       const seo = product.seo ? {
@@ -80,9 +86,7 @@ export async function runProductTranslationJob(): Promise<boolean> {
       } : undefined;
       return {
         translations, seo, variants, colorGalleries, customization,
-        specifications: await translateMap(product.specifications),
-        manufacturer: await translateMap(product.manufacturer),
-        materials: await translateMap(product.materials),
+        specifications, manufacturer, materials,
         packagingNotes: await translateMap(product.packagingNotes),
         careInstructions: await translateMap(product.careInstructions),
         images: await translateImages(product.images),
