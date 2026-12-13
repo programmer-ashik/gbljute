@@ -41,7 +41,14 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional().default(""),
   SMTP_PASS: z.string().optional().default(""),
   SMTP_FROM: z.string().min(1, "SMTP_FROM is required"),
-  APP_PUBLIC_URL: z.string().url().default(process.env.NODE_ENV === "production" ? "https://www.gbltrade.es" : "http://localhost:3000"),
+  APP_PUBLIC_URL: z
+    .string()
+    .url()
+    .default(
+      process.env.NODE_ENV === "production"
+        ? "https://www.gbltrade.es"
+        : "http://localhost:3000",
+    ),
   ADMIN_EMAIL: z.string().email().default("admin@example.com"),
   STRIPE_SECRET_KEY: z.string().optional().default(""),
   STRIPE_WEBHOOK_SECRET: z.string().optional().default(""),
@@ -53,17 +60,37 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional().default(""),
   CLOUDINARY_FOLDER: z.string().optional().default("gbljute"),
   UPLOAD_CONCURRENCY: z.coerce.number().int().positive().max(6).default(2),
+  TRANSLATION_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(30_000)
+    .default(5_000),
+  TRANSLATION_CREATE_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(30_000)
+    .default(4_500),
+  TRANSLATION_JOB_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(600_000)
+    .default(120_000),
 });
 
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
-  console.error("Invalid environment variables:", parsed.error.flatten().fieldErrors);
+  console.error(
+    "Invalid environment variables:",
+    parsed.error.flatten().fieldErrors,
+  );
   process.exit(1);
 }
 
 export const env = {
   ...parsed.data,
-  JWT_REFRESH_SECRET:
-    parsed.data.JWT_REFRESH_SECRET ?? parsed.data.JWT_SECRET,
+  JWT_REFRESH_SECRET: parsed.data.JWT_REFRESH_SECRET ?? parsed.data.JWT_SECRET,
 };
