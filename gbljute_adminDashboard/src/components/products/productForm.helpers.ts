@@ -142,15 +142,24 @@ export const productFormSchema = z
       }
     }
 
-    const skus = [
-      values.sku?.trim(),
-      ...values.variants.map((variant) => variant.sku.trim()),
-    ].filter(Boolean);
-    if (new Set(skus).size !== skus.length) {
+    const variantSkus = values.variants.map((variant) => variant.sku.trim().toUpperCase());
+    const seen = new Set<string>();
+    variantSkus.forEach((sku, index) => {
+      if (seen.has(sku)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'SKU values must be unique',
+          path: ['variants', index, 'sku'],
+        });
+      }
+      seen.add(sku);
+    });
+    const defaultSku = values.sku?.trim().toUpperCase();
+    if (defaultSku && variantSkus.slice(1).includes(defaultSku)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'SKU values must be unique',
-        path: values.variants.length > 0 ? ['variants', 0, 'sku'] : ['sku'],
+        message: 'Default SKU can only match the first variant SKU',
+        path: ['sku'],
       });
     }
   });
