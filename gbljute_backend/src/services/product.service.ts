@@ -594,7 +594,7 @@ export class ProductService {
           isB2B: query.isB2B,
           isB2C: query.isB2C,
           language,
-        }, { skip, limit, sort: { createdAt: -1 } })
+        }, { skip, limit, sort: { createdAt: -1, _id: -1 } })
       : await this.productRepo.getProductsWithAggregation(
           {
             publicScope,
@@ -611,7 +611,7 @@ export class ProductService {
             isB2C: query.isB2C,
             language,
           },
-          { skip, limit, sort: { createdAt: -1 } },
+          { skip, limit, sort: { createdAt: -1, _id: -1 } },
         );
 
     return {

@@ -14,6 +14,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CatalogImage } from "@/components/product/CatalogImage";
 import { CatalogueSelect } from "@/components/catalogue/CatalogueSelect";
+import {
+  catalogueText,
+  localizeCatalogueDefault,
+  type CatalogueCopyKey,
+} from "@/i18n/catalogue";
+import { LOCALE_INTL } from "@/i18n/locales";
+import type { Language } from "@/types";
 import { getAccessToken } from "@/utils/storage";
 import type {
   CatalogueProduct,
@@ -106,16 +113,17 @@ export default function BookReader({
   editorial,
   category,
   search,
-  es,
+  language,
 }: {
   result: CatalogueResult;
   template: CatalogueTemplate;
   editorial: EditorialData | null;
   category: string;
   search: string;
-  es: boolean;
+  language: Language;
 }) {
   const router = useRouter();
+  const text = (key: CatalogueCopyKey) => catalogueText(language, key);
   const [page, setPage] = useState(0);
   const flipRef = useRef<{
     pageFlip: () => {
@@ -130,6 +138,7 @@ export default function BookReader({
     {},
   );
   const [downloadingStaffPdf, setDownloadingStaffPdf] = useState(false);
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   const reduceMotion = useReducedMotion();
   const [compact, setCompact] = useState(true);
   const [viewportWidth, setViewportWidth] = useState(390);
@@ -165,7 +174,7 @@ export default function BookReader({
           kind: "products" as const,
           category: {
             slug: "",
-            name: "Collection",
+            name: catalogueText(language, "collection"),
             description: "",
             image: "",
             heroSection: {
@@ -197,7 +206,7 @@ export default function BookReader({
         });
     }
     return pages;
-  }, [editorial, items]);
+  }, [editorial, items, language]);
   const contentPageCount = editorialPages.length;
   const pageCount = contentPageCount + 2;
   const lastPage = pageCount - 1;
@@ -206,7 +215,7 @@ export default function BookReader({
       ? lastPage
       : contentPageCount;
   const pageWidth = compact
-    ? Math.max(240, Math.min(viewportWidth - 32, 620))
+    ? Math.max(240, Math.min(zoom ? 620 : viewportWidth - 32, 620))
     : zoom
       ? 600
       : 520;
@@ -276,6 +285,7 @@ export default function BookReader({
     },
     [page, pageCount, staticPages],
   );
+  const openCatalogue = () => changePage(1);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -304,35 +314,41 @@ export default function BookReader({
       />
     ) : (
       <div className='flex h-full w-full items-center justify-center bg-[#ede6dd] p-6 text-center text-xs tracking-widest text-[#6e563b]'>
-        GBL JUTE · NATURAL FIBER
+        GBL JUTE · {text("naturalFiberSpain")}
       </div>
     );
   const renderCover = () => (
     <div className='flex h-full min-h-[650px] flex-col bg-[#fbf9f5] text-[#1e1e1e]'>
       <header className='flex justify-between border-b px-5 py-4 text-[10px] font-bold tracking-widest'>
         <span>GBL JUTE</span>
-        <span>NATURAL FIBER · SPAIN</span>
+        <span>{text("naturalFiberSpain")}</span>
       </header>
       <div className='px-6 py-5'>
         <p className='text-xs font-bold uppercase tracking-widest text-[#1f8a4c]'>
           {config?.cover.yearLabel}
         </p>
         <h2 className='font-display text-4xl text-[#6e563b] sm:text-5xl'>
-          {config?.cover.mainTitle || template.coverTitle}
+          {localizeCatalogueDefault(
+            language,
+            config?.cover.mainTitle || template.coverTitle,
+          )}
         </h2>
         <p className='mt-3 text-sm uppercase tracking-wider'>
-          {config?.cover.subtitle || template.coverSubtitle}
+          {localizeCatalogueDefault(
+            language,
+            config?.cover.subtitle || template.coverSubtitle,
+          )}
         </p>
       </div>
       <div className='grid min-h-0 flex-1 grid-cols-[1fr_2.5fr_1fr] gap-1 px-4 pb-4'>
         <div className='overflow-hidden'>
-          {picture(config?.cover.leftDecorImage, "Decorative image")}
+          {picture(config?.cover.leftDecorImage, text("decorativeImage"))}
         </div>
         <div className='overflow-hidden'>
-          {picture(config?.cover.heroImage, "Catalogue cover")}
+          {picture(config?.cover.heroImage, text("catalogueCover"))}
         </div>
         <div className='overflow-hidden'>
-          {picture(config?.cover.rightDecorImage, "Decorative image")}
+          {picture(config?.cover.rightDecorImage, text("decorativeImage"))}
         </div>
       </div>
       <footer className='flex flex-wrap justify-between gap-2 bg-[#5a5a5a] px-5 py-4 text-[10px] text-white'>
@@ -345,25 +361,31 @@ export default function BookReader({
   const renderBack = () => (
     <div className='flex h-full min-h-[650px] flex-col bg-[#fbf9f5] p-6 text-[#1e1e1e]'>
       <div className='border-b pb-3 text-xs tracking-widest'>
-        GBL JUTE · NATURAL FIBER
+        GBL JUTE · {text("naturalFiberSpain")}
       </div>
       <div className='mt-6 h-1/3 overflow-hidden'>
-        {picture(config?.contactPage.bannerImage, "Closing image")}
+        {picture(config?.contactPage.bannerImage, text("closingImage"))}
       </div>
       <div className='mt-8'>
         <h2 className='font-display text-4xl text-[#6e563b]'>
-          {config?.contactPage.title || template.backTitle}
+          {localizeCatalogueDefault(
+            language,
+            config?.contactPage.title || template.backTitle,
+          )}
         </h2>
         <p className='mt-4 text-sm'>
-          {config?.contactPage.subtitle || template.backText}
+          {localizeCatalogueDefault(
+            language,
+            config?.contactPage.subtitle || template.backText,
+          )}
         </p>
         <dl className='mt-8 space-y-3 text-sm'>
           {[
-            ["Email", config?.contactPage.email],
-            ["Phone / WhatsApp", config?.contactPage.phone],
-            ["Website", config?.contactPage.website],
-            ["Office", config?.contactPage.address],
-            ["Export", config?.contactPage.secondaryInfo],
+            [text("email"), config?.contactPage.email],
+            [text("phoneWhatsapp"), config?.contactPage.phone],
+            [text("website"), config?.contactPage.website],
+            [text("office"), config?.contactPage.address],
+            [text("export"), config?.contactPage.secondaryInfo],
           ]
             .filter(([, value]) => value)
             .map(([label, value]) => (
@@ -383,7 +405,7 @@ export default function BookReader({
     const blocks = config?.overview.blocks.length
       ? config.overview.blocks
       : editorial?.categories.slice(0, 4).map((cat) => ({
-          titleHighlight: "NATURAL",
+          titleHighlight: text("natural"),
           titleRest: cat.name,
           description: cat.description,
           image: cat.image,
@@ -392,9 +414,9 @@ export default function BookReader({
     return (
       <div className='h-full bg-[#fbf9f5] p-3'>
         <div className='border-b pb-2 text-[10px] uppercase tracking-widest text-[#6e563b]'>
-          GBL JUTE · COLLECTION
+          GBL JUTE · {text("collection").toUpperCase()}
         </div>
-        <h2 className='my-3 font-display text-2xl'>Collections</h2>
+        <h2 className='my-3 font-display text-2xl'>{text("collections")}</h2>
         <div className='grid h-[570px] grid-cols-2 grid-rows-2 gap-2'>
           {blocks.slice(0, 4).map((block, index) => (
             <article
@@ -447,7 +469,7 @@ export default function BookReader({
     entry?.kind === "hero"
       ? entry.category.name
       : entry?.kind === "overview"
-        ? "Collections"
+        ? text("collections")
         : entry?.kind === "products"
           ? entry.items[0]?.product.name
           : "";
@@ -463,7 +485,7 @@ export default function BookReader({
             GBL JUTE ·{" "}
             {current?.kind === "products"
               ? current.category.name
-              : "Collection"}
+              : text("collection")}
           </span>
           <span>
             {pageNumber} / {contentPageCount}
@@ -473,6 +495,9 @@ export default function BookReader({
           {pageItems.map(({ product, variant }, index) => {
             const price = variant && staffPrices[variant.sku];
             const photo = variant?.image || product.image;
+            const productHref = variant?.sku
+              ? "/catalogue/variants/" + encodeURIComponent(variant.sku)
+              : "/products/" + encodeURIComponent(product.id);
             return (
               <article
                 key={`${product.id}:${variant?.sku || index}`}
@@ -481,36 +506,49 @@ export default function BookReader({
                 {/* image */}
                 <div className='h-[145px] shrink-0 bg-[#ede6dd] sm:h-[165px]'>
                   {photo ? (
-                    <CatalogImage
-                      src={photo}
-                      alt={product.name}
-                      width={300}
-                      height={370}
-                      className='h-full w-full object-contain'
-                    />
+                    <Link
+                      href={productHref}
+                      aria-label={`${text("viewDetails")}: ${product.name}`}
+                      className='block h-full w-full'
+                    >
+                      <CatalogImage
+                        src={photo}
+                        alt={product.name}
+                        width={300}
+                        height={370}
+                        className='h-full w-full object-contain'
+                      />
+                    </Link>
                   ) : (
                     picture(undefined, product.name)
                   )}
                 </div>
-                <div className='min-h-0 p-2 sm:p-3'>
+                <div className='min-h-0 min-w-0 p-2 sm:p-3'>
                   <p className='text-[9px] font-bold uppercase tracking-wider text-[#1f8a4c]'>
                     {product.itemCode || current?.category.name}
                   </p>
-                  <h3 className='line-clamp-2 font-display text-sm leading-tight sm:text-base'>
+                  <h3
+                    title={product.name}
+                    className='truncate whitespace-nowrap font-display text-sm leading-tight sm:text-base'
+                  >
                     {product.name}
                   </h3>
                   <p className='mt-1 break-words text-[10px] font-semibold '>
                     SKU: {variant?.sku || "—"}
                   </p>
                   {variant?.size && (
-                    <p className='text-[10px]'>Size: {variant.size}</p>
+                    <p className='text-[10px]'>
+                      {text("size")}: {variant.size}
+                    </p>
                   )}
                   {variant?.color && (
-                    <p className='text-[10px]'>Color: {variant.color}</p>
+                    <p className='text-[10px]'>
+                      {text("color")}: {variant.color}
+                    </p>
                   )}
                   {(variant?.widthCm || variant?.heightCm) && (
                     <p className='text-[10px]'>
-                      Dimensions:{" "}
+                      {text("dimensions")}:{" "}
                       {[variant.widthCm, variant.heightCm, variant.depthCm]
                         .filter((value) => value != null)
                         .join(" × ")}{" "}
@@ -519,7 +557,7 @@ export default function BookReader({
                   )}
                   {product.materials && (
                     <p className='line-clamp-1 text-[10px]'>
-                      Material: {product.materials}
+                      {text("material")}: {product.materials}
                       {variant?.attributes?.lamination
                         ? ` (${variant.attributes.lamination})`
                         : ""}
@@ -527,22 +565,12 @@ export default function BookReader({
                   )}
                   {price && (
                     <p className='text-[10px] font-semibold'>
-                      {new Intl.NumberFormat(es ? "es-ES" : "en-US", {
+                      {new Intl.NumberFormat(LOCALE_INTL[language], {
                         style: "currency",
                         currency: "EUR",
                       }).format(price.price)}{" "}
                       · {price.priceCode}
                     </p>
-                  )}
-                  {variant?.sku && (
-                    <Link
-                      className='text-[10px] font-semibold text-[#1f8a4c] underline'
-                      href={
-                        "/catalogue/variants/" + encodeURIComponent(variant.sku)
-                      }
-                    >
-                      {es ? "Ver detalles" : "View details"} →
-                    </Link>
                   )}
                 </div>
               </article>
@@ -550,7 +578,7 @@ export default function BookReader({
           })}
         </div>
         <div className='pt-2 text-right text-[8px] tracking-widest text-[#baa997]'>
-          GBL JUTE / NATURAL FIBER · SPAIN
+          GBL JUTE / {text("naturalFiberSpain")}
         </div>
       </div>
     );
@@ -562,13 +590,24 @@ export default function BookReader({
         <div className='mb-6 flex flex-wrap items-center justify-between gap-3'>
           <div>
             <Link className='text-sm underline' href='/catalogue'>
-              ← {es ? "Catálogo" : "Catalogue"}
+              ← {text("catalogue")}
             </Link>
             <h1 className='font-display text-3xl'>
-              {es ? "Catálogo digital" : "Digital catalogue"}
+              {text("digitalCatalogue")}
             </h1>
           </div>
-          <div className='flex flex-wrap gap-2'>
+          <button
+            type='button'
+            onClick={() => setMobileOptionsOpen((open) => !open)}
+            aria-expanded={mobileOptionsOpen}
+            aria-label={text(
+              mobileOptionsOpen ? "closeOptions" : "options",
+            )}
+            className='rounded border border-[#223b33] px-4 py-2 text-sm sm:hidden'
+          >
+            {text(mobileOptionsOpen ? "closeOptions" : "options")}
+          </button>
+          <div className='hidden flex-wrap gap-2 sm:flex'>
             <button
               type='button'
               onClick={() => setView("grid")}
@@ -578,7 +617,7 @@ export default function BookReader({
                 (view === "grid" ? "bg-[#223b33] text-white" : "")
               }
             >
-              {es ? "Cuadrícula" : "Grid"}
+              {text("grid")}
             </button>
             <button
               type='button'
@@ -589,7 +628,7 @@ export default function BookReader({
                 (view === "book" ? "bg-[#223b33] text-white" : "")
               }
             >
-              {es ? "Libro" : "Book"}
+              {text("book")}
             </button>
             <button
               type='button'
@@ -597,14 +636,14 @@ export default function BookReader({
               className='rounded border px-3 py-2 text-sm'
               aria-pressed={zoom}
             >
-              {zoom ? "−" : "+"} Zoom
+              {zoom ? "−" : "+"} {text("zoom")}
             </button>
             <button
               type='button'
               onClick={() => document.documentElement.requestFullscreen?.()}
               className='rounded border px-3 py-2 text-sm'
             >
-              {es ? "Pantalla completa" : "Fullscreen"}
+              {text("fullscreen")}
             </button>
             <a
               className='rounded bg-[#223b33] px-3 py-2 text-sm text-white'
@@ -613,7 +652,7 @@ export default function BookReader({
                 (category ? "?category=" + encodeURIComponent(category) : "")
               }
             >
-              PDF
+              {text("pdf")}
             </a>
             {Object.keys(staffPrices).length > 0 && (
               <button
@@ -622,7 +661,7 @@ export default function BookReader({
                 disabled={downloadingStaffPdf}
                 className='rounded border border-[#223b33] px-3 py-2 text-sm disabled:opacity-50'
               >
-                {es ? "PDF interno" : "Staff PDF"}
+                {text("staffPdf")}
               </button>
             )}
             <a
@@ -635,21 +674,131 @@ export default function BookReader({
                 "&download=true"
               }
             >
-              QR
+              {text("qr")}
             </a>
           </div>
         </div>
-        {/* catagories view */}
-        <div className='mb-5 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between'>
+        {mobileOptionsOpen ? (
+          <div className='mb-5 grid gap-3 rounded-xl border border-[#d8d0c3] bg-white p-4 sm:hidden'>
+            <CatalogueSelect
+              name='category-mobile'
+              label={text("category")}
+              initialValue={category}
+              options={[
+                { value: "", label: text("allCategories") },
+                ...result.categories
+                  .filter((item) => item.family === item.slug)
+                  .map((item) => ({ value: item.slug, label: item.name })),
+              ]}
+              onChange={(value) => {
+                const next = new URLSearchParams();
+                if (value) next.set("category", value);
+                if (search) next.set("search", search);
+                router.push("/catalogue/book" + (next.size ? "?" + next : ""));
+              }}
+            />
+            <form action='/catalogue/book' className='flex min-w-0 gap-2'>
+              {category && (
+                <input type='hidden' name='category' value={category} />
+              )}
+              <label className='sr-only' htmlFor='book-sku-search-mobile'>
+                {text("searchTitleSku")}
+              </label>
+              <input
+                id='book-sku-search-mobile'
+                name='search'
+                defaultValue={search}
+                placeholder={text("searchTitleSku")}
+                className='min-w-0 flex-1 rounded border border-[#c7c0b3] bg-white px-3 py-2 text-sm'
+              />
+              <button className='rounded bg-[#223b33] px-3 py-2 text-sm text-white'>
+                {text("search")}
+              </button>
+            </form>
+            <div className='grid grid-cols-2 gap-2'>
+              <button
+                type='button'
+                onClick={() => setView("grid")}
+                aria-pressed={view === "grid"}
+                className={
+                  "rounded border px-3 py-2 text-sm " +
+                  (view === "grid" ? "bg-[#223b33] text-white" : "")
+                }
+              >
+                {text("grid")}
+              </button>
+              <button
+                type='button'
+                onClick={() => setView("book")}
+                aria-pressed={view === "book"}
+                className={
+                  "rounded border px-3 py-2 text-sm " +
+                  (view === "book" ? "bg-[#223b33] text-white" : "")
+                }
+              >
+                {text("book")}
+              </button>
+              <button
+                type='button'
+                onClick={() => setZoom((value) => !value)}
+                aria-pressed={zoom}
+                className='rounded border px-3 py-2 text-sm'
+              >
+                {zoom ? "−" : "+"} {text("zoom")}
+              </button>
+              <button
+                type='button'
+                onClick={() => document.documentElement.requestFullscreen?.()}
+                className='rounded border px-3 py-2 text-sm'
+              >
+                {text("fullscreen")}
+              </button>
+              <a
+                className='rounded bg-[#223b33] px-3 py-2 text-center text-sm text-white'
+                href={
+                  "/api/v1/catalogue/export-pdf" +
+                  (category
+                    ? "?category=" + encodeURIComponent(category)
+                    : "")
+                }
+              >
+                {text("pdf")}
+              </a>
+              {Object.keys(staffPrices).length > 0 && (
+                <button
+                  type='button'
+                  onClick={downloadStaffPdf}
+                  disabled={downloadingStaffPdf}
+                  className='rounded border border-[#223b33] px-3 py-2 text-sm disabled:opacity-50'
+                >
+                  {text("staffPdf")}
+                </button>
+              )}
+              <a
+                className='rounded border px-3 py-2 text-center text-sm'
+                href={
+                  "/api/v1/catalogue/qr.svg?target=" +
+                  (category
+                    ? "category&category=" + encodeURIComponent(category)
+                    : "catalogue") +
+                  "&download=true"
+                }
+              >
+                {text("qr")}
+              </a>
+            </div>
+          </div>
+        ) : null}
+        <div className='mb-5 hidden min-w-0 flex-col gap-3 sm:flex sm:flex-row sm:items-end sm:justify-between'>
           <CatalogueSelect
-            name='category'
-            label={es ? "Categoría" : "Category"}
+            name='category-desktop'
+            label={text("category")}
             initialValue={category}
             className='min-w-0 flex-1'
             options={[
               {
                 value: "",
-                label: es ? "Todas las categorías" : "All categories",
+                label: text("allCategories"),
               },
               ...result.categories
                 .filter((item) => item.family === item.slug)
@@ -670,22 +819,26 @@ export default function BookReader({
               <input type='hidden' name='category' value={category} />
             )}
             <label className='sr-only' htmlFor='book-sku-search'>
-              {es ? "Buscar título o SKU" : "Search title or SKU"}
+              {text("searchTitleSku")}
             </label>
             <input
               id='book-sku-search'
               name='search'
               defaultValue={search}
-              placeholder={es ? "Buscar título o SKU" : "Search title or SKU"}
+              placeholder={text("searchTitleSku")}
               className='min-w-0 flex-1 rounded border border-[#c7c0b3] bg-white px-3 py-2 text-sm'
             />
             <button className='rounded bg-[#223b33] px-3 py-2 text-sm text-white'>
-              {es ? "Buscar" : "Search"}
+              {text("search")}
             </button>
           </form>
         </div>
         {view === "grid" ? (
-          <BookGrid result={result} staffPrices={staffPrices} es={es} />
+          <BookGrid
+            result={result}
+            staffPrices={staffPrices}
+            language={language}
+          />
         ) : editorialPages.length ? (
           <>
             {staticPages ? (
@@ -693,9 +846,9 @@ export default function BookReader({
                 {page === 0 ? (
                   <button
                     type='button'
-                    onClick={() => setPage(1)}
+                    onClick={openCatalogue}
                     className='mx-auto block w-full text-left'
-                    aria-label={es ? "Abrir catálogo" : "Open catalogue"}
+                    aria-label={text("openBookView")}
                   >
                     {renderCover()}
                   </button>
@@ -704,7 +857,7 @@ export default function BookReader({
                 ) : (
                   <section
                     className='min-w-0 rounded-xl border border-[#d8d0c3] bg-[#faf8f3] p-3 shadow-xl sm:p-6'
-                    aria-label={`${es ? "Página" : "Page"} ${page}`}
+                    aria-label={`${text("page")} ${page}`}
                   >
                     {renderPage(page)}
                   </section>
@@ -749,9 +902,12 @@ export default function BookReader({
                   <BookPage>
                     <button
                       type='button'
-                      onClick={() => flipRef.current?.pageFlip().flipNext()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openCatalogue();
+                      }}
                       className='h-full w-full text-left'
-                      aria-label={es ? "Abrir catálogo" : "Open catalogue"}
+                      aria-label={text("openBookView")}
                     >
                       {renderCover()}
                     </button>
@@ -765,7 +921,7 @@ export default function BookReader({
             )}
             <nav
               className='mt-6 flex items-center justify-center gap-5'
-              aria-label={es ? "Páginas" : "Pages"}
+              aria-label={text("pages")}
             >
               <button
                 type='button'
@@ -777,21 +933,17 @@ export default function BookReader({
                 }
                 disabled={page === 0}
               >
-                {es ? "Anterior" : "Previous"}
+                {text("previous")}
               </button>
               <span aria-live='polite'>
                 {page === 0
-                  ? es
-                    ? "Portada"
-                    : "Cover"
+                  ? text("cover")
                   : page === lastPage
-                    ? es
-                      ? "Contraportada"
-                      : "Back cover"
+                    ? text("backCover")
                     : !compact &&
                         page === lastVisiblePage &&
                         contentPageCount % 2 === 1
-                      ? `${page} / ${contentPageCount} · ${es ? "Contraportada" : "Back cover"}`
+                      ? `${page} / ${contentPageCount} · ${text("backCover")}`
                       : `${page}${!compact && page + 1 <= contentPageCount ? `–${page + 1}` : ""} / ${contentPageCount}`}
               </span>
               <button
@@ -804,11 +956,11 @@ export default function BookReader({
                 }
                 disabled={page >= lastVisiblePage}
               >
-                {es ? "Siguiente" : "Next"}
+                {text("next")}
               </button>
             </nav>
             <nav
-              aria-label={es ? "Miniaturas" : "Page thumbnails"}
+              aria-label={text("thumbnails")}
               className='mt-6 flex gap-2 overflow-x-auto pb-3'
             >
               {Array.from({ length: pageCount }, (_, index) => (
@@ -818,14 +970,10 @@ export default function BookReader({
                   onClick={() => changePage(index)}
                   aria-label={
                     index === 0
-                      ? es
-                        ? "Portada"
-                        : "Cover"
+                      ? text("cover")
                       : index === lastPage
-                        ? es
-                          ? "Contraportada"
-                          : "Back cover"
-                        : `${es ? "Página" : "Page"} ${index}`
+                        ? text("backCover")
+                        : `${text("page")} ${index}`
                   }
                   aria-current={page === index ? "page" : undefined}
                   className={
@@ -835,13 +983,9 @@ export default function BookReader({
                 >
                   <span className='block font-semibold'>
                     {index === 0
-                      ? es
-                        ? "Portada"
-                        : "Cover"
+                      ? text("cover")
                       : index === lastPage
-                        ? es
-                          ? "Final"
-                          : "Back"
+                        ? text("backCover")
                         : index}
                   </span>
                   <span className='line-clamp-2'>
@@ -857,14 +1001,12 @@ export default function BookReader({
           </>
         ) : (
           <div className='rounded bg-white p-16 text-center'>
-            {es
-              ? "No hay productos publicados en esta categoría."
-              : "No published products in this category."}
+            {text("noPublishedProducts")}
           </div>
         )}
         {!editorial && result.page * result.limit < result.total && (
           <p className='mt-6 text-center text-sm'>
-            {es ? "Más páginas de productos" : "More product pages"}:{" "}
+            {text("moreProductPages")}:{" "}
             <Link
               className='underline'
               href={
@@ -874,7 +1016,7 @@ export default function BookReader({
                 (search ? "&search=" + encodeURIComponent(search) : "")
               }
             >
-              {es ? "Siguiente capítulo" : "Next chapter"}
+              {text("nextChapter")}
             </Link>
           </p>
         )}

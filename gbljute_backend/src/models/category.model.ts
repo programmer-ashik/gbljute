@@ -27,6 +27,9 @@ export interface ICategory extends Document {
   image?: string;
   images?: string[];
   translations: ICategoryTranslations;
+  translationPending?: boolean;
+  translationRetryAt?: Date;
+  translationLeaseUntil?: Date;
   isActive: boolean;
   sortOrder: number;
   deletedAt?: Date | null;
@@ -69,6 +72,9 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
       de: { type: translationSchema, default: () => ({}) },
       ar: { type: translationSchema, default: () => ({}) },
     },
+    translationPending: { type: Boolean, default: false, index: true },
+    translationRetryAt: { type: Date },
+    translationLeaseUntil: { type: Date },
     isActive: { type: Boolean, default: true },
     previousSlugs: { type: [String], default: undefined },
     attributeDefinitions: { type: [Schema.Types.Mixed], default: undefined },

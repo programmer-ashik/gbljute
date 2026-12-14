@@ -253,6 +253,7 @@ export const {
   useGetProductsQuery,
   useSearchProductsQuery,
   useGetProductByIdQuery,
+  useLazyGetProductByIdQuery,
   useImportProductCsvMutation,
   useCreateProductMutation,
   useUpdateProductMutation,

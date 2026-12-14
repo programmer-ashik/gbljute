@@ -20,7 +20,7 @@ import { getProductTitle } from "@/utils/productDisplay";
 import { quoteDraftFromProduct } from "@/utils/quoteDraft";
 import { t, dictTexts } from "@/i18n/dictionary";
 import { LocaleText } from "@/components/i18n/LocaleText";
-import { safeImageSrc, useImageFallback } from '@/utils/image';
+import { safeImageSrc, useImageFallback } from "@/utils/image";
 import { useGetAppSettingsQuery } from "@/services/api";
 import {
   productIsCustomizable,
@@ -92,7 +92,7 @@ export function ProductCard({ product }: { product: Product }) {
               src={safeImageSrc(src)}
               onError={useImageFallback}
               alt={alt}
-              className='h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]'
+              className='h-full w-full object-fill transition duration-700 group-hover:scale-[1.03]'
             />
           ) : (
             <div className='flex h-full items-center justify-center text-sm text-ink-muted'>
@@ -196,43 +196,38 @@ export function ProductCard({ product }: { product: Product }) {
             </>
           )}
         </p>
-        <div className='flex gap-2 pt-2 md:hidden'>
+        <div className='grid grid-cols-2 gap-2 pt-2 md:hidden'>
           {canBuy ? (
             <>
               <button
                 type='button'
                 disabled={adding}
                 onClick={onAdd}
-                className='flex min-w-0 flex-1 items-center justify-center gap-1.5 border border-line py-2 text-[10px] font-semibold uppercase tracking-[0.12em]'
+                className='flex min-w-0 items-center justify-center gap-1.5 border border-line px-1 py-2 text-[9px] font-semibold uppercase tracking-[0.08em] sm:text-[10px] sm:tracking-[0.1em]'
               >
                 <BagIcon />
-                <LocaleText
-                  language={language}
-                  texts={dictTexts((d) => d.product.addToCart)}
-                />
+                <span className='min-w-0 whitespace-normal text-center leading-tight'>
+                  <LocaleText
+                    language={language}
+                    texts={dictTexts((d) => d.product.addToCart)}
+                  />
+                </span>
               </button>
               <button
                 type='button'
                 disabled={adding}
                 onClick={onBuy}
-                className='flex min-w-0 flex-1 items-center justify-center gap-1.5 bg-ink py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-canvas'
+                className='flex min-w-0 items-center justify-center gap-1.5 bg-ink px-1 py-2 text-[9px] font-semibold uppercase tracking-[0.08em] text-canvas sm:text-[10px] sm:tracking-[0.1em]'
               >
                 <BoltIcon />
-                <LocaleText
-                  language={language}
-                  texts={dictTexts((d) => d.product.buyNow)}
-                />
+                <span className='min-w-0 whitespace-normal text-center leading-tight'>
+                  <LocaleText
+                    language={language}
+                    texts={dictTexts((d) => d.product.buyNow)}
+                  />
+                </span>
               </button>
             </>
-          ) : null}
-          {canQuote ? (
-            <button
-              type='button'
-              onClick={onQuote}
-              className='flex min-w-0 flex-1 items-center justify-center bg-sage-dark py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white'
-            >
-              {copy.quote.add}
-            </button>
           ) : null}
         </div>
       </div>

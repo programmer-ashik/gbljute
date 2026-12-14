@@ -91,6 +91,7 @@ export type ProductRef = string | { _id: string; name?: string; slug?: string };
 
 export interface Product {
   _id: string;
+  translationPending?: boolean;
   name: string;
   slug: string;
   slugPath?: string;

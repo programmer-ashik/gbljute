@@ -125,7 +125,15 @@ export interface ProductDiscount {
   endDate?: string;
 }
 
-export type ProductRef = string | { _id: string; name?: string; slug?: string };
+export type ProductRef =
+  | string
+  | {
+      _id: string;
+      name?: string;
+      slug?: string;
+      localizedName?: string;
+      translations?: Category['translations'];
+    };
 
 export interface Product {
   _id: string;

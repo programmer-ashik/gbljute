@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CatalogImage } from "@/components/product/CatalogImage";
 import { productImageAlt, productImageSrc } from "@/utils/product";
-import { safeImageSrc, useImageFallback } from '@/utils/image';
+import { safeImageSrc, useImageFallback } from "@/utils/image";
 import type { Language, ProductImage } from "@/types";
 
 type GalleryImage = string | ProductImage;
@@ -107,7 +107,7 @@ export function ProductGallery({
             fill
             priority={true}
             sizes='(min-width: 1024px) 50vw, 100vw'
-            className='object-cover'
+            className='object-contain'
           />
         ) : (
           <PlaceholderTote label={productName} />
@@ -258,7 +258,13 @@ export function ProductGallery({
 function ZoomIcon() {
   return (
     <svg width='18' height='18' viewBox='0 0 24 24' fill='none' aria-hidden>
-      <circle cx='11' cy='11' r='6.25' stroke='currentColor' strokeWidth='1.8' />
+      <circle
+        cx='11'
+        cy='11'
+        r='6.25'
+        stroke='currentColor'
+        strokeWidth='1.8'
+      />
       <path
         d='M16.2 16.2 20 20'
         stroke='currentColor'

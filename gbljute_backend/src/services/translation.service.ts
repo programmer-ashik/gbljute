@@ -17,9 +17,10 @@ const failureStore = new AsyncLocalStorage<{ count: number }>();
 let googleRateLimitedUntil = 0;
 let myMemoryRateLimitedUntil = 0;
 /** Product writes prepare source/manual text only; the durable job translates later. */
-export const withDeferredProductTranslations = <T>(
+export const withDeferredTranslations = <T>(
   work: () => Promise<T>,
 ): Promise<T> => deferredProductStore.run(true, work);
+export const withDeferredProductTranslations = withDeferredTranslations;
 export const trackTranslationFailures = async <T>(
   work: () => Promise<T>,
 ): Promise<{ value: T; failed: boolean }> => {

@@ -5,13 +5,16 @@ import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import { catalogueFetch, type CatalogueResult } from "@/lib/familyCatalogue";
 import { getRequestLanguage } from "@/lib/language";
+import { catalogueText, type CatalogueCopyKey } from "@/i18n/catalogue";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "E-Catalogue | GBL Jute",
-  description:
-    "Explore our published jute and seagrass products by category, material and specification.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await getRequestLanguage();
+  return {
+    title: `${catalogueText(language, "digitalCatalogue")} | GBL Jute`,
+    description: catalogueText(language, "catalogueIntroduction"),
+  };
+}
 type Search = Record<string, string | string[] | undefined>;
 const keys = [
   "search",
@@ -40,7 +43,8 @@ export default async function Catalogue({
 }: {
   searchParams: Promise<Search>;
 }) {
-  const es = (await getRequestLanguage()) === "es";
+  const language = await getRequestLanguage();
+  const text = (key: CatalogueCopyKey) => catalogueText(language, key);
   const input = await searchParams;
   const qs = new URLSearchParams();
   for (const key of keys)
@@ -70,22 +74,20 @@ export default async function Catalogue({
       <header className='border-b border-[#d8d4c9] bg-[#e9e4d7] px-5 py-16 text-center'>
         <p className='mb-3 text-xs font-semibold uppercase tracking-[.24em]'>
           GBL Jute Company ·{" "}
-          {es ? "Colección mayorista" : "Wholesale collection"}
+          {text("wholesaleCollection")}
         </p>
         <h1 className='font-display text-3xl sm:text-4xl md:text-6xl'>
-          {es ? "Catálogo digital" : "The E-Catalogue"}
+          {text("digitalCatalogue")}
         </h1>
         <p className='mx-auto mt-5 max-w-2xl text-[#53645d]'>
-          {es
-            ? "Explore productos de yute y hierba marina. Cada ficha muestra únicamente datos disponibles de nuestros productos publicados."
-            : "Explore our jute and seagrass collection. Every specification comes from our published product records."}
+          {text("catalogueIntroduction")}
         </p>
         <div className='mt-7 flex flex-wrap justify-center gap-3'>
           <Link
             className='rounded-full bg-[#223b33] px-5 py-3 text-sm text-white'
             href='/catalogue/book'
           >
-            {es ? "Ver catálogo digital" : "Open book view"}
+            {text("openBookView")}
           </Link>
           <a
             className='rounded-full border border-[#223b33] px-5 py-3 text-sm'
@@ -96,7 +98,7 @@ export default async function Catalogue({
                 : "")
             }
           >
-            {es ? "Descargar PDF" : "Download PDF"}
+            {text("downloadPdf")}
           </a>
           <a
             className='rounded-full border border-[#223b33] px-5 py-3 text-sm'
@@ -108,7 +110,7 @@ export default async function Catalogue({
               "&download=true"
             }
           >
-            {es ? "Descargar QR" : "Download QR"}
+            {text("downloadQr")}
           </a>
           <a
             className='rounded-full border border-[#223b33] px-5 py-3 text-sm'
@@ -120,14 +122,14 @@ export default async function Catalogue({
               "&download=true"
             }
           >
-            {es ? "QR del PDF" : "PDF QR"}
+            {text("pdfQr")}
           </a>
         </div>
       </header>
       <div className='mx-auto max-w-7xl px-5 py-10'>
         <div className='mb-8 flex flex-wrap items-start justify-between gap-3'>
           <nav
-            aria-label={es ? "Familias de productos" : "Product families"}
+            aria-label={text("productFamilies")}
             className='flex flex-wrap gap-2'
           >
             <Link
@@ -139,7 +141,7 @@ export default async function Catalogue({
                   : "border-[#d8d4c9]")
               }
             >
-              {es ? "Todos" : "All products"}
+              {text("allProducts")}
             </Link>
             {families.map((c) => (
               <Link
@@ -159,11 +161,15 @@ export default async function Catalogue({
               </Link>
             ))}
           </nav>
-          <CatalogueFilters query={qs.toString()} result={result} es={es} />
+          <CatalogueFilters
+            query={qs.toString()}
+            result={result}
+            language={language}
+          />
         </div>
         {children.filter((c) => c.family === qs.get("category")).length > 0 && (
           <nav
-            aria-label={es ? "Subcategorías" : "Subcategories"}
+            aria-label={text("subcategories")}
             className='mb-7 flex flex-wrap gap-2'
           >
             {children
@@ -182,7 +188,7 @@ export default async function Catalogue({
         <section>
           <div className='mb-5 flex flex-wrap items-center justify-between gap-3'>
             <p aria-live='polite' className='text-sm'>
-              {result.total} {es ? "productos" : "products"}
+              {result.total} {text("products")}
             </p>
           </div>
           {result.data.length ? (
@@ -203,7 +209,7 @@ export default async function Catalogue({
                       />
                     ) : (
                       <div className='flex h-full items-center justify-center text-sm text-[#66776d]'>
-                        {es ? "Imagen no disponible" : "Image unavailable"}
+                        {text("imageUnavailable")}
                       </div>
                     )}
                   </div>
@@ -229,13 +235,13 @@ export default async function Catalogue({
                             encodeURIComponent(p.variants[0].sku)
                           }
                         >
-                          {es ? "Ver detalles" : "View details"}{" "}
+                          {text("viewDetails")}{" "}
                           <span aria-hidden='true' className='ml-2'>
                             ↗
                           </span>
                         </Link>
                       )}
-                      <CatalogueQuickView product={p} es={es} />
+                      <CatalogueQuickView product={p} language={language} />
                     </div>
                   </div>
                 </article>
@@ -244,27 +250,23 @@ export default async function Catalogue({
           ) : (
             <div className='rounded-xl border border-[#d8d4c9] bg-white px-8 py-16 text-center'>
               <h2 className='font-display text-2xl'>
-                {es
-                  ? "No hay productos publicados"
-                  : "No published products found"}
+                {text("noPublishedProductsFound")}
               </h2>
               <p className='mt-2 text-sm text-[#607168]'>
-                {es
-                  ? "Pruebe otra categoría o cambie los filtros."
-                  : "Try another category or adjust your filters."}
+                {text("adjustFilters")}
               </p>
             </div>
           )}
           <nav
             className='mt-8 flex justify-center gap-4'
-            aria-label={es ? "Páginas" : "Pages"}
+            aria-label={text("pages")}
           >
             {result.page > 1 && (
               <Link
                 className='rounded border px-4 py-2'
                 href={href({ page: String(result.page - 1) })}
               >
-                {es ? "Anterior" : "Previous"}
+                {text("previous")}
               </Link>
             )}
             <span className='p-2'>
@@ -276,7 +278,7 @@ export default async function Catalogue({
                 className='rounded border px-4 py-2'
                 href={href({ page: String(result.page + 1) })}
               >
-                {es ? "Siguiente" : "Next"}
+                {text("next")}
               </Link>
             )}
           </nav>

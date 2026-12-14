@@ -74,6 +74,7 @@ interface ProductFormProps {
   onSubmit: (payload: CreateProductRequest) => void | Promise<void>;
   onCancel: () => void;
   isSubmitting?: boolean;
+  submitProgress?: string;
   submitLabel?: string;
   title?: string;
   subtitle?: string;
@@ -96,6 +97,7 @@ export function ProductForm({
   onSubmit,
   onCancel,
   isSubmitting,
+  submitProgress,
   submitLabel = "Save Product",
   title = "Product",
   subtitle,
@@ -322,46 +324,54 @@ export function ProductForm({
           <p className='text-sm text-slate-500'>
             Enter English content. Spanish, Dutch, German, and Arabic translations are queued after save and may take a short time to appear.
           </p>
-          <FormField
-            label='Name'
-            required
-            error={errors.titleEn?.message}
-            tooltip='Required. Catalog name in English. Auto-translated to other languages on save.'
-          >
-            <FormInput
-              placeholder='e.g. Jute Tote Bag'
-              error={Boolean(errors.titleEn)}
-              {...register("titleEn")}
-            />
-          </FormField>
-          <FormField
-            label='Description'
-            required
-            error={errors.descriptionEn?.message}
-            tooltip='Required. At least 10 characters. Auto-translated on save.'
-          >
-            <FormTextarea
-              rows={4}
-              error={Boolean(errors.descriptionEn)}
-              {...register("descriptionEn")}
-            />
-          </FormField>
-          <FormField
-            label='Specifications'
-            error={errors.specificationsEn?.message}
-            tooltip='Shown in the specifications accordion. Colour-specific text can be set on each variant.'
-          >
-            <FormTextarea rows={4} {...register('specificationsEn')} />
-          </FormField>
-          <div className='grid gap-4 sm:grid-cols-2'>
+          <div className='grid gap-4'>
             <FormField
-              label='Manufacturer'
+              label='Name (English)'
+              required
+              error={errors.titleEn?.message}
+              tooltip='Required. Catalog name in English. Other locales are translated when this value changes.'
+            >
+              <FormInput
+                placeholder='e.g. Jute Tote Bag'
+                error={Boolean(errors.titleEn)}
+                {...register("titleEn")}
+              />
+            </FormField>
+          </div>
+          <div className='grid gap-4'>
+            <FormField
+              label='Description (English)'
+              required
+              error={errors.descriptionEn?.message}
+              tooltip='Required. At least 10 characters. Other locales are translated when this value changes.'
+            >
+              <FormTextarea
+                rows={4}
+                error={Boolean(errors.descriptionEn)}
+                {...register("descriptionEn")}
+              />
+            </FormField>
+          </div>
+          <div className='grid gap-4'>
+            <FormField
+              label='Specifications (English)'
+              error={errors.specificationsEn?.message}
+              tooltip='Shown in the specifications accordion. Colour-specific text can be set on each variant.'
+            >
+              <FormTextarea rows={4} {...register('specificationsEn')} />
+            </FormField>
+          </div>
+          <div className='grid gap-4'>
+            <FormField
+              label='Manufacturer (English)'
               tooltip='Default manufacturer shown on the product page. Colour-specific text can be set on each variant.'
             >
               <FormInput {...register('manufacturerEn')} />
             </FormField>
+          </div>
+          <div className='grid gap-4'>
             <FormField
-              label='Materials / elements'
+              label='Materials / elements (English)'
               tooltip='Default materials shown on the product page. Colour-specific text can be set on each variant.'
             >
               <FormTextarea rows={3} {...register('materialsEn')} />
@@ -607,7 +617,7 @@ export function ProductForm({
                 onUploaded={(urls) => {
                   imageFields.replace([
                     ...watch('images').filter((image) => image.url.trim()),
-                    ...urls.map((url) => ({ url, altEn: titleEn, altEs: '' })),
+                      ...urls.map((url) => ({ url, altEn: titleEn })),
                   ]);
                 }}
                 onAddUrl={() => {
@@ -876,22 +886,19 @@ export function ProductForm({
                   </label>
                 </div>
                 <div className='grid gap-4 sm:grid-cols-2'>
-                  <FormField
-                    label='Variant title'
-                    tooltip='Optional. Shown when this colour is selected. Auto-translated on save.'
-                  >
+                  <FormField label='Variant title (English)'>
                     <FormInput {...register(`variants.${index}.titleEn`)} />
                   </FormField>
-                  <FormField label='Variant description'>
+                  <FormField label='Variant description (English)'>
                     <FormTextarea rows={3} {...register(`variants.${index}.descriptionEn`)} />
                   </FormField>
-                  <FormField label='Variant specifications'>
+                  <FormField label='Variant specifications (English)'>
                     <FormTextarea rows={3} {...register(`variants.${index}.specificationsEn`)} />
                   </FormField>
-                  <FormField label='Variant manufacturer'>
+                  <FormField label='Variant manufacturer (English)'>
                     <FormInput {...register(`variants.${index}.manufacturerEn`)} />
                   </FormField>
-                  <FormField label='Variant materials'>
+                  <FormField label='Variant materials (English)'>
                     <FormTextarea rows={3} {...register(`variants.${index}.materialsEn`)} />
                   </FormField>
                 </div>
@@ -968,7 +975,6 @@ export function ProductForm({
                 sideFields.append({
                   key: `side-${sideFields.fields.length + 1}`,
                   labelEn: '',
-                  labelEs: '',
                   extraPrice: 0,
                 })
               }
@@ -982,7 +988,7 @@ export function ProductForm({
                 <FormField label='Key' error={errors.customizationSides?.[index]?.key?.message}>
                   <FormInput {...register(`customizationSides.${index}.key`)} />
                 </FormField>
-                <FormField label='Label' error={errors.customizationSides?.[index]?.labelEn?.message}>
+                <FormField label='Label (English)' error={errors.customizationSides?.[index]?.labelEn?.message}>
                   <FormInput {...register(`customizationSides.${index}.labelEn`)} />
                 </FormField>
                 <FormField label='Extra € / unit'>
@@ -1072,13 +1078,10 @@ export function ProductForm({
           <div className='mt-4 space-y-4'>
           <p className='text-xs text-mutedText'>Leave these blank to use the product name and description.</p>
           <div className='grid gap-4 sm:grid-cols-2'>
-            <FormField
-              label='Meta title'
-              tooltip='Optional. Defaults to the English product name. Auto-translated on save.'
-            >
+            <FormField label='Meta title (English)'>
               <FormInput {...register("metaTitleEn")} />
             </FormField>
-            <FormField label='Meta description'>
+            <FormField label='Meta description (English)'>
               <FormTextarea rows={3} {...register("metaDescriptionEn")} />
             </FormField>
           </div>
@@ -1113,8 +1116,9 @@ export function ProductForm({
             disabled={isSubmitting}
             className='btn-primary disabled:opacity-60'
           >
-            {isSubmitting ? "Saving..." : submitLabel}
+            {isSubmitting ? (submitProgress ?? "Saving...") : submitLabel}
           </button>
+          {submitProgress && <span role='status' aria-live='polite' className='text-sm text-slate-500'>{submitProgress}</span>}
           <button type='button' onClick={onCancel} className='btn-secondary'>
             Cancel
           </button>

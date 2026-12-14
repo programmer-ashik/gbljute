@@ -9,8 +9,12 @@ import { PreferredLanguage } from "../models/user.model.js";
 import { getLocalizedField, Translatable } from "../utils/language.util.js";
 import { slugify } from "../utils/slug.js";
 import { SUPPORTED_LOCALES } from "../constants/locales.js";
-import { expandFromEnglish } from "./translation.service.js";
+import {
+  expandFromEnglish,
+  withDeferredTranslations,
+} from "./translation.service.js";
 import { destroyRemovedCloudinaryUrls } from "./upload.service.js";
+import { triggerCategoryTranslationJob } from "../jobs/category-translation.job.js";
 
 const buildCategoryTranslations = async (
   data: Partial<ICategory>,
@@ -122,20 +126,26 @@ export class CategoryService {
       throw new ApiError(400, "Category name is required", "NAME_REQUIRED");
     }
 
-    const translations = await buildCategoryTranslations(data);
+    const translations = await withDeferredTranslations(() =>
+      buildCategoryTranslations(data),
+    );
     const slug = await this.ensureUniqueSlug(data.slug || slugify(name));
 
     if (data.parentCategory) {
       await this.assertParentIsAssignable(String(data.parentCategory));
     }
 
-    return this.categoryRepo.create({
+    const category = await this.categoryRepo.create({
       ...data,
       name: translations.en.name || name,
       slug,
       description: translations.en.description || data.description || "",
       translations,
+      translationPending: true,
+      translationRetryAt: new Date(),
     });
+    triggerCategoryTranslationJob();
+    return category;
   }
 
   async getCategoryById(
@@ -206,13 +216,18 @@ export class CategoryService {
 
     if (data.translations || data.name || data.description !== undefined) {
       this.validateTranslations(data.translations, false);
-      data.translations = await buildCategoryTranslations(data, existing.translations);
+      data.translations = await withDeferredTranslations(() =>
+        buildCategoryTranslations(data, existing.translations),
+      );
       data.name = data.translations.en.name || data.name || existing.name;
       data.description =
         data.translations.en.description ||
         data.description ||
         existing.description ||
         "";
+      data.translationPending = true;
+      data.translationRetryAt = new Date();
+      data.translationLeaseUntil = undefined;
     }
 
     if (data.slug || data.name) {
@@ -242,6 +257,7 @@ export class CategoryService {
         [category.image, ...(category.images ?? [])],
       );
     }
+    if (category.translationPending) triggerCategoryTranslationJob();
     return category;
   }
 

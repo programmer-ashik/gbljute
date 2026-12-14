@@ -396,7 +396,9 @@ export function productToFormValues(product: Product): ProductFormValues {
   };
 }
 
-export function formValuesToPayload(values: ProductFormValues): CreateProductRequest {
+export function formValuesToPayload(
+  values: ProductFormValues,
+): CreateProductRequest {
   const discount = values.discountPrice?.trim();
   const keywords = values.keywords
     ? values.keywords
@@ -407,48 +409,52 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
   const subCategoryId = /^[0-9a-fA-F]{24}$/.test(values.subCategoryId ?? '')
     ? values.subCategoryId
     : null;
-  const variants = values.variants.map((variant, index) => ({
-    itemCode: variant.itemCode?.trim() || undefined,
-    slug: variant.slug?.trim() || undefined,
-    size: variant.size,
-    color: variant.color.trim(),
-    colorName: {
-      en: variant.color.trim(),
-    },
-    colorHex: variant.colorHex.trim(),
-    stock: variant.stock,
-    price: variant.price,
-    sku: variant.sku.trim(),
-    weight: variant.weight || undefined,
-    widthCm: variant.widthCm || undefined,
-    heightCm: variant.heightCm || undefined,
-    depthCm: variant.depthCm || undefined,
-    dimensions: (() => {
-      const typed = variant.dimensions?.trim();
-      if (typed) return typed;
-      const parts = [variant.widthCm, variant.heightCm, variant.depthCm].filter(
-        (value) => value != null && Number(value) > 0,
-      );
-      return parts.length ? `D:${parts.join('x')}` : undefined;
-    })(),
-    isPrimary: Boolean(variant.isPrimary) || (index === 0 && !values.variants.some((item) => item.isPrimary)),
-    images: splitUrls(variant.imagesText),
-    title: {
-      en: variant.titleEn?.trim() || '',
-    },
-    description: {
-      en: variant.descriptionEn?.trim() || '',
-    },
-    specifications: {
-      en: variant.specificationsEn?.trim() || '',
-    },
-    manufacturer: {
-      en: variant.manufacturerEn?.trim() || '',
-    },
-    materials: {
-      en: variant.materialsEn?.trim() || '',
-    },
-  }));
+  const variants = values.variants.map((variant, index) => {
+    return {
+      itemCode: variant.itemCode?.trim() || undefined,
+      slug: variant.slug?.trim() || undefined,
+      size: variant.size,
+      color: variant.color.trim(),
+      colorName: {
+        en: variant.color.trim(),
+      },
+      colorHex: variant.colorHex.trim(),
+      stock: variant.stock,
+      price: variant.price,
+      sku: variant.sku.trim(),
+      weight: variant.weight || undefined,
+      widthCm: variant.widthCm || undefined,
+      heightCm: variant.heightCm || undefined,
+      depthCm: variant.depthCm || undefined,
+      dimensions: (() => {
+        const typed = variant.dimensions?.trim();
+        if (typed) return typed;
+        const parts = [variant.widthCm, variant.heightCm, variant.depthCm].filter(
+          (value) => value != null && Number(value) > 0,
+        );
+        return parts.length ? `D:${parts.join('x')}` : undefined;
+      })(),
+      isPrimary:
+        Boolean(variant.isPrimary)
+        || (index === 0 && !values.variants.some((item) => item.isPrimary)),
+      images: splitUrls(variant.imagesText),
+      title: {
+        en: variant.titleEn?.trim() || '',
+      },
+      description: {
+        en: variant.descriptionEn?.trim() || '',
+      },
+      specifications: {
+        en: variant.specificationsEn?.trim() || '',
+      },
+      manufacturer: {
+        en: variant.manufacturerEn?.trim() || '',
+      },
+      materials: {
+        en: variant.materialsEn?.trim() || '',
+      },
+    };
+  });
 
   return {
     name: values.titleEn.trim(),
@@ -492,8 +498,16 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
         en: image.altEn?.trim() || values.titleEn.trim(),
       },
     })),
-    title: { en: values.titleEn.trim() },
+    title: {
+      en: values.titleEn.trim(),
+    },
     translations: {
+      title: {
+        en: values.titleEn.trim(),
+      },
+      description: {
+        en: values.descriptionEn.trim(),
+      },
       en: {
         name: values.titleEn.trim(),
         description: values.descriptionEn.trim(),
@@ -538,11 +552,15 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
       enabled: values.customizationEnabled,
       moq: values.customizationMoq,
       brandedSurcharge: values.brandedSurcharge,
-      sides: values.customizationSides.map((side) => ({
-        key: side.key.trim().toLowerCase().replace(/\s+/g, '-'),
-        label: { en: side.labelEn.trim() },
-        extraPrice: side.extraPrice,
-      })),
+      sides: values.customizationSides.map((side) => {
+        return {
+          key: side.key.trim().toLowerCase().replace(/\s+/g, '-'),
+          label: {
+            en: side.labelEn.trim(),
+          },
+          extraPrice: side.extraPrice,
+        };
+      }),
     },
   } as CreateProductRequest;
 }

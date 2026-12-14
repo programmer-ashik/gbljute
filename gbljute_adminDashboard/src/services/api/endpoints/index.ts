@@ -26,6 +26,7 @@ export {
   useGetProductsQuery,
   useSearchProductsQuery,
   useGetProductByIdQuery,
+  useLazyGetProductByIdQuery,
   useCreateProductMutation,
   useUpdateProductMutation,
   useDeleteProductMutation,

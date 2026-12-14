@@ -5,6 +5,7 @@ import { categoryPath, familyOf, fieldsOf, validateAttributeValues } from '../di
 import { reservedSkuKeys } from '../dist/utils/sku-identity.js';
 import { generateItemCode } from '../dist/utils/item-code.js';
 import { Product } from '../dist/models/product.model.js';
+import { ProductRepository } from '../dist/repositories/product.repository.js';
 
 const node = (id, slug, parentCategory, isActive = true) => [id, { _id: id, slug, parentCategory, isActive }];
 test('nested tote, bags and rugs resolve without reclassifying mixed decor', () => {
@@ -66,4 +67,26 @@ test('variant identifiers stay distinct for repeated colors and follow the final
   assert.equal(result[0].itemCode, 'JULA-002-NA');
   assert.notEqual(result[1].itemCode, result[0].itemCode);
   assert.notEqual(result[1].slug, result[0].slug);
+});
+
+test('product list sorts by creation time before projection and retains the timestamp', async () => {
+  let pipeline;
+  const repository = new ProductRepository({
+    aggregate: async (stages) => {
+      pipeline = stages;
+      return [{ data: [], total: [{ count: 0 }] }];
+    },
+  });
+
+  await repository.getProductsWithAggregation({}, {
+    skip: 0,
+    limit: 8,
+    sort: { createdAt: -1, _id: -1 },
+  });
+
+  const projectIndex = pipeline.findIndex((stage) => stage.$project);
+  const sortIndex = pipeline.findIndex((stage) => stage.$sort);
+  assert.equal(pipeline[projectIndex].$project.createdAt, 1);
+  assert.deepEqual(pipeline[sortIndex].$sort, { createdAt: -1, _id: -1 });
+  assert.ok(sortIndex < projectIndex);
 });

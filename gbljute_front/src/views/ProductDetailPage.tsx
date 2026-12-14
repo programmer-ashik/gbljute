@@ -56,6 +56,7 @@ import {
 } from "@/utils/volumePricing";
 import { quoteDraftFromProduct } from "@/utils/quoteDraft";
 import { t, dictTexts } from "@/i18n/dictionary";
+import { catalogueText } from "@/i18n/catalogue";
 import type { Product, ProductSize } from "@/types";
 import { localizeColorKey } from "@/utils/colorLabels";
 import {
@@ -89,6 +90,9 @@ export function ProductDetailPage({
   const locale = LOCALE_INTL[language];
   const { addToBag, adding } = useProductActions();
   const [activeImage, setActiveImage] = useState(0);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [descriptionCanExpand, setDescriptionCanExpand] = useState(false);
+  const descriptionRef = useRef<HTMLParagraphElement>(null);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     applications: true,
     specs: true,
@@ -357,6 +361,19 @@ export function ProductDetailPage({
     (displayColor
       ? applyColorToCopy(baseDescription, colorNames, displayColor)
       : baseDescription);
+  useEffect(() => {
+    setDescriptionExpanded(false);
+  }, [description]);
+  useEffect(() => {
+    const node = descriptionRef.current;
+    if (!node || descriptionExpanded) return;
+    const measure = () =>
+      setDescriptionCanExpand(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [description, descriptionExpanded]);
   const translationField = (
     field: "specifications" | "manufacturer" | "materials",
   ) =>
@@ -427,26 +444,26 @@ export function ProductDetailPage({
   }, [color, size]);
 
   return (
-    <section className='mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12'>
+    <section className='mx-0 w-full min-w-0 max-w-7xl px-4 py-8 sm:mx-auto sm:px-6 sm:py-12'>
       <nav
         aria-label='Breadcrumb'
-        className='text-[12px] leading-5 text-ink-muted'
+        className='min-w-0 overflow-hidden text-[12px] leading-5 text-ink-muted'
       >
-        <ol className='flex flex-wrap items-center gap-x-1.5 gap-y-1'>
-          <li>
+        <ol className='flex min-w-0 flex-nowrap items-center gap-x-1.5 whitespace-nowrap'>
+          <li className='shrink-0'>
             <Link href='/' className='hover:text-ink'>
               {copy.nav.home}
             </Link>
           </li>
           {categoryLabel ? (
             <>
-              <li aria-hidden className='text-line'>
+              <li aria-hidden className='shrink-0 text-line'>
                 /
               </li>
-              <li>
+              <li className='min-w-0 max-w-[25%] truncate'>
                 <Link
                   href={categoryHref(product.category)}
-                  className='hover:text-ink'
+                  className='block truncate hover:text-ink'
                 >
                   {categoryLabel}
                 </Link>
@@ -455,23 +472,27 @@ export function ProductDetailPage({
           ) : null}
           {subcategoryLabel ? (
             <>
-              <li aria-hidden className='text-line'>
+              <li aria-hidden className='shrink-0 text-line'>
                 /
               </li>
-              <li>
+              <li className='min-w-0 max-w-[25%] truncate'>
                 <Link
                   href={categoryHref(product.category, product.subcategory)}
-                  className='hover:text-ink'
+                  className='block truncate hover:text-ink'
                 >
                   {subcategoryLabel}
                 </Link>
               </li>
             </>
           ) : null}
-          <li aria-hidden className='text-line'>
+          <li aria-hidden className='shrink-0 text-line'>
             /
           </li>
-          <li className='font-medium text-ink' aria-current='page'>
+          <li
+            className='min-w-0 flex-1 truncate font-medium text-ink'
+            aria-current='page'
+            title={displayTitle}
+          >
             {displayTitle}
           </li>
         </ol>
@@ -519,14 +540,30 @@ export function ProductDetailPage({
           )}
         </div>
 
-        <div>
+        <div className='min-w-0'>
           <p className='text-[11px] tracking-[0.14em] text-ink-muted'>{sku}</p>
           <h1 className='mt-2 font-display text-3xl font-bold leading-tight sm:text-4xl'>
             {displayTitle}
           </h1>
-          <p className='mt-4 max-w-xl text-sm leading-7 text-ink-muted'>
+          <p
+            ref={descriptionRef}
+            className={`mt-4 max-w-xl text-sm leading-7 text-ink-muted ${descriptionExpanded ? "" : "line-clamp-4 md:line-clamp-none"}`}
+          >
             {description}
           </p>
+          {descriptionCanExpand ? (
+            <button
+              type='button'
+              className='mt-1 text-sm font-semibold text-ink underline underline-offset-4 md:hidden'
+              aria-expanded={descriptionExpanded}
+              onClick={() => setDescriptionExpanded((expanded) => !expanded)}
+            >
+              {catalogueText(
+                language,
+                descriptionExpanded ? "showLess" : "showMore",
+              )}
+            </button>
+          ) : null}
 
           {variants.length > 0 ? (
             <div className='mt-8 space-y-6'>
