@@ -1,5 +1,9 @@
 # Global Jute feature gap analysis
 
+## Catalogue PDF product layout — 2026-12-14
+
+The public `/api/v1/catalogue/export-pdf` previously rendered four large product cards per page. Both Chrome HTML and PDFKit fallback now render up to eight compact product listings per page in two columns, following the supplied reference. Each listing keeps image, name, category, color, SKU, QR and product link. Public export remains price hidden; staff fallback still displays authorized prices. No data migration or endpoint change is needed.
+
 ## Create-product completion feedback — 2026-12-14
 
 The admin create form previously showed success when `POST /products` returned, although the saved product could still have `translationPending: true`. The existing Express/Mongoose translation worker completes localized product fields asynchronously. The create form now checks the saved product through `GET /products/:id` until the worker clears that flag. Provider failures remain queued for retry, so completion time depends on translation service availability. No schema or endpoint contract changed.

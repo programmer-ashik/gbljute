@@ -26,6 +26,18 @@ test('editorial HTML includes cover, overview, hero, products, and contact witho
   assert.match(html,/class="collection-image"/);
   assert.match(html,/class="product-qr" src="data:image\/png;base64,AAAA"/);
 });
+test('product list uses eight linked items per PDF page', () => {
+  const variants = Array.from({ length: 9 }, (_, index) => ({ ...product.variants[0], sku: `TOTE-${index + 1}` }));
+  const html = buildEditorialHtml({ config, categories: [category], products: [{ ...product, variants }] });
+  const productSheets = [...html.matchAll(/<section class="sheet products">([\s\S]*?)<\/section>/g)];
+  assert.equal(productSheets.length, 2);
+  assert.equal((productSheets[0][1].match(/<article class="card">/g) || []).length, 8);
+  assert.equal((productSheets[1][1].match(/<article class="card">/g) || []).length, 1);
+  assert.match(productSheets[0][1], /CATEGORY/);
+  assert.match(productSheets[0][1], /COLOR/);
+  assert.match(productSheets[0][1], /VIEW PRODUCT/);
+  assert.doesNotMatch(productSheets[0][1], /PRICE/);
+});
 test('PDF image replacement removes the entire failed image tag and alt text', async () => {
   const html = '<div><img src="http://127.0.0.1/private.png" alt="Horticulture"></div>';
   const replaced = await inlineImages(html);

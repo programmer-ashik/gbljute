@@ -14,7 +14,7 @@ type CatalogProduct = CatalogResult['data'][number];
 type CatalogVariant = CatalogProduct['variants'][number];
 type Card = { product: CatalogProduct; variant?: CatalogVariant };
 type PriceEntry = { price: number; code: string };
-const PAGE = { width: 595.28, height: 841.89, margin: 36, gap: 12, cardHeight: 320 };
+const PAGE = { width: 595.28, height: 841.89, margin: 36, gap: 20, cardHeight: 165 };
 const CARD_WIDTH = (PAGE.width - PAGE.margin * 2 - PAGE.gap) / 2;
 
 async function safeProductImage(raw?: string): Promise<Buffer | undefined> {
@@ -127,28 +127,36 @@ export async function streamFamilyCataloguePdf(res: Response, language: Supporte
     const qrImages = await Promise.all(cards.map(card => card.variant?.sku ? catalogueQrPng(productLink(card.variant.sku)) : undefined));
     cards.forEach((card, index) => {
       const x = PAGE.margin + (index % 2) * (CARD_WIDTH + PAGE.gap);
-      const y = 82 + Math.floor(index / 2) * (PAGE.cardHeight + PAGE.gap);
-      doc.roundedRect(x, y, CARD_WIDTH, PAGE.cardHeight, 7).fillAndStroke('#ffffff', '#ddd8cc');
-      doc.font('Helvetica').fontSize(7).fillColor('#708075').text(clipped(card.product.family || card.product.category || '', 42).toUpperCase(), x + 10, y + 8, { width: CARD_WIDTH - 20 });
+      const y = 78 + Math.floor(index / 2) * (PAGE.cardHeight + 3);
+      doc.moveTo(x, y + PAGE.cardHeight - 2).lineTo(x + CARD_WIDTH, y + PAGE.cardHeight - 2).lineWidth(0.6).stroke('#8e8e8e');
       const image = images[index];
       if (image) {
-        try { doc.image(image, x + 10, y + 23, { fit: [CARD_WIDTH - 20, 148], align: 'center', valign: 'center' }); }
-        catch { doc.rect(x + 10, y + 23, CARD_WIDTH - 20, 148).fill('#eee9de'); }
+        try { doc.image(image, x, y + 8, { fit: [86, 105], align: 'center', valign: 'center' }); }
+        catch { doc.rect(x, y + 8, 86, 105).fill('#eee9de'); }
       } else {
-        doc.rect(x + 10, y + 23, CARD_WIDTH - 20, 148).fill('#eee9de');
-        doc.fontSize(8).fillColor('#738177').text(language === 'es' ? 'Sin imagen' : 'No image', x + 24, y + 88, { width: CARD_WIDTH - 48, align: 'center' });
+        doc.rect(x, y + 8, 86, 105).fill('#eee9de');
+        doc.fontSize(7).fillColor('#738177').text(language === 'es' ? 'Sin imagen' : 'No image', x + 8, y + 53, { width: 70, align: 'center' });
       }
-      doc.font('Helvetica-Bold').fontSize(11).fillColor('#223b33').text(clipped(card.product.name, 62), x + 10, y + 177, { width: CARD_WIDTH - 20, height: 34, ellipsis: true });
-      doc.font('Helvetica').fontSize(8).fillColor('#53645d').text(`SKU: ${clipped(card.variant?.sku || card.product.itemCode, 45)}`, x + 10, y + 213, { width: CARD_WIDTH - 20, height: 13, ellipsis: true });
-      const detail = [card.variant?.size, card.variant?.color, card.product.materials].filter(Boolean).join(' · ');
-      doc.text(clipped(detail, 70), x + 10, y + 228, { width: CARD_WIDTH - 20, height: 13, ellipsis: true });
+      const tx = x + 94;
+      const tw = CARD_WIDTH - 94;
+      doc.font('Helvetica').fontSize(10).fillColor('#151515').text(clipped(card.product.name, 34).toUpperCase(), tx, y + 9, { width: tw, height: 27, ellipsis: true });
+      const label = (text: string, value: string, top: number) => {
+        doc.font('Helvetica-Bold').fontSize(7).fillColor('#151515').text(text, tx, y + top, { width: 59 });
+        doc.font('Helvetica').fontSize(7).text(`: ${clipped(value, 23)}`, tx + 60, y + top, { width: tw - 60, height: 15, ellipsis: true });
+      };
+      label(language === 'es' ? 'CATEGORÍA' : 'CATEGORY', categoryLabel(card.product.category || ''), 43);
+      label('COLOR', card.variant?.color || '—', 59);
+      label('SKU', card.variant?.sku || card.product.itemCode || '—', 75);
       const price = card.variant?.sku ? prices.get(card.variant.sku) : undefined;
-      if (price) doc.font('Helvetica-Bold').fontSize(9).fillColor('#223b33').text(`EUR ${price.price.toFixed(2)} · ${price.code}`, x + 10, y + 244, { width: CARD_WIDTH - 20, height: 13 });
+      if (price) label(language === 'es' ? 'PRECIO' : 'PRICE', `EUR ${price.price.toFixed(2)} · ${price.code}`, 91);
       const link = card.variant?.sku ? productLink(card.variant.sku) : qrUrl;
-      if (qrImages[index]) doc.image(qrImages[index]!, x + 10, y + 258, { width: 51 });
-      doc.font('Helvetica-Bold').fontSize(7).fillColor(template.accentColor).text(language === 'es' ? 'Escanear producto' : 'Scan product', x + 67, y + 266, { width: CARD_WIDTH - 77 });
-      doc.font('Helvetica').fontSize(6).fillColor('#53645d').text(link, x + 67, y + 279, { width: CARD_WIDTH - 77, height: 27, ellipsis: true, link });
-      doc.link(x + 67, y + 258, CARD_WIDTH - 77, 51, link);
+      doc.rect(tx, y + 111, 89, 20).fill('#151515');
+      doc.font('Helvetica-Bold').fontSize(7).fillColor('#ffffff').text(language === 'es' ? 'VER PRODUCTO  ›' : 'VIEW PRODUCT  ›', tx + 6, y + 117, { width: 79, link });
+      doc.link(tx, y + 111, 89, 20, link);
+      if (qrImages[index]) {
+        doc.image(qrImages[index]!, tx + 98, y + 105, { width: 32 });
+        doc.link(tx + 98, y + 105, 32, 32, link);
+      }
     });
   };
 
@@ -158,7 +166,7 @@ export async function streamFamilyCataloguePdf(res: Response, language: Supporte
     for (const product of result.data) {
       if (product.variants.length) pending.push(...product.variants.map(variant => ({ product, variant })));
       else pending.push({ product });
-      while (pending.length >= 4) await drawPage(pending.splice(0, 4));
+      while (pending.length >= 8) await drawPage(pending.splice(0, 8));
     }
     if (batch * 60 >= result.total) break;
   }
