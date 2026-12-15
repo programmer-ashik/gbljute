@@ -29,6 +29,7 @@ export interface SiteSettings {
   logoUrl: string;
   logoAlt: LocalizedText;
   activeLanguages?: Array<'en' | 'es' | 'nl' | 'de' | 'ar'>;
+  socialLinks?: Array<{ platform: 'instagram' | 'youtube' | 'facebook' | 'linkedin'; url: string }>;
   contact: {
     phones: SitePhone[];
     emails: SiteEmail[];

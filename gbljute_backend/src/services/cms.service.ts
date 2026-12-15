@@ -446,6 +446,7 @@ export class CmsService {
         alt: pickText(settings?.logoAlt, lang) || "GBL Jute",
       },
       activeLanguages: normalizeActiveLanguages(settings?.activeLanguages),
+      socialLinks: settings?.socialLinks ?? [],
       contact: {
         phones: (settings?.contact?.phones ?? []).map((item) => ({
           label: pickText(item.label, lang),
@@ -515,6 +516,7 @@ export class CmsService {
     logoUrl?: string;
     logoAlt?: ILocalizedText;
     activeLanguages?: string[];
+    socialLinks?: Array<{ platform: "instagram" | "youtube" | "facebook" | "linkedin"; url: string }>;
     contact?: {
       phones?: Array<{ label?: ILocalizedText; number: string; href?: string }>;
       emails?: Array<{ label?: ILocalizedText; address: string }>;
@@ -530,6 +532,7 @@ export class CmsService {
     if (data.activeLanguages) {
       settings.activeLanguages = normalizeActiveLanguages(data.activeLanguages);
     }
+    if (data.socialLinks) settings.socialLinks = data.socialLinks;
     if (data.contact?.phones) {
       settings.contact.phones = (await Promise.all(
         data.contact.phones.map(async (item, index) => ({

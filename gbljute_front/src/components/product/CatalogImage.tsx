@@ -38,7 +38,10 @@ export function CatalogImage({
   const imageSrc = safeImageSrc(src);
   const resolvedSrc = failedSrc === imageSrc ? IMAGE_PLACEHOLDER : imageSrc;
   const host = imageHost(resolvedSrc);
-  const unoptimized = host !== 'local' && !OPTIMIZED_HOSTS.has(host);
+  const isDatabaseTemplateImage =
+    /^\/api\/v1\/catalogue\/template-images\/[a-f0-9]{24}$/i.test(resolvedSrc);
+  const unoptimized =
+    isDatabaseTemplateImage || (host !== 'local' && !OPTIMIZED_HOSTS.has(host));
 
   if (fill) {
     return (

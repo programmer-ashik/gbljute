@@ -1,6 +1,5 @@
 import { CatalogImage } from "@/components/product/CatalogImage";
 import { CatalogueFilters } from "@/components/catalogue/CatalogueFilters";
-import { CatalogueQuickView } from "@/components/catalogue/CatalogueQuickView";
 import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import { catalogueFetch, type CatalogueResult } from "@/lib/familyCatalogue";
@@ -69,12 +68,13 @@ export default async function Catalogue({
   const children = result.categories.filter(
     (c) => c.family && c.family !== c.slug,
   );
+  const iconActionClassName =
+    "inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#223b33]/30 text-[#223b33] transition-colors hover:bg-[#223b33] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#223b33]";
   return (
     <main className='min-h-screen bg-[#faf8f3] text-[#223b33]'>
       <header className='border-b border-[#d8d4c9] bg-[#e9e4d7] px-5 py-16 text-center'>
         <p className='mb-3 text-xs font-semibold uppercase tracking-[.24em]'>
-          GBL Jute Company ·{" "}
-          {text("wholesaleCollection")}
+          GBL Jute· {text("wholesaleCollection")}
         </p>
         <h1 className='font-display text-3xl sm:text-4xl md:text-6xl'>
           {text("digitalCatalogue")}
@@ -82,15 +82,28 @@ export default async function Catalogue({
         <p className='mx-auto mt-5 max-w-2xl text-[#53645d]'>
           {text("catalogueIntroduction")}
         </p>
+        
         <div className='mt-7 flex flex-wrap justify-center gap-3'>
           <Link
-            className='rounded-full bg-[#223b33] px-5 py-3 text-sm text-white'
+            aria-label={text("openBookView")}
+            title={text("openBookView")}
+            className='inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#223b33] text-white transition-colors hover:bg-[#36594e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#223b33]'
             href='/catalogue/book'
           >
-            {text("openBookView")}
+            <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+              <path
+                d='M12 6.5C9.8 4.7 6.8 4 3.5 4v14c3.3 0 6.3.7 8.5 2.5m0-14C14.2 4.7 17.2 4 20.5 4v14c-3.3 0-6.3.7-8.5 2.5m0-14v14'
+                stroke='currentColor'
+                strokeWidth='1.6'
+                strokeLinecap='round'
+                strokeLinejoin='round'
+              />
+            </svg>
           </Link>
           <a
-            className='rounded-full border border-[#223b33] px-5 py-3 text-sm'
+            aria-label={text("downloadPdf")}
+            title={text("downloadPdf")}
+            className={iconActionClassName}
             href={
               "/api/v1/catalogue/export-pdf" +
               (qs.get("category")
@@ -98,10 +111,29 @@ export default async function Catalogue({
                 : "")
             }
           >
-            {text("downloadPdf")}
+            <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+              <path
+                d='M6 3.5h8l4 4V20H6zM14 3.5V8h4'
+                stroke='currentColor'
+                strokeWidth='1.5'
+                strokeLinejoin='round'
+              />
+              <text
+                x='7.2'
+                y='16'
+                fill='currentColor'
+                stroke='none'
+                fontSize='5.5'
+                fontWeight='700'
+              >
+                PDF
+              </text>
+            </svg>
           </a>
           <a
-            className='rounded-full border border-[#223b33] px-5 py-3 text-sm'
+            aria-label={text("downloadQr")}
+            title={text("downloadQr")}
+            className={iconActionClassName}
             href={
               "/api/v1/catalogue/qr.svg?target=" +
               (qs.get("category")
@@ -110,10 +142,20 @@ export default async function Catalogue({
               "&download=true"
             }
           >
-            {text("downloadQr")}
+            <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+              <path
+                d='M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 14v3m-5 4h3m2-3v3h3'
+                stroke='currentColor'
+                strokeWidth='1.6'
+                strokeLinecap='round'
+                strokeLinejoin='round'
+              />
+            </svg>
           </a>
           <a
-            className='rounded-full border border-[#223b33] px-5 py-3 text-sm'
+            aria-label={text("pdfQr")}
+            title={text("pdfQr")}
+            className={iconActionClassName}
             href={
               "/api/v1/catalogue/qr.svg?target=pdf" +
               (qs.get("category")
@@ -122,22 +164,30 @@ export default async function Catalogue({
               "&download=true"
             }
           >
-            {text("pdfQr")}
+            <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+              <path
+                d='M5 3.5h9l5 5V20H5zM14 3.5V9h5M8 13h2v2H8zM13 13h3v3h-3zM8 17h2v2H8zM17 17v2'
+                stroke='currentColor'
+                strokeWidth='1.5'
+                strokeLinecap='round'
+                strokeLinejoin='round'
+              />
+            </svg>
           </a>
         </div>
       </header>
       <div className='mx-auto max-w-7xl px-5 py-10'>
-        <div className='mb-8 flex flex-wrap items-start justify-between gap-3'>
+        <div className='mb-8 flex min-w-0 items-center gap-2 rounded-full border border-[#d8d4c9] p-1 lg:items-start lg:justify-between lg:rounded-none lg:border-0 lg:p-0'>
           <nav
             aria-label={text("productFamilies")}
-            className='flex flex-wrap gap-2'
+            className='no-scrollbar flex min-w-0 flex-1 flex-nowrap gap-1 overflow-x-auto lg:flex-wrap lg:overflow-visible'
           >
             <Link
               href={href({ category: "", page: "" })}
               className={
-                "rounded-full border px-4 py-2 text-sm " +
+                "shrink-0 rounded-full border px-3 py-2 text-xs lg:px-4 lg:text-sm " +
                 (!qs.get("category")
-                  ? "bg-[#223b33] text-white"
+                  ? "border-[#223b33] bg-[#223b33] text-white"
                   : "border-[#d8d4c9]")
               }
             >
@@ -148,9 +198,9 @@ export default async function Catalogue({
                 key={c.slug}
                 href={href({ category: c.slug, page: "" })}
                 className={
-                  "rounded-full border px-4 py-2 text-sm " +
+                  "shrink-0 rounded-full border px-3 py-2 text-xs lg:px-4 lg:text-sm " +
                   (qs.get("category") === c.slug
-                    ? "bg-[#223b33] text-white"
+                    ? "border-[#223b33] bg-[#223b33] text-white"
                     : "border-[#d8d4c9]")
                 }
               >
@@ -161,11 +211,13 @@ export default async function Catalogue({
               </Link>
             ))}
           </nav>
-          <CatalogueFilters
-            query={qs.toString()}
-            result={result}
-            language={language}
-          />
+          <div className='shrink-0 border-l border-[#d8d4c9] pl-2 lg:border-0 lg:pl-0'>
+            <CatalogueFilters
+              query={qs.toString()}
+              result={result}
+              language={language}
+            />
+          </div>
         </div>
         {children.filter((c) => c.family === qs.get("category")).length > 0 && (
           <nav
@@ -192,60 +244,74 @@ export default async function Catalogue({
             </p>
           </div>
           {result.data.length ? (
-            <div className='grid gap-5 sm:grid-cols-2 xl:grid-cols-3'>
-              {result.data.map((p) => (
-                <article
-                  key={p.id}
-                  className='overflow-hidden rounded-xl border border-[#e1ded5] bg-white shadow-sm transition hover:shadow-md'
-                >
-                  <div className='aspect-square bg-[#f1eee7]'>
-                    {p.image ? (
-                      <CatalogImage
-                        src={p.image}
-                        width={640}
-                        height={640}
-                        alt={p.name}
-                        className='h-full w-full object-cover'
-                      />
-                    ) : (
-                      <div className='flex h-full items-center justify-center text-sm text-[#66776d]'>
-                        {text("imageUnavailable")}
-                      </div>
-                    )}
-                  </div>
-                  <div className='p-5'>
-                    <p className='text-xs uppercase tracking-widest text-[#708077]'>
-                      {families.find((c) => c.slug === p.family)?.name ??
-                        p.category}
-                    </p>
-                    <h2 className='mt-2 font-display text-xl'>{p.name}</h2>
-                    <p className='mt-2 text-sm text-[#607168]'>{p.materials}</p>
-                    {p.variants[0] && (
-                      <p className='mt-2 text-xs'>
-                        SKU {p.variants[0].sku}
-                        {p.moq ? ` · MOQ ${p.moq}` : ""}
-                      </p>
-                    )}
-                    <div className='mt-5 flex flex-wrap items-center gap-2'>
-                      {p.variants[0] && (
-                        <Link
-                          className='inline-flex items-center justify-center rounded-full bg-[#223b33] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#345347] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#223b33]'
-                          href={
-                            "/catalogue/variants/" +
-                            encodeURIComponent(p.variants[0].sku)
-                          }
-                        >
-                          {text("viewDetails")}{" "}
-                          <span aria-hidden='true' className='ml-2'>
-                            ↗
-                          </span>
-                        </Link>
+            <div className='grid grid-cols-2 gap-5 md:grid-cols-4 xl:grid-cols-5'>
+              {result.data.map((p) => {
+                const detailHref = p.variants[0]?.sku
+                  ? `/catalogue/variants/${encodeURIComponent(p.variants[0].sku)}`
+                  : null;
+                const title = (
+                  <h2
+                    className='line-clamp-2 h-[2.6rem] break-words overflow-hidden font-display text-[15px] leading-snug text-[#223b33] transition-colors group-hover:text-[#365347]'
+                    title={p.name}
+                  >
+                    {p.name}
+                  </h2>
+                );
+
+                return (
+                  <article
+                    key={p.id}
+                    className='group relative flex h-full flex-col rounded-xl border border-[#e1ded5] bg-white p-3 transition hover:shadow-lg'
+                  >
+                    <div className='relative aspect-[4/5] overflow-hidden rounded-xl bg-[#f1eee7]'>
+                      {p.image ? (
+                        <CatalogImage
+                          src={p.image}
+                          width={640}
+                          height={800}
+                          alt={p.name}
+                          className='h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]'
+                        />
+                      ) : (
+                        <div className='flex h-full items-center justify-center text-sm text-[#66776d]'>
+                          {text("imageUnavailable")}
+                        </div>
                       )}
-                      <CatalogueQuickView product={p} language={language} />
+                      {detailHref ? (
+                        <Link
+                          href={detailHref}
+                          aria-label={`${p.name} — ${text("viewDetails")}`}
+                          className='absolute inset-0'
+                        />
+                      ) : null}
                     </div>
-                  </div>
-                </article>
-              ))}
+                    <div className='mt-4 flex min-w-0 flex-1 flex-col space-y-1'>
+                      <p className='line-clamp-1 text-[11px] uppercase tracking-[0.12em] text-[#708077]'>
+                        {families.find((c) => c.slug === p.family)?.name ??
+                          p.category}
+                      </p>
+                      {detailHref ? (
+                        <Link href={detailHref} className='block'>
+                          {title}
+                        </Link>
+                      ) : (
+                        title
+                      )}
+                      <p className='text-[11px] uppercase tracking-[0.12em] text-[#607168]'>
+                        {p.itemCode || (p.variants[0] ? `SKU ${p.variants[0].sku}` : "")}
+                      </p>
+                      <p className='line-clamp-2 text-sm text-[#607168]'>
+                        {p.materials}
+                      </p>
+                      {p.moq ? (
+                        <p className='mt-auto pt-2 text-xs text-[#607168]'>
+                          MOQ {p.moq}
+                        </p>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           ) : (
             <div className='rounded-xl border border-[#d8d4c9] bg-white px-8 py-16 text-center'>

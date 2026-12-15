@@ -12,9 +12,20 @@ import { buildEditorialHtml } from './catalogue-editorial-html.service.js';
 import { streamFamilyCataloguePdf } from './family-catalogue-pdf.service.js';
 import { loadPdfImage } from './catalogue-pdf-image.service.js';
 import { cataloguePublicBase, catalogueQrPng } from './family-catalogue-qr.service.js';
+import { readCatalogueTemplateImage } from './catalogue-template-image.service.js';
 
 /** Chrome/Chromium CLI is used instead of Puppeteer. CHROME_EXECUTABLE_PATH overrides local discovery. */
 const run = promisify(execFile);
+const loadEditorialImage = async (raw: string): Promise<string | undefined> => {
+  const imageId = /^\/api\/v1\/catalogue\/template-images\/([a-f0-9]{24})$/i.exec(raw)?.[1];
+  if (!imageId) return loadPdfImage(raw);
+
+  const image = await readCatalogueTemplateImage(imageId);
+  return image
+    ? `data:image/webp;base64,${image.data.toString('base64')}`
+    : undefined;
+};
+
 export async function resolveChromeExecutable(): Promise<string | undefined> {
   const configured = process.env.CHROME_EXECUTABLE_PATH?.trim();
   const names = process.platform === 'win32' ? ['chrome.exe'] : ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
@@ -43,7 +54,7 @@ export async function inlineImages(html: string): Promise<string> {
   for (const match of matches) {
     const raw = match[1].replaceAll('&amp;', '&');
     if (raw.startsWith('data:image/png;base64,')) continue;
-    if (!cache.has(raw)) cache.set(raw, loadPdfImage(raw));
+    if (!cache.has(raw)) cache.set(raw, loadEditorialImage(raw));
     const dataUrl = await cache.get(raw);
     const replacement = dataUrl
       ? `<img src="${dataUrl}" alt="">`

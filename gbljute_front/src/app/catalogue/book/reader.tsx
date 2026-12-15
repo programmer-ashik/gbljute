@@ -27,7 +27,6 @@ import type {
   CatalogueResult,
   CatalogueTemplate,
 } from "@/lib/familyCatalogue";
-import { BookGrid } from "./BookGrid";
 
 const ITEMS_PER_PAGE = 4;
 export type EditorialData = {
@@ -94,18 +93,19 @@ type StaffPrice = {
   currency: "EUR";
   priceCode: string;
 };
-const BookPage = forwardRef<HTMLDivElement, { children: React.ReactNode }>(
-  function BookPage({ children }, ref) {
+const BookPage = forwardRef<
+  HTMLDivElement,
+  { children: React.ReactNode; className?: string }
+>(function BookPage({ children, className = "p-4 sm:p-6" }, ref) {
     return (
       <div
         ref={ref}
-        className='overflow-hidden border border-[#d8d0c3] bg-[#faf8f3] p-4 shadow-xl sm:p-6'
+        className={`overflow-hidden border border-[#d8d0c3] bg-[#faf8f3] shadow-xl ${className}`}
       >
         {children}
       </div>
     );
-  },
-);
+  });
 
 export default function BookReader({
   result,
@@ -125,6 +125,7 @@ export default function BookReader({
   const router = useRouter();
   const text = (key: CatalogueCopyKey) => catalogueText(language, key);
   const [page, setPage] = useState(0);
+  const [bookOpened, setBookOpened] = useState(false);
   const flipRef = useRef<{
     pageFlip: () => {
       flip: (page: number) => void;
@@ -133,20 +134,21 @@ export default function BookReader({
     };
   } | null>(null);
   const [zoom, setZoom] = useState(false);
-  const [view, setView] = useState<"grid" | "book">("book");
   const [staffPrices, setStaffPrices] = useState<Record<string, StaffPrice>>(
     {},
   );
   const [downloadingStaffPdf, setDownloadingStaffPdf] = useState(false);
-  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const reduceMotion = useReducedMotion();
   const [compact, setCompact] = useState(true);
   const [viewportWidth, setViewportWidth] = useState(390);
+  const [viewportHeight, setViewportHeight] = useState(844);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1119px)");
     const update = () => {
       setCompact(media.matches);
       setViewportWidth(window.innerWidth);
+      setViewportHeight(window.innerHeight);
     };
     update();
     media.addEventListener("change", update);
@@ -214,12 +216,25 @@ export default function BookReader({
     staticPages || compact || contentPageCount % 2 === 0
       ? lastPage
       : contentPageCount;
+  const pageHeight = Math.max(
+    240,
+    Math.min(
+      900,
+      compact
+        ? Math.min(
+            viewportHeight - 24,
+            (viewportWidth - 24) * (297 / 210),
+          )
+        : viewportHeight - 24,
+    ),
+  );
   const pageWidth = compact
-    ? Math.max(240, Math.min(zoom ? 620 : viewportWidth - 32, 620))
+    ? Math.max(180, Math.round(pageHeight * (210 / 297)))
     : zoom
       ? 600
       : 520;
-  const pageHeight = compact ? 820 : 700;
+  const iconButtonClass =
+    "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#223b33]/50 bg-[#fbf9f5]/90 text-[#223b33] shadow-sm transition hover:bg-[#223b33] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#223b33] sm:h-10 sm:w-10";
   const skus = items
     .map((item) => item.variant?.sku)
     .filter((sku): sku is string => Boolean(sku))
@@ -285,22 +300,38 @@ export default function BookReader({
     },
     [page, pageCount, staticPages],
   );
-  const openCatalogue = () => changePage(1);
+  const nextPage = useCallback(() => {
+    if (staticPages) {
+      changePage(page + 1);
+      return;
+    }
+
+    if (page === 0) {
+      setBookOpened(true);
+      window.requestAnimationFrame(() => flipRef.current?.pageFlip().flipNext());
+      return;
+    }
+
+    flipRef.current?.pageFlip().flipNext();
+  }, [changePage, page, staticPages]);
+  const previousPage = useCallback(() => {
+    if (staticPages) {
+      changePage(page - 1);
+      return;
+    }
+
+    flipRef.current?.pageFlip().flipPrev();
+  }, [changePage, page, staticPages]);
+  const openCatalogue = nextPage;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "ArrowRight") {
-        if (staticPages) changePage(Math.min(lastPage, page + 1));
-        else flipRef.current?.pageFlip().flipNext();
-      }
-      if (event.key === "ArrowLeft") {
-        if (staticPages) changePage(Math.max(0, page - 1));
-        else flipRef.current?.pageFlip().flipPrev();
-      }
+      if (event.key === "ArrowRight") nextPage();
+      if (event.key === "ArrowLeft") previousPage();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [changePage, page, lastPage, staticPages]);
+  }, [nextPage, previousPage]);
 
   const config = editorial?.config;
   const picture = (url: string | undefined, alt: string) =>
@@ -318,48 +349,58 @@ export default function BookReader({
       </div>
     );
   const renderCover = () => (
-    <div className='flex h-full min-h-[650px] flex-col bg-[#fbf9f5] text-[#1e1e1e]'>
-      <header className='flex justify-between border-b px-5 py-4 text-[10px] font-bold tracking-widest'>
-        <span>GBL JUTE</span>
+    <div className='relative h-full min-h-0 overflow-hidden rounded-xl bg-[#223b33] text-white'>
+      <div className='absolute inset-y-0 left-6 right-0 overflow-hidden rounded-xl sm:left-8'>
+        {picture(
+          config?.cover.heroImage,
+          text("catalogueCover"),
+        )}
+      </div>
+      <div className='absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/80' />
+      <div
+        aria-hidden='true'
+        className='pointer-events-none absolute inset-y-2 left-0 z-20 flex w-7 flex-col justify-evenly overflow-hidden sm:w-9'
+      >
+        {Array.from({ length: 24 }, (_, index) => (
+          <span
+            key={index}
+            className={`h-3 w-5 shrink-0 rounded-full border-2 border-[#e6d5b3] bg-[#334155]/75 shadow-[1px_1px_2px_rgba(0,0,0,0.65)] ${
+              index % 2 === 0 ? "ml-1" : "ml-0"
+            }`}
+          />
+        ))}
+      </div>
+      <header className='absolute left-9 right-5 top-5 z-30 flex justify-between text-[10px] font-bold tracking-[0.2em] text-white sm:left-11 sm:right-7 sm:top-7'>
+        <span>{config?.cover.footerBrand || "GBL JUTE"}</span>
         <span>{text("naturalFiberSpain")}</span>
       </header>
-      <div className='px-6 py-5'>
-        <p className='text-xs font-bold uppercase tracking-widest text-[#1f8a4c]'>
-          {config?.cover.yearLabel}
-        </p>
-        <h2 className='font-display text-4xl text-[#6e563b] sm:text-5xl'>
+      <div className='absolute bottom-20 left-9 right-5 z-30 sm:bottom-24 sm:left-11 sm:right-7'>
+        {config?.cover.yearLabel && (
+          <p className='mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-white/85'>
+            {config.cover.yearLabel}
+          </p>
+        )}
+        <h2 className='max-w-[14ch] font-display text-4xl font-semibold leading-tight text-white sm:text-5xl'>
           {localizeCatalogueDefault(
             language,
             config?.cover.mainTitle || template.coverTitle,
           )}
         </h2>
-        <p className='mt-3 text-sm uppercase tracking-wider'>
+        <p className='mt-3 max-w-[32ch] text-xs uppercase leading-relaxed tracking-[0.16em] text-white/90 sm:text-sm'>
           {localizeCatalogueDefault(
             language,
             config?.cover.subtitle || template.coverSubtitle,
           )}
         </p>
       </div>
-      <div className='grid min-h-0 flex-1 grid-cols-[1fr_2.5fr_1fr] gap-1 px-4 pb-4'>
-        <div className='overflow-hidden'>
-          {picture(config?.cover.leftDecorImage, text("decorativeImage"))}
-        </div>
-        <div className='overflow-hidden'>
-          {picture(config?.cover.heroImage, text("catalogueCover"))}
-        </div>
-        <div className='overflow-hidden'>
-          {picture(config?.cover.rightDecorImage, text("decorativeImage"))}
-        </div>
-      </div>
-      <footer className='flex flex-wrap justify-between gap-2 bg-[#5a5a5a] px-5 py-4 text-[10px] text-white'>
-        <b>{config?.cover.footerBrand || "GBL JUTE"}</b>
+      <footer className='absolute bottom-5 left-9 right-5 z-30 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[9px] text-white/85 sm:bottom-7 sm:left-11 sm:right-7 sm:text-[10px]'>
         <span>{config?.cover.footerEmail}</span>
         <span>{config?.cover.footerAddress}</span>
       </footer>
     </div>
   );
   const renderBack = () => (
-    <div className='flex h-full min-h-[650px] flex-col bg-[#fbf9f5] p-6 text-[#1e1e1e]'>
+    <div className='flex h-full min-h-0 flex-col bg-[#fbf9f5] p-6 text-[#1e1e1e]'>
       <div className='border-b pb-3 text-xs tracking-widest'>
         GBL JUTE · {text("naturalFiberSpain")}
       </div>
@@ -412,12 +453,12 @@ export default function BookReader({
           bgVariant: "cream" as const,
         })) || [];
     return (
-      <div className='h-full bg-[#fbf9f5] p-3'>
+      <div className='flex h-full min-h-0 flex-col bg-[#fbf9f5] p-3'>
         <div className='border-b pb-2 text-[10px] uppercase tracking-widest text-[#6e563b]'>
           GBL JUTE · {text("collection").toUpperCase()}
         </div>
         <h2 className='my-3 font-display text-2xl'>{text("collections")}</h2>
-        <div className='grid h-[570px] grid-cols-2 grid-rows-2 gap-2'>
+        <div className='grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-2'>
           {blocks.slice(0, 4).map((block, index) => (
             <article
               key={index}
@@ -445,11 +486,11 @@ export default function BookReader({
     );
   };
   const renderHero = (cat: EditorialData["categories"][number]) => (
-    <div className='flex h-full flex-col bg-[#fbf9f5] p-4'>
+    <div className='flex h-full min-h-0 flex-col bg-[#fbf9f5] p-4'>
       <div className='border-b pb-3 text-[10px] tracking-widest text-[#6e563b]'>
         GBL JUTE · {cat.name}
       </div>
-      <div className='py-8'>
+      <div className='py-4 sm:py-8'>
         <p className='text-xs font-bold uppercase tracking-widest text-[#1f8a4c]'>
           {cat.heroSection.subtitle}
         </p>
@@ -465,14 +506,6 @@ export default function BookReader({
       </div>
     </div>
   );
-  const pageLabel = (entry?: EditorialPage) =>
-    entry?.kind === "hero"
-      ? entry.category.name
-      : entry?.kind === "overview"
-        ? text("collections")
-        : entry?.kind === "products"
-          ? entry.items[0]?.product.name
-          : "";
   const renderPage = (pageNumber: number) => {
     const current = editorialPages[pageNumber - 1];
     if (current?.kind === "overview") return renderOverview();
@@ -504,7 +537,7 @@ export default function BookReader({
                 className='flex min-h-0 min-w-0 flex-col overflow-hidden border border-[#e4ddd2] bg-white'
               >
                 {/* image */}
-                <div className='h-[145px] shrink-0 bg-[#ede6dd] sm:h-[165px]'>
+                <div className='h-[90px] shrink-0 bg-[#ede6dd] sm:h-[115px] lg:h-[135px]'>
                   {photo ? (
                     <Link
                       href={productHref}
@@ -585,87 +618,116 @@ export default function BookReader({
   };
 
   return (
-    <main className='min-h-screen bg-[#e9e4d7] px-4 py-10 text-[#223b33]'>
-      <div className='mx-auto max-w-6xl'>
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-3'>
-          <div>
-            <Link className='text-sm underline' href='/catalogue'>
-              ← {text("catalogue")}
+    <div className='relative h-dvh min-h-0 overflow-hidden bg-[#e9e4d7] text-[#223b33]'>
+      <div className='relative h-full w-full'>
+        <div className='pointer-events-none absolute inset-x-3 top-3 z-30 flex items-start justify-between gap-3'>
+          <div className='pointer-events-auto flex gap-2'>
+            <Link
+              href='/catalogue'
+              aria-label={text("catalogue")}
+              title={text("catalogue")}
+              className={iconButtonClass}
+            >
+              <svg
+                viewBox='0 0 24 24'
+                className='h-5 w-5'
+                fill='none'
+                aria-hidden='true'
+              >
+                <path
+                  d='m14 5-7 7 7 7M8 12h12'
+                  stroke='currentColor'
+                  strokeWidth='1.8'
+                  strokeLinecap='round'
+                  strokeLinejoin='round'
+                />
+              </svg>
             </Link>
-            <h1 className='font-display text-3xl'>
-              {text("digitalCatalogue")}
-            </h1>
+            <button
+              type='button'
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-controls='book-filters'
+              aria-label={text(filtersOpen ? "closeOptions" : "options")}
+              title={text(filtersOpen ? "closeOptions" : "options")}
+              className={iconButtonClass}
+            >
+              <svg
+                viewBox='0 0 24 24'
+                className='h-5 w-5'
+                fill='none'
+                aria-hidden='true'
+              >
+                <path
+                  d='M4 6h16M7 12h10m-7 6h4'
+                  stroke='currentColor'
+                  strokeWidth='1.7'
+                  strokeLinecap='round'
+                />
+              </svg>
+            </button>
           </div>
-          <button
-            type='button'
-            onClick={() => setMobileOptionsOpen((open) => !open)}
-            aria-expanded={mobileOptionsOpen}
-            aria-label={text(
-              mobileOptionsOpen ? "closeOptions" : "options",
-            )}
-            className='rounded border border-[#223b33] px-4 py-2 text-sm sm:hidden'
-          >
-            {text(mobileOptionsOpen ? "closeOptions" : "options")}
-          </button>
-          <div className='hidden flex-wrap gap-2 sm:flex'>
-            <button
-              type='button'
-              onClick={() => setView("grid")}
-              aria-pressed={view === "grid"}
-              className={
-                "rounded border px-3 py-2 text-sm " +
-                (view === "grid" ? "bg-[#223b33] text-white" : "")
-              }
-            >
-              {text("grid")}
-            </button>
-            <button
-              type='button'
-              onClick={() => setView("book")}
-              aria-pressed={view === "book"}
-              className={
-                "rounded border px-3 py-2 text-sm " +
-                (view === "book" ? "bg-[#223b33] text-white" : "")
-              }
-            >
-              {text("book")}
-            </button>
+          <div className='pointer-events-auto flex flex-wrap justify-end gap-1 sm:gap-2'>
             <button
               type='button'
               onClick={() => setZoom((value) => !value)}
-              className='rounded border px-3 py-2 text-sm'
               aria-pressed={zoom}
+              aria-label={`${zoom ? "−" : "+"} ${text("zoom")}`}
+              title={`${zoom ? "−" : "+"} ${text("zoom")}`}
+              className={iconButtonClass}
             >
-              {zoom ? "−" : "+"} {text("zoom")}
+              <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+                <circle cx='10.8' cy='10.8' r='6.3' stroke='currentColor' strokeWidth='1.7' />
+                <path d='m16 16 4.5 4.5M10.8 7.8v6m-3-3h6' stroke='currentColor' strokeWidth='1.7' strokeLinecap='round' />
+                {zoom && <path d='M7.8 10.8h6' stroke='currentColor' strokeWidth='1.7' strokeLinecap='round' />}
+              </svg>
             </button>
             <button
               type='button'
               onClick={() => document.documentElement.requestFullscreen?.()}
-              className='rounded border px-3 py-2 text-sm'
+              aria-label={text("fullscreen")}
+              title={text("fullscreen")}
+              className={iconButtonClass}
             >
-              {text("fullscreen")}
+              <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+                <path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
+              </svg>
             </button>
             <a
-              className='rounded bg-[#223b33] px-3 py-2 text-sm text-white'
+              aria-label={text("pdf")}
+              title={text("pdf")}
+              className={iconButtonClass}
               href={
                 "/api/v1/catalogue/export-pdf" +
                 (category ? "?category=" + encodeURIComponent(category) : "")
               }
             >
-              {text("pdf")}
+              <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+                <path d='M6 3h8l4 4v14H6z' stroke='currentColor' strokeWidth='1.7' strokeLinejoin='round' />
+                <path d='M14 3v5h5M8 15h8M8 18h6' stroke='currentColor' strokeWidth='1.5' strokeLinecap='round' />
+                <text x='8' y='13' fontSize='5' fontWeight='700' fill='currentColor'>PDF</text>
+              </svg>
             </a>
             {Object.keys(staffPrices).length > 0 && (
               <button
                 type='button'
                 onClick={downloadStaffPdf}
                 disabled={downloadingStaffPdf}
-                className='rounded border border-[#223b33] px-3 py-2 text-sm disabled:opacity-50'
+                aria-label={text("staffPdf")}
+                title={text("staffPdf")}
+                className={`${iconButtonClass} disabled:opacity-50`}
               >
-                {text("staffPdf")}
+                <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+                  <path d='M6 3h8l4 4v14H6z' stroke='currentColor' strokeWidth='1.7' strokeLinejoin='round' />
+                  <path d='M14 3v5h5M8 15h8M8 18h6' stroke='currentColor' strokeWidth='1.5' strokeLinecap='round' />
+                  <text x='8' y='13' fontSize='5' fontWeight='700' fill='currentColor'>PDF</text>
+                </svg>
               </button>
             )}
             <a
-              className='rounded border px-3 py-2 text-sm'
+              aria-label={text("qr")}
+              title={text("qr")}
+              className={iconButtonClass}
               href={
                 "/api/v1/catalogue/qr.svg?target=" +
                 (category
@@ -674,132 +736,23 @@ export default function BookReader({
                 "&download=true"
               }
             >
-              {text("qr")}
+              <svg viewBox='0 0 24 24' className='h-5 w-5' fill='currentColor' aria-hidden='true'>
+                <path d='M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5-1h3v4h-3z' />
+              </svg>
             </a>
           </div>
         </div>
-        {mobileOptionsOpen ? (
-          <div className='mb-5 grid gap-3 rounded-xl border border-[#d8d0c3] bg-white p-4 sm:hidden'>
-            <CatalogueSelect
-              name='category-mobile'
-              label={text("category")}
-              initialValue={category}
-              options={[
-                { value: "", label: text("allCategories") },
-                ...result.categories
-                  .filter((item) => item.family === item.slug)
-                  .map((item) => ({ value: item.slug, label: item.name })),
-              ]}
-              onChange={(value) => {
-                const next = new URLSearchParams();
-                if (value) next.set("category", value);
-                if (search) next.set("search", search);
-                router.push("/catalogue/book" + (next.size ? "?" + next : ""));
-              }}
-            />
-            <form action='/catalogue/book' className='flex min-w-0 gap-2'>
-              {category && (
-                <input type='hidden' name='category' value={category} />
-              )}
-              <label className='sr-only' htmlFor='book-sku-search-mobile'>
-                {text("searchTitleSku")}
-              </label>
-              <input
-                id='book-sku-search-mobile'
-                name='search'
-                defaultValue={search}
-                placeholder={text("searchTitleSku")}
-                className='min-w-0 flex-1 rounded border border-[#c7c0b3] bg-white px-3 py-2 text-sm'
-              />
-              <button className='rounded bg-[#223b33] px-3 py-2 text-sm text-white'>
-                {text("search")}
-              </button>
-            </form>
-            <div className='grid grid-cols-2 gap-2'>
-              <button
-                type='button'
-                onClick={() => setView("grid")}
-                aria-pressed={view === "grid"}
-                className={
-                  "rounded border px-3 py-2 text-sm " +
-                  (view === "grid" ? "bg-[#223b33] text-white" : "")
-                }
-              >
-                {text("grid")}
-              </button>
-              <button
-                type='button'
-                onClick={() => setView("book")}
-                aria-pressed={view === "book"}
-                className={
-                  "rounded border px-3 py-2 text-sm " +
-                  (view === "book" ? "bg-[#223b33] text-white" : "")
-                }
-              >
-                {text("book")}
-              </button>
-              <button
-                type='button'
-                onClick={() => setZoom((value) => !value)}
-                aria-pressed={zoom}
-                className='rounded border px-3 py-2 text-sm'
-              >
-                {zoom ? "−" : "+"} {text("zoom")}
-              </button>
-              <button
-                type='button'
-                onClick={() => document.documentElement.requestFullscreen?.()}
-                className='rounded border px-3 py-2 text-sm'
-              >
-                {text("fullscreen")}
-              </button>
-              <a
-                className='rounded bg-[#223b33] px-3 py-2 text-center text-sm text-white'
-                href={
-                  "/api/v1/catalogue/export-pdf" +
-                  (category
-                    ? "?category=" + encodeURIComponent(category)
-                    : "")
-                }
-              >
-                {text("pdf")}
-              </a>
-              {Object.keys(staffPrices).length > 0 && (
-                <button
-                  type='button'
-                  onClick={downloadStaffPdf}
-                  disabled={downloadingStaffPdf}
-                  className='rounded border border-[#223b33] px-3 py-2 text-sm disabled:opacity-50'
-                >
-                  {text("staffPdf")}
-                </button>
-              )}
-              <a
-                className='rounded border px-3 py-2 text-center text-sm'
-                href={
-                  "/api/v1/catalogue/qr.svg?target=" +
-                  (category
-                    ? "category&category=" + encodeURIComponent(category)
-                    : "catalogue") +
-                  "&download=true"
-                }
-              >
-                {text("qr")}
-              </a>
-            </div>
-          </div>
-        ) : null}
-        <div className='mb-5 hidden min-w-0 flex-col gap-3 sm:flex sm:flex-row sm:items-end sm:justify-between'>
+        <div
+          id='book-filters'
+          hidden={!filtersOpen}
+          className='absolute left-3 top-16 z-40 grid w-[min(24rem,calc(100vw-1.5rem))] gap-3 rounded-xl border border-[#d8d0c3] bg-[#fbf9f5] p-4 shadow-xl'
+        >
           <CatalogueSelect
-            name='category-desktop'
+            name='book-category'
             label={text("category")}
             initialValue={category}
-            className='min-w-0 flex-1'
             options={[
-              {
-                value: "",
-                label: text("allCategories"),
-              },
+              { value: "", label: text("allCategories") },
               ...result.categories
                 .filter((item) => item.family === item.slug)
                 .map((item) => ({ value: item.slug, label: item.name })),
@@ -811,10 +764,7 @@ export default function BookReader({
               router.push("/catalogue/book" + (next.size ? "?" + next : ""));
             }}
           />
-          <form
-            action='/catalogue/book'
-            className='flex w-full shrink-0 gap-2 sm:w-[320px]'
-          >
+          <form action='/catalogue/book' className='flex min-w-0 gap-2'>
             {category && (
               <input type='hidden' name='category' value={category} />
             )}
@@ -833,21 +783,19 @@ export default function BookReader({
             </button>
           </form>
         </div>
-        {view === "grid" ? (
-          <BookGrid
-            result={result}
-            staffPrices={staffPrices}
-            language={language}
-          />
-        ) : editorialPages.length ? (
-          <>
+        <div className='absolute inset-0 flex items-center justify-center overflow-hidden'>
+        {editorialPages.length ? (
+          <div className='relative flex h-full w-full items-center justify-center'>
             {staticPages ? (
-              <div className='mx-auto w-full max-w-[620px]'>
+              <div
+                className='mx-auto max-w-[620px]'
+                style={{ width: pageWidth, height: pageHeight }}
+              >
                 {page === 0 ? (
                   <button
                     type='button'
                     onClick={openCatalogue}
-                    className='mx-auto block w-full text-left'
+                    className='mx-auto block h-full w-full text-left'
                     aria-label={text("openBookView")}
                   >
                     {renderCover()}
@@ -856,7 +804,7 @@ export default function BookReader({
                   renderBack()
                 ) : (
                   <section
-                    className='min-w-0 rounded-xl border border-[#d8d0c3] bg-[#faf8f3] p-3 shadow-xl sm:p-6'
+                    className='h-full min-w-0 overflow-hidden rounded-xl border border-[#d8d0c3] bg-[#faf8f3] p-3 shadow-xl sm:p-6'
                     aria-label={`${text("page")} ${page}`}
                   >
                     {renderPage(page)}
@@ -866,76 +814,93 @@ export default function BookReader({
             ) : (
               <div
                 className={
-                  "mx-auto w-full overflow-x-auto " +
+                  "mx-auto flex min-h-0 w-full flex-1 items-center justify-center overflow-x-auto " +
                   (compact ? "" : zoom ? "max-w-[1320px]" : "max-w-[1120px]")
                 }
-                style={compact ? { maxWidth: pageWidth } : undefined}
+                style={{
+                  height: pageHeight,
+                  maxWidth: compact ? pageWidth : undefined,
+                }}
               >
-                <HTMLFlipBook
-                  key={`${pageWidth}:${pageHeight}`}
-                  ref={flipRef}
-                  className='mx-auto'
-                  style={{ marginInline: "auto" }}
-                  startPage={page}
-                  size='fixed'
-                  width={pageWidth}
-                  height={pageHeight}
-                  minWidth={240}
-                  maxWidth={660}
-                  minHeight={700}
-                  maxHeight={900}
-                  drawShadow
-                  flippingTime={650}
-                  usePortrait
-                  startZIndex={0}
-                  autoSize
-                  maxShadowOpacity={0.35}
-                  showCover
-                  mobileScrollSupport
-                  clickEventForward
-                  useMouseEvents
-                  swipeDistance={30}
-                  showPageCorners
-                  disableFlipByClick
-                  onFlip={(event: { data: number }) => setPage(event.data)}
+                <div
+                  className='shrink-0 transition-transform duration-[650ms] ease-out'
+                  style={{
+                    width: pageWidth * (compact ? 1 : 2),
+                    height: pageHeight,
+                    transform:
+                      !compact && !bookOpened
+                        ? `translateX(-${pageWidth / 2}px)`
+                        : "translateX(0)",
+                  }}
                 >
-                  <BookPage>
-                    <button
-                      type='button'
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        openCatalogue();
-                      }}
-                      className='h-full w-full text-left'
-                      aria-label={text("openBookView")}
-                    >
-                      {renderCover()}
-                    </button>
-                  </BookPage>
-                  {Array.from({ length: contentPageCount }, (_, index) => (
-                    <BookPage key={index + 1}>{renderPage(index + 1)}</BookPage>
-                  ))}
-                  <BookPage>{renderBack()}</BookPage>
-                </HTMLFlipBook>
+                  <HTMLFlipBook
+                    key={`${pageWidth}:${pageHeight}`}
+                    ref={flipRef}
+                    className='mx-auto'
+                    style={{ marginInline: "auto" }}
+                    startPage={page}
+                    size='fixed'
+                    width={pageWidth}
+                    height={pageHeight}
+                    minWidth={Math.min(240, pageWidth)}
+                    maxWidth={660}
+                    minHeight={pageHeight}
+                    maxHeight={pageHeight}
+                    drawShadow
+                    flippingTime={650}
+                    usePortrait
+                    startZIndex={0}
+                    autoSize
+                    maxShadowOpacity={0.35}
+                    showCover
+                    mobileScrollSupport={false}
+                    clickEventForward
+                    useMouseEvents
+                    swipeDistance={30}
+                    showPageCorners
+                    disableFlipByClick
+                    onFlip={(event: { data: number }) => {
+                      setPage(event.data);
+                      setBookOpened(event.data > 0);
+                    }}
+                  >
+                    <BookPage className='rounded-xl p-0'>
+                      <button
+                        type='button'
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openCatalogue();
+                        }}
+                        className='h-full w-full text-left'
+                        aria-label={text("openBookView")}
+                      >
+                        {renderCover()}
+                      </button>
+                    </BookPage>
+                    {Array.from({ length: contentPageCount }, (_, index) => (
+                      <BookPage key={index + 1}>
+                        {renderPage(index + 1)}
+                      </BookPage>
+                    ))}
+                    <BookPage>{renderBack()}</BookPage>
+                  </HTMLFlipBook>
+                </div>
               </div>
             )}
             <nav
-              className='mt-6 flex items-center justify-center gap-5'
+              className='pointer-events-none absolute inset-y-0 left-0 right-0 z-20 flex items-center justify-between px-2 sm:px-4'
               aria-label={text("pages")}
             >
               <button
                 type='button'
-                className='rounded border px-4 py-2 disabled:opacity-40'
-                onClick={() =>
-                  staticPages
-                    ? changePage(page - 1)
-                    : flipRef.current?.pageFlip().flipPrev()
-                }
+                className='pointer-events-auto rounded-full border border-[#223b33]/30 bg-[#fbf9f5]/90 px-3 py-3 shadow-lg transition hover:bg-white disabled:opacity-40 sm:px-4'
+                aria-label={text("previous")}
+                onClick={previousPage}
                 disabled={page === 0}
               >
-                {text("previous")}
+                <span aria-hidden='true'>←</span>
               </button>
-              <span aria-live='polite'>
+              <span className='sr-only' aria-live='polite'>
                 {page === 0
                   ? text("cover")
                   : page === lastPage
@@ -948,64 +913,23 @@ export default function BookReader({
               </span>
               <button
                 type='button'
-                className='rounded border px-4 py-2 disabled:opacity-40'
-                onClick={() =>
-                  staticPages
-                    ? changePage(page + 1)
-                    : flipRef.current?.pageFlip().flipNext()
-                }
+                className='pointer-events-auto rounded-full border border-[#223b33]/30 bg-[#fbf9f5]/90 px-3 py-3 shadow-lg transition hover:bg-white disabled:opacity-40 sm:px-4'
+                aria-label={text("next")}
+                onClick={nextPage}
                 disabled={page >= lastVisiblePage}
               >
-                {text("next")}
+                <span aria-hidden='true'>→</span>
               </button>
             </nav>
-            <nav
-              aria-label={text("thumbnails")}
-              className='mt-6 flex gap-2 overflow-x-auto pb-3'
-            >
-              {Array.from({ length: pageCount }, (_, index) => (
-                <button
-                  type='button'
-                  key={index}
-                  onClick={() => changePage(index)}
-                  aria-label={
-                    index === 0
-                      ? text("cover")
-                      : index === lastPage
-                        ? text("backCover")
-                        : `${text("page")} ${index}`
-                  }
-                  aria-current={page === index ? "page" : undefined}
-                  className={
-                    "h-20 w-20 shrink-0 overflow-hidden rounded border-2 bg-white p-2 text-left text-xs " +
-                    (page === index ? "border-[#223b33]" : "border-transparent")
-                  }
-                >
-                  <span className='block font-semibold'>
-                    {index === 0
-                      ? text("cover")
-                      : index === lastPage
-                        ? text("backCover")
-                        : index}
-                  </span>
-                  <span className='line-clamp-2'>
-                    {index === 0
-                      ? "GBL JUTE"
-                      : index === lastPage
-                        ? template.backTitle
-                        : pageLabel(editorialPages[index - 1])}
-                  </span>
-                </button>
-              ))}
-            </nav>
-          </>
+          </div>
         ) : (
           <div className='rounded bg-white p-16 text-center'>
             {text("noPublishedProducts")}
           </div>
         )}
+        </div>
         {!editorial && result.page * result.limit < result.total && (
-          <p className='mt-6 text-center text-sm'>
+          <p className='absolute bottom-3 right-3 z-30 rounded-lg bg-[#fbf9f5]/90 p-2 text-sm shadow'>
             {text("moreProductPages")}:{" "}
             <Link
               className='underline'
@@ -1021,6 +945,6 @@ export default function BookReader({
           </p>
         )}
       </div>
-    </main>
+    </div>
   );
 }

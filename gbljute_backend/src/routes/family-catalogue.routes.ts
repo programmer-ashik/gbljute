@@ -15,9 +15,18 @@ import { readCatalogueTemplate } from "../services/catalogue-template.service.js
 import { readEditorialConfig, readEditorialPages, updateEditorialConfig } from "../services/catalogue-editorial.service.js";
 import { streamEditorialPdf } from "../services/catalogue-editorial-pdf.service.js";
 import { writeLimiter } from "../middlewares/rate-limit.middleware.js";
+import { handleCatalogueTemplateImageUpload } from "../middlewares/catalogue-template-image-upload.middleware.js";
+import {
+  readCatalogueTemplateImage,
+  storeCatalogueTemplateImage,
+} from "../services/catalogue-template-image.service.js";
+import { isCatalogueTemplateImagePath } from "../utils/catalogue-template-image.js";
 
 const textField = z.string().trim().max(1000);
-const imageField = z.string().trim().max(2048).refine(value => !value || /^https:\/\//.test(value), "Use an HTTPS image URL");
+const imageField = z.string().trim().max(2048).refine(
+  value => !value || /^https:\/\//.test(value) || isCatalogueTemplateImagePath(value),
+  "Use an HTTPS image URL or an uploaded template image",
+);
 const configSchema = z.object({
   cover: z.object({ yearLabel: textField, mainTitle: textField, subtitle: textField, heroImage: imageField, leftDecorImage: imageField, rightDecorImage: imageField, footerBrand: textField, footerEmail: textField, footerAddress: textField }).strict(),
   overview: z.object({ blocks: z.array(z.object({ titleHighlight: textField, titleRest: textField, description: textField, image: imageField, bgVariant: z.enum(["cream", "sand"]) }).strict()).max(4) }).strict(),
@@ -43,6 +52,35 @@ router.use((_req, res, next) => { res.set("Cache-Control", "private, no-store");
 router.get("/", validate(z.object({ query })), asyncHandler(async (req, res) => {
   res.json(await readCatalogue(query.parse(req.query), req.language ?? "en"));
 }));
+router.get(
+  "/template-images/:id",
+  validate(z.object({ params: z.object({ id: z.string().regex(/^[a-fA-F0-9]{24}$/) }) })),
+  asyncHandler(async (req, res) => {
+    const image = await readCatalogueTemplateImage(String(req.params.id));
+    if (!image) throw new ApiError(404, "Template image not found", "IMAGE_NOT_FOUND");
+    res.set({
+      "Content-Type": "image/webp",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+    });
+    res.send(Buffer.from(image.data));
+  }),
+);
+router.post(
+  "/template-images",
+  writeLimiter,
+  authMiddleware,
+  authorize("admin"),
+  handleCatalogueTemplateImageUpload,
+  asyncHandler(async (req, res) => {
+    if (!req.file?.buffer) {
+      throw new ApiError(400, "Choose a WebP image to upload", "NO_IMAGE");
+    }
+    const data = await storeCatalogueTemplateImage(req.file.buffer);
+    res.status(201).json({ success: true, data });
+  }),
+);
 router.get("/config", asyncHandler(async (_req, res) => { res.json(await readEditorialConfig()); }));
 router.put("/config", writeLimiter, authMiddleware, authorize("admin"), validate(z.object({ body: configSchema })), asyncHandler(async (req, res) => {
   res.json(await updateEditorialConfig(configSchema.parse(req.body)));

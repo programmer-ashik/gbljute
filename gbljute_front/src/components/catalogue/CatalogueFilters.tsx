@@ -32,9 +32,13 @@ export function CatalogueFilters({ query, result, language }: Props) {
   }, [search, query, update]);
   const field = (key: string, label: string, type = 'text') => <label key={key} className="text-sm">{label}<input type={type} min={type === 'number' ? 0 : undefined} step={type === 'number' ? 'any' : undefined} value={values[key] ?? ''} onChange={event => setValues(old => ({ ...old, [key]: event.target.value }))} onBlur={event => update(key, event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); update(key, event.currentTarget.value); } }} className="mt-1 w-full rounded border border-[#d8d4c9] p-2" /></label>;
   return <>
-    <div className="flex items-center gap-3">
-      <CatalogueSelect name="sort" label={text('sort')} initialValue={values.sort ?? 'name'} options={[{value:'name',label:text('name')},{value:'newest',label:text('newest')}]} onChange={value => update('sort', value)} />
-      <button type="button" onClick={() => setOpen(true)} aria-label={text('openFilters')} className="rounded-full border border-[#223b33] p-3 text-lg leading-none transition hover:bg-[#223b33] hover:text-white">☷</button>
+    <div className="flex items-center gap-1">
+      <CatalogueSelect name="sort" label={text('sort')} labelClassName="sr-only lg:not-sr-only" initialValue={values.sort ?? 'name'} options={[{value:'name',label:text('name')},{value:'newest',label:text('newest')}]} onChange={value => update('sort', value)} />
+      <button type="button" onClick={() => setOpen(true)} aria-label={text('openFilters')} aria-expanded={open} className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#223b33]/30 text-[#223b33] transition-colors hover:bg-[#223b33] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#223b33]">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
+          <path d="M4 6h16M7 12h10m-7 6h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        </svg>
+      </button>
     </div>
     <Dialog open={open} onClose={setOpen} className="relative z-50">
       <div className="fixed inset-0 bg-black/40" aria-hidden="true" />

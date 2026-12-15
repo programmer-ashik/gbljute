@@ -1,5 +1,17 @@
 # Global Jute feature gap analysis
 
+## Floating bottom navigation — 2026-12-15
+
+The storefront header previously rendered the main navigation at the top and grouped product/category links under Shop. The main links now live in a fixed bottom dock: Products, B2B, Categories, Catalogue, and Search. Home is no longer a menu item; the logo still links home. Categories opens the existing CMS/category-tree mega menu with an upward transition. On mobile, one dock control opens the existing full-screen navigation with nested category expansion. The top row continues to contain logo, account/cart, language, and currency controls.
+
+## Footer social links and mobile panels — 2026-12-14
+
+The mobile footer now uses the reference's two-column sequence: six navigation tiles, paired customer-service/social panels, and paired legal/language panels. Existing routes supply the navigation tiles. Social profiles were previously absent from CMS; the site settings document now stores optional Instagram, YouTube, Facebook, and LinkedIn HTTPS URLs. The public CMS payload and footer render only configured profiles. The third-party example URLs were not installed as GBL Jute links.
+
+## Footer redesign — 2026-12-14
+
+The storefront footer used a dark four-column layout. It now follows the supplied light panel reference with grouped contact, catalogue, service, explore, legal, and language content. Existing CMS contact and navigation links remain the source of destinations. The layout stacks on narrow screens, uses two columns on small tablets, and five columns on desktop. The screenshot's third-party social, policy, and company links were not copied because this site has no verified matching destinations.
+
 ## Catalogue PDF product layout — 2026-12-14
 
 The public `/api/v1/catalogue/export-pdf` previously rendered four large product cards per page. Both Chrome HTML and PDFKit fallback now render up to eight compact product listings per page in two columns, following the supplied reference. Each listing keeps image, name, category, color, SKU, QR and product link. Public export remains price hidden; staff fallback still displays authorized prices. No data migration or endpoint change is needed.

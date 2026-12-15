@@ -481,6 +481,7 @@ export interface CmsPublicContent {
   activeLanguages?: Language[];
   contact: CmsContact;
   nav: CmsNavItem[];
+  socialLinks?: Array<{ platform: 'instagram' | 'youtube' | 'facebook' | 'linkedin'; url: string }>;
   banners: CmsBanner[];
   certificates: CmsCertificate[];
   partners: CmsPartner[];

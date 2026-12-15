@@ -50,6 +50,7 @@ export interface ISiteSettings extends Document {
   logoAlt: ILocalizedText;
   /** Storefront language switcher options (must include `en`). */
   activeLanguages: SupportedLocale[];
+  socialLinks: Array<{ platform: "instagram" | "youtube" | "facebook" | "linkedin"; url: string }>;
   contact: {
     phones: ISitePhone[];
     emails: ISiteEmail[];
@@ -151,6 +152,13 @@ const siteSettingsSchema = new Schema<ISiteSettings>(
         },
         message: "activeLanguages must include en and only supported locales",
       },
+    },
+    socialLinks: {
+      type: [{
+        platform: { type: String, enum: ["instagram", "youtube", "facebook", "linkedin"], required: true },
+        url: { type: String, required: true },
+      }],
+      default: [],
     },
     contact: {
       phones: {

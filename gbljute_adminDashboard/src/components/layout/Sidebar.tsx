@@ -37,6 +37,7 @@ const navGroups = [
     items: [
       { to: "/website", label: "Logo & contact", end: true },
       { to: "/website/nav", label: "Navigation" },
+      { to: "/website/social", label: "Social links" },
       { to: "/website/banners", label: "Banners" },
       { to: "/website/blog", label: "Blog" },
       { to: "/website/certificates", label: "Certificates" },

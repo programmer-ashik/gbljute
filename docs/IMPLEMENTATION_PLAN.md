@@ -7,6 +7,42 @@ The maintained [implementation roadmap](IMPLEMENTATION_ROADMAP.md) contains the 
 Implemented: admin-editable cover/overview/contact and subcategory hero, shared book/PDF page sequence, 2×2 product sheets, category-specific cover, additive API routes and schema. The public PDF and PDF QR now use `/api/v1/catalogue/export-pdf`; the prior `/pdf`, staff PDF and SKU sheet routes remain. No migration or existing record rewrite was required. The renderer needs `CHROME_EXECUTABLE_PATH`; Chrome sandboxing is on by default. Isolated 20-product integration and Chrome PDF pagination tests pass. Next verification: inspect actual desktop/mobile book and downloaded PDF with approved production images and compare against reference JPGs when supplied. No BOQ/RFQ or other phase work is included.
 # Category media implementation plan — 2026-12-12
 
+## Shared fixed top controls — 2026-12-15
+
+`gbljute_front/src/components/layout/Header.tsx` now reserves no page height on any storefront route. The compact right-side Sign in/Account, Cart, language and currency group is fixed on every page. Non-home pages show the small fixed left logo immediately; Home retains a large centered logo until scrolling, then slides it left. The language and currency dropdowns remain anchored to the right group. No API, schema, migration or feature flag change. Frontend TypeScript and production build pass. Browser review should check contrast and overlap against top-of-page content, especially narrow screens and all five locales. Rollback is the previous frontend bundle.
+
+## Home hero and scroll island — 2026-12-15
+
+`gbljute_front/src/components/layout/Header.tsx` now overlays the home hero instead of reserving a header block above it. The initial home state shows the large centered brand without cart, language or currency controls. After 80px of scroll, the brand animates toward the left of a compact translucent top island, which exposes the existing Sign in/Account route, cart count, enabled-language panel and currency selector. Non-home pages retain their existing header controls. No API, schema or migration. Frontend TypeScript and production build pass; inspect mobile/tablet/desktop scroll transitions and hero contrast in a browser. Rollback is the previous frontend bundle.
+
+Follow-up layout adjustment: the brand now slides to a separate left-corner pill, while Sign in/Account, Cart, language and currency stay together in a compact right-side pill. TypeScript passes; visually check narrow localized labels for overlap.
+
+Language selector follow-up: replaced the full-width top panel with a compact anchored dropdown using the currency menu's row styling. It retains all enabled locales, selected-state feedback, outside-click/Escape dismissal and an X close control. Frontend TypeScript passes; browser visual review remains.
+
+## Scroll-responsive brand and language panel — 2026-12-15
+
+`gbljute_front/src/components/layout/Header.tsx` now shows a large centered GBL Jute brand near the top of the page. After 80px of scroll it animates to a smaller fixed upper-left logo; a fixed upper-right language trigger opens a top panel with all enabled locales and an X close control. The prior visible Sign in/account action has been removed from the header. Existing cart, currency, search, bottom navigation, and mobile menu remain. No API, schema, migration, or role change. Frontend TypeScript and production build pass; lint reports pre-existing warnings. Verify transition, top-panel stacking, and mobile widths in a browser. Rollback is the previous frontend bundle.
+
+## Category menu backdrop and overview link — 2026-12-15
+
+The category panel now starts with an explicit localized All Categories link to `/categories`, including when the category API returns no rows. The open desktop menu adds a translucent dark, lightly blurred backdrop that closes on click. The bottom dock and category panel use translucent backgrounds with backdrop blur. Mobile nested navigation also exposes All Categories. Only `Header.tsx` and `MegaMenu.tsx` changed; no API, schema, or migration. Frontend TypeScript and production build pass. Browser visual review remains for blur strength and stacking on target devices.
+
+## Category menu interaction fix — 2026-12-15
+
+The bottom dock's Categories button and category rows now open only on click. `MegaMenu.tsx` uses one in-flow accordion section at a time, with a viewport-height limit and scrolling so subcategories cannot overlap neighboring categories. `Header.tsx` no longer opens or closes the category menu on hover. Existing category URLs and mobile nested links remain. Frontend TypeScript and production build pass; verify pointer and keyboard interaction at desktop/tablet widths in staging. No migration or API change.
+
+## Floating bottom navigation — 2026-12-15
+
+Affected files: `gbljute_front/src/components/layout/Header.tsx`, `MegaMenu.tsx`, and `src/app/providers.tsx`. Reuse existing catalogue routes, category tree, search, auth, locale and currency state. Add fixed centered desktop/tablet dock and full-width mobile control, upward animated category menu, full-screen mobile menu, Escape handling, and bottom page padding. No schema, migration, endpoint, role or feature flag change. TypeScript and production build pass; lint has pre-existing warnings. In staging, verify desktop hover/click/focus, mobile menu scrolling, category links, search, RTL, and footer clearance. Rollback is the previous frontend bundle.
+
+## Footer social links and mobile layout — 2026-12-14
+
+Affected files: CMS model, validation and service; admin site-settings type, Social Links page, route and sidebar; storefront CMS type and Footer. `PATCH /cms/settings` accepts an optional `socialLinks` array of unique platform/HTTPS URL pairs, at most four. The admin-only Website → Social links form edits these values; `/cms/public` exposes them for the footer. Existing documents default to an empty array, so no migration is required. Deploy backend before admin/frontend. Rollback is the prior app versions; the optional Mongo field may remain. Backend and admin builds and storefront TypeScript check passed. Verify saved profiles and mobile rendering against staging content after deployment.
+
+## Footer redesign — 2026-12-14
+
+Affected file: `gbljute_front/src/components/layout/Footer.tsx`. Reuse the existing CMS query, contact resolution, navigation, locale, and cookie-preferences action. Implement the reference's light cards with responsive one-, two-, and five-column layouts. No API, schema, migration, feature flag, or external service change. Rollback is the previous frontend bundle. Frontend production build passed; live viewport inspection remains for staging.
+
 ## Catalogue PDF product-list layout — 2026-12-14
 
 Affected files: `gbljute_backend/src/services/catalogue-editorial-html.service.ts`, `src/services/family-catalogue-pdf.service.ts`, and `tests/catalogue-editorial.test.mjs`. Product pages use the existing canonical catalogue query and product URLs, eight listings per A4 page, with two columns and four rows. The public PDF omits prices because public price disclosure is not authorized. No schema change, migration, feature flag, or new service is required. Rollback is the prior backend release. Backend build and HTML structure tests pass; Chrome print test was blocked by local browser sandbox execution, so visual PDF inspection should be repeated in staging after deployment.

@@ -16,6 +16,7 @@ import {
   SiteSettingsPage,
   BannersPage,
   NavigationPage,
+  SocialLinksPage,
   CertificatesPage,
   PartnersPage,
   BlogAdminPage,
@@ -51,6 +52,7 @@ function App() {
           <Route path="reviews" element={<ReviewsPage />} />
           <Route path="website" element={<SiteSettingsPage />} />
           <Route path="website/nav" element={<NavigationPage />} />
+          <Route path="website/social" element={<SocialLinksPage />} />
           <Route path="website/banners" element={<BannersPage />} />
           <Route path="website/blog" element={<BlogAdminPage />} />
           <Route path="website/certificates" element={<CertificatesPage />} />

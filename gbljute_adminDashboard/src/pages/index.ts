@@ -13,6 +13,7 @@ export { SettingsPage } from './SettingsPage';
 export { SiteSettingsPage } from './cms/SiteSettingsPage';
 export { BannersPage } from './cms/BannersPage';
 export { NavigationPage } from './cms/NavigationPage';
+export { SocialLinksPage } from './cms/SocialLinksPage';
 export { CertificatesPage } from './cms/CertificatesPage';
 export { PartnersPage } from './cms/PartnersPage';
 export { BlogAdminPage } from './cms/BlogAdminPage';

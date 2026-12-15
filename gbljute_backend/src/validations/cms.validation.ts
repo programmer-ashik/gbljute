@@ -61,6 +61,10 @@ export const updateSiteSettingsSchema = z.object({
       .array(z.enum(["en", "es", "nl", "de", "ar"]))
       .min(1)
       .optional(),
+    socialLinks: z.array(z.object({
+      platform: z.enum(["instagram", "youtube", "facebook", "linkedin"]),
+      url: z.string().url().max(500).refine((value) => value.startsWith("https://"), "Use an HTTPS link"),
+    })).max(4).refine((links) => new Set(links.map((link) => link.platform)).size === links.length, "Each platform can appear once").optional(),
     contact: z
       .object({
         phones: z.array(phoneSchema).optional(),
