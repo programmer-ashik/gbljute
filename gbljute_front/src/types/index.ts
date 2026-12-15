@@ -435,6 +435,7 @@ export interface CmsNavItem {
 export interface CmsBanner {
   _id: string;
   image: string;
+  leftImage?: string;
   title: string;
   subtitle: string;
   kicker: string;
@@ -450,6 +451,14 @@ export interface CmsCertificate {
   title: string;
   issuer: string;
   description: string;
+}
+
+export interface CmsCatalogueRailItem {
+  _id: string;
+  image: string;
+  title: string;
+  subtitle: string;
+  href: string;
 }
 
 export interface CmsPartner {
@@ -483,6 +492,7 @@ export interface CmsPublicContent {
   nav: CmsNavItem[];
   socialLinks?: Array<{ platform: 'instagram' | 'youtube' | 'facebook' | 'linkedin'; url: string }>;
   banners: CmsBanner[];
+  catalogueRail: CmsCatalogueRailItem[];
   certificates: CmsCertificate[];
   partners: CmsPartner[];
   blogs: CmsBlog[];

@@ -2,6 +2,7 @@ import { apiSlice } from '../apiSlice';
 import type { ApiSuccessResponse } from '@/types';
 import type {
   BlogPost,
+  CatalogueRailItem,
   Certificate,
   HeroBanner,
   NavItem,
@@ -38,6 +39,23 @@ export const cmsApi = apiSlice.injectEndpoints({
     deleteBanner: builder.mutation<ApiSuccessResponse<{ deleted: boolean }>, string>({
       query: (id) => ({ url: `/cms/banners/${id}`, method: 'DELETE' }),
       invalidatesTags: ['CmsBanners'],
+    }),
+
+    getCatalogueRail: builder.query<ApiSuccessResponse<CatalogueRailItem[]>, void>({
+      query: () => '/cms/catalogue-rail',
+      providesTags: ['CmsCatalogueRail'],
+    }),
+    createCatalogueRail: builder.mutation<ApiSuccessResponse<CatalogueRailItem>, Partial<CatalogueRailItem>>({
+      query: (body) => ({ url: '/cms/catalogue-rail', method: 'POST', body }),
+      invalidatesTags: ['CmsCatalogueRail'],
+    }),
+    updateCatalogueRail: builder.mutation<ApiSuccessResponse<CatalogueRailItem>, { id: string; body: Partial<CatalogueRailItem> }>({
+      query: ({ id, body }) => ({ url: `/cms/catalogue-rail/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['CmsCatalogueRail'],
+    }),
+    deleteCatalogueRail: builder.mutation<ApiSuccessResponse<{ deleted: boolean }>, string>({
+      query: (id) => ({ url: `/cms/catalogue-rail/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['CmsCatalogueRail'],
     }),
 
     getNavItems: builder.query<ApiSuccessResponse<NavItem[]>, void>({
@@ -129,6 +147,10 @@ export const {
   useCreateBannerMutation,
   useUpdateBannerMutation,
   useDeleteBannerMutation,
+  useGetCatalogueRailQuery,
+  useCreateCatalogueRailMutation,
+  useUpdateCatalogueRailMutation,
+  useDeleteCatalogueRailMutation,
   useGetNavItemsQuery,
   useCreateNavItemMutation,
   useUpdateNavItemMutation,

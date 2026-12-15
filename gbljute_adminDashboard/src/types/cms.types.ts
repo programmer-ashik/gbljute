@@ -40,6 +40,7 @@ export interface SiteSettings {
 export interface HeroBanner {
   _id: string;
   image: string;
+  leftImage?: string;
   title: LocalizedText;
   subtitle: LocalizedText;
   kicker: LocalizedText;
@@ -47,6 +48,16 @@ export interface HeroBanner {
   ctaHref: string;
   secondaryCtaLabel: LocalizedText;
   secondaryCtaHref: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface CatalogueRailItem {
+  _id: string;
+  image: string;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  href: string;
   sortOrder: number;
   isActive: boolean;
 }

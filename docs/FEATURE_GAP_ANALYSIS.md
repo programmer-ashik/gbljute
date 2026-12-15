@@ -102,3 +102,11 @@ The repository uses a Next.js public frontend, Vite/React admin, Express API, an
 
 The new editor controls live book page color, an uploaded page background image, common header/footer and draggable per-page text. The area around the book inherits the website's `bg-canvas` color. Product data and the existing editorial text remain managed by their existing screens. The server PDF renderer does not yet reproduce the new positioned overlays or the reader background; PDF parity is a separate follow-up and should be tested before claiming it.
 
+# Homepage enhancement (2026-12-16)
+
+Hero media follow-up: the CMS banner model had only one image, which powered the rotating right side; there was no upload slot for the fixed left side. The optional `leftImage` field on the first active hero banner now supplies a left background image under a readable overlay. Existing banners continue to work without it.
+
+Follow-up: the rail's card markup constrained links to 280px while an inner image used a 7xl minimum width and a red background, so images were clipped and did not behave as banners. The hero paused image rotation on pointer entry anywhere in the entire section, including the fixed left copy. The rail now displays one full-width, 300px-high image per slide; the hero pauses only while interacting with the image side.
+
+The homepage already receives localized CMS hero banners, certificates, partners and blogs. Banner, certificate and blog admin screens are existing content controls. The former credential display replaced CMS wording with hardcoded fallback claims and showed cards even without records; the homepage now displays only supplied certificate entries. The previous catalogue rail depended on published products marked as new arrivals; the backend has no guaranteed entries in that feed. An additive `CatalogueRailItem` CMS collection now gives admins explicit control over each rail card's image, localized title/subtitle, internal destination, order and visibility. The public CMS response returns only active cards; when none exist, it derives cards from active, undeleted parent categories with images. No business imagery or claims are invented. The hero uses the first active banner for fixed copy and rotates active banner images on the right. Layout choices remain code-defined.
+

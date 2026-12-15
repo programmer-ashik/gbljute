@@ -7,6 +7,16 @@ import { getRequestLanguage } from "@/lib/language";
 import { catalogueText, type CatalogueCopyKey } from "@/i18n/catalogue";
 import type { Metadata } from "next";
 
+type EditorialData = {
+  categories: {
+    slug: string;
+    name: string;
+    description: string;
+    image: string;
+    heroSection: { imageUrl: string };
+  }[];
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   const language = await getRequestLanguage();
   return {
@@ -48,7 +58,10 @@ export default async function Catalogue({
   const qs = new URLSearchParams();
   for (const key of keys)
     if (typeof input[key] === "string" && input[key]) qs.set(key, input[key]);
-  const result = await catalogueFetch<CatalogueResult>("?" + qs);
+  const [result, editorial] = await Promise.all([
+    catalogueFetch<CatalogueResult>("?" + qs),
+    catalogueFetch<EditorialData>("/pages"),
+  ]);
   if (!result) throw new Error("Catalogue unavailable");
   if (
     result.canonicalCategory &&
@@ -65,14 +78,27 @@ export default async function Catalogue({
     return "/catalogue?" + n;
   };
   const families = result.categories.filter((c) => c.family === c.slug);
+  const familyCards =
+    editorial?.categories.map((category) => ({
+      slug: category.slug,
+      name: category.name,
+      description: category.description,
+      image: category.heroSection.imageUrl || category.image,
+    })) ??
+    families.map((category) => ({
+      slug: category.slug,
+      name: category.name,
+      description: "",
+      image: "",
+    }));
   const children = result.categories.filter(
     (c) => c.family && c.family !== c.slug,
   );
   const iconActionClassName =
-    "inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#223b33]/30 text-[#223b33] transition-colors hover:bg-[#223b33] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#223b33]";
+    "inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#000000]/30 text-[#000000] transition-colors hover:bg-[#000000] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]";
   return (
-    <main className='min-h-screen bg-[#faf8f3] text-[#223b33]'>
-      <header className='border-b border-[#d8d4c9] bg-[#e9e4d7] px-5 py-16 text-center'>
+    <main className='min-h-screen bg-canvas text-[#000000]'>
+      <header className='border-b border-[#d8d4c9] px-5 pt-16 pb-8 text-center'>
         <p className='mb-3 text-xs font-semibold uppercase tracking-[.24em]'>
           GBL Jute· {text("wholesaleCollection")}
         </p>
@@ -82,15 +108,20 @@ export default async function Catalogue({
         <p className='mx-auto mt-5 max-w-2xl text-[#53645d]'>
           {text("catalogueIntroduction")}
         </p>
-        
+
         <div className='mt-7 flex flex-wrap justify-center gap-3'>
           <Link
             aria-label={text("openBookView")}
             title={text("openBookView")}
-            className='inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#223b33] text-white transition-colors hover:bg-[#36594e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#223b33]'
+            className='inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#000000] text-white transition-colors hover:bg-[#36594e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]'
             href='/catalogue/book'
           >
-            <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+            <svg
+              viewBox='0 0 24 24'
+              className='h-5 w-5'
+              fill='none'
+              aria-hidden='true'
+            >
               <path
                 d='M12 6.5C9.8 4.7 6.8 4 3.5 4v14c3.3 0 6.3.7 8.5 2.5m0-14C14.2 4.7 17.2 4 20.5 4v14c-3.3 0-6.3.7-8.5 2.5m0-14v14'
                 stroke='currentColor'
@@ -111,7 +142,12 @@ export default async function Catalogue({
                 : "")
             }
           >
-            <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+            <svg
+              viewBox='0 0 24 24'
+              className='h-5 w-5'
+              fill='none'
+              aria-hidden='true'
+            >
               <path
                 d='M6 3.5h8l4 4V20H6zM14 3.5V8h4'
                 stroke='currentColor'
@@ -142,7 +178,12 @@ export default async function Catalogue({
               "&download=true"
             }
           >
-            <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+            <svg
+              viewBox='0 0 24 24'
+              className='h-5 w-5'
+              fill='none'
+              aria-hidden='true'
+            >
               <path
                 d='M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 14v3m-5 4h3m2-3v3h3'
                 stroke='currentColor'
@@ -164,7 +205,12 @@ export default async function Catalogue({
               "&download=true"
             }
           >
-            <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
+            <svg
+              viewBox='0 0 24 24'
+              className='h-5 w-5'
+              fill='none'
+              aria-hidden='true'
+            >
               <path
                 d='M5 3.5h9l5 5V20H5zM14 3.5V9h5M8 13h2v2H8zM13 13h3v3h-3zM8 17h2v2H8zM17 17v2'
                 stroke='currentColor'
@@ -176,7 +222,77 @@ export default async function Catalogue({
           </a>
         </div>
       </header>
-      <div className='mx-auto max-w-7xl px-5 py-10'>
+      <div className='mx-auto max-w-full px-5 py-10'>
+        <section aria-label={text("productFamilies")} className='mb-10'>
+          <div className='mb-5 flex items-end justify-between gap-4'>
+            <div>
+              <p className='text-xs font-semibold uppercase tracking-[0.2em] text-[#708077]'>
+                GBL JUTE
+              </p>
+              <h2 className='mt-2 font-display text-3xl'>
+                {text("productFamilies")}
+              </h2>
+            </div>
+          </div>
+          <div className='grid gap-1 grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
+            {familyCards.map((family) => {
+              const coverImage = family.image;
+              return (
+                <article
+                  key={family.slug}
+                  className='overflow-hidden rounded-sm border border-[#d8d4c9] bg-white shadow-sm'
+                >
+                  <div className='aspect-[4/3] overflow-hidden bg-[#ece8df]'>
+                    {coverImage ? (
+                      <CatalogImage
+                        src={coverImage}
+                        alt={family.name}
+                        width={800}
+                        height={600}
+                        className='h-full w-full object-cover'
+                      />
+                    ) : (
+                      <div className='flex h-full items-center justify-center px-4 text-center text-xs tracking-widest text-[#708077]'>
+                        GBL JUTE · {family.name}
+                      </div>
+                    )}
+                  </div>
+                  <div className='p-0'>
+                    <div className='p-4'>
+                      <h3 className='font-display text-xl'>{family.name}</h3>
+                      <p className='mt-2 line-clamp-3 text-sm leading-relaxed text-[#607168]'>
+                        {family.description}
+                      </p>
+                    </div>
+                    <a
+                      href={`/api/v1/catalogue/export-pdf?category=${encodeURIComponent(family.slug)}`}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                      download={`${family.slug}-catalogue.pdf`}
+                      className='mt-4 inline-flex w-full items-center justify-center gap-2 bg-[#000000] py-2.5 text-sm font-semibold text-white hover:bg-[#36594e]'
+                    >
+                      <svg
+                        viewBox='0 0 24 24'
+                        className='h-4 w-4'
+                        fill='none'
+                        aria-hidden='true'
+                      >
+                        <path
+                          d='M12 3v12m0 0 4-4m-4 4-4-4M5 19h14'
+                          stroke='currentColor'
+                          strokeWidth='1.7'
+                          strokeLinecap='round'
+                          strokeLinejoin='round'
+                        />
+                      </svg>
+                      {text("downloadPdf")}
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
         <div className='mb-8 flex min-w-0 items-center gap-2 rounded-full border border-[#d8d4c9] p-1 lg:items-start lg:justify-between lg:rounded-none lg:border-0 lg:p-0'>
           <nav
             aria-label={text("productFamilies")}
@@ -187,7 +303,7 @@ export default async function Catalogue({
               className={
                 "shrink-0 rounded-full border px-3 py-2 text-xs lg:px-4 lg:text-sm " +
                 (!qs.get("category")
-                  ? "border-[#223b33] bg-[#223b33] text-white"
+                  ? "border-[#000000] bg-[#000000] text-white"
                   : "border-[#d8d4c9]")
               }
             >
@@ -200,7 +316,7 @@ export default async function Catalogue({
                 className={
                   "shrink-0 rounded-full border px-3 py-2 text-xs lg:px-4 lg:text-sm " +
                   (qs.get("category") === c.slug
-                    ? "border-[#223b33] bg-[#223b33] text-white"
+                    ? "border-[#000000] bg-[#000000] text-white"
                     : "border-[#d8d4c9]")
                 }
               >
@@ -244,14 +360,14 @@ export default async function Catalogue({
             </p>
           </div>
           {result.data.length ? (
-            <div className='grid grid-cols-2 gap-5 md:grid-cols-4 xl:grid-cols-5'>
+            <div className='grid grid-cols-2 gap-1 md:grid-cols-4 xl:grid-cols-5'>
               {result.data.map((p) => {
                 const detailHref = p.variants[0]?.sku
                   ? `/catalogue/variants/${encodeURIComponent(p.variants[0].sku)}`
                   : null;
                 const title = (
                   <h2
-                    className='line-clamp-2 h-[2.6rem] break-words overflow-hidden font-display text-[15px] leading-snug text-[#223b33] transition-colors group-hover:text-[#365347]'
+                    className='line-clamp-2 h-[2.6rem] break-words overflow-hidden font-display text-[15px] leading-snug text-[#000000] transition-colors group-hover:text-[#365347]'
                     title={p.name}
                   >
                     {p.name}
@@ -263,14 +379,14 @@ export default async function Catalogue({
                     key={p.id}
                     className='group relative flex h-full flex-col rounded-xl border border-[#e1ded5] bg-white p-3 transition hover:shadow-lg'
                   >
-                    <div className='relative aspect-[4/5] overflow-hidden rounded-xl bg-[#f1eee7]'>
+                    <div className='relative aspect-[4/5] overflow-hidden rounded-xl'>
                       {p.image ? (
                         <CatalogImage
                           src={p.image}
                           width={640}
                           height={800}
                           alt={p.name}
-                          className='h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]'
+                          className='h-full w-full object-fit transition duration-700 group-hover:scale-[1.03]'
                         />
                       ) : (
                         <div className='flex h-full items-center justify-center text-sm text-[#66776d]'>
@@ -285,7 +401,10 @@ export default async function Catalogue({
                         />
                       ) : null}
                     </div>
-                    <div className='mt-4 flex min-w-0 flex-1 flex-col space-y-1'>
+                    <p className='text-lg font-bold text-[#000000] text-center'>
+                      -
+                    </p>
+                    <div className='mt-1 flex min-w-0 flex-1 flex-col space-y-1'>
                       <p className='line-clamp-1 text-[11px] uppercase tracking-[0.12em] text-[#708077]'>
                         {families.find((c) => c.slug === p.family)?.name ??
                           p.category}
@@ -297,17 +416,18 @@ export default async function Catalogue({
                       ) : (
                         title
                       )}
-                      <p className='text-[11px] uppercase tracking-[0.12em] text-[#607168]'>
-                        {p.itemCode || (p.variants[0] ? `SKU ${p.variants[0].sku}` : "")}
+                      <p className='text-[11px] uppercase tracking-[0.12em] font-bold text-[#050505]'>
+                        {p.itemCode ||
+                          (p.variants[0] ? `SKU ${p.variants[0].sku}` : "")}
                       </p>
-                      <p className='line-clamp-2 text-sm text-[#607168]'>
+                      {/* <p className='line-clamp-2 text-sm text-[#607168]'>
                         {p.materials}
                       </p>
                       {p.moq ? (
                         <p className='mt-auto pt-2 text-xs text-[#607168]'>
                           MOQ {p.moq}
                         </p>
-                      ) : null}
+                      ) : null} */}
                     </div>
                   </article>
                 );

@@ -12,6 +12,7 @@ export { ReviewsPage } from './ReviewsPage';
 export { SettingsPage } from './SettingsPage';
 export { SiteSettingsPage } from './cms/SiteSettingsPage';
 export { BannersPage } from './cms/BannersPage';
+export { CatalogueRailPage } from './cms/CatalogueRailPage';
 export { NavigationPage } from './cms/NavigationPage';
 export { SocialLinksPage } from './cms/SocialLinksPage';
 export { CertificatesPage } from './cms/CertificatesPage';

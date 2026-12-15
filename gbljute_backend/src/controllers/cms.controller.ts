@@ -36,6 +36,20 @@ export class CmsController {
     res.status(200).json({ success: true, data: { deleted: true } });
   });
 
+  listCatalogueRail = asyncHandler(async (_req: Request, res: Response) => {
+    res.status(200).json({ success: true, data: await cmsService.listCatalogueRail() });
+  });
+  createCatalogueRail = asyncHandler(async (req: Request, res: Response) => {
+    res.status(201).json({ success: true, data: await cmsService.createCatalogueRail(req.body) });
+  });
+  updateCatalogueRail = asyncHandler(async (req: Request, res: Response) => {
+    res.status(200).json({ success: true, data: await cmsService.updateCatalogueRail(param(req, "id"), req.body) });
+  });
+  deleteCatalogueRail = asyncHandler(async (req: Request, res: Response) => {
+    await cmsService.deleteCatalogueRail(param(req, "id"));
+    res.status(200).json({ success: true, data: { deleted: true } });
+  });
+
   listNav = asyncHandler(async (_req: Request, res: Response) => {
     res.status(200).json({ success: true, data: await cmsService.listNav() });
   });

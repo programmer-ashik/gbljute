@@ -9,10 +9,10 @@ import { ApiError } from '../utils/api-error.js';
 import type { SupportedLocale } from '../constants/locales.js';
 import { readEditorialPages } from './catalogue-editorial.service.js';
 import { buildEditorialHtml } from './catalogue-editorial-html.service.js';
-import { streamFamilyCataloguePdf } from './family-catalogue-pdf.service.js';
 import { loadPdfImage } from './catalogue-pdf-image.service.js';
 import { cataloguePublicBase, catalogueQrPng } from './family-catalogue-qr.service.js';
 import { readCatalogueTemplateImage } from './catalogue-template-image.service.js';
+import { readCatalogueManualPdf } from './catalogue-manual-pdf.service.js';
 
 /** Chrome/Chromium CLI is used instead of Puppeteer. CHROME_EXECUTABLE_PATH overrides local discovery. */
 const run = promisify(execFile);
@@ -49,7 +49,7 @@ export async function resolveChromeExecutable(): Promise<string | undefined> {
 export async function inlineImages(html: string): Promise<string> {
   // Replace the complete generated image element. Replacing only its opening prefix
   // leaves visible `alt="...">` text in Chrome's printed PDF.
-  const matches = [...html.matchAll(/<img src="([^"]*)" alt="[^"]*">/g)];
+  const matches = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]*)"[^>]*>/g)];
   const cache = new Map<string, Promise<string | undefined>>();
   for (const match of matches) {
     const raw = match[1].replaceAll('&amp;', '&');
@@ -57,7 +57,7 @@ export async function inlineImages(html: string): Promise<string> {
     if (!cache.has(raw)) cache.set(raw, loadEditorialImage(raw));
     const dataUrl = await cache.get(raw);
     const replacement = dataUrl
-      ? `<img src="${dataUrl}" alt="">`
+      ? match[0].replace(`src="${match[1]}"`, `src="${dataUrl}"`)
       : '<div class="placeholder">GBL JUTE · NATURAL FIBER</div>';
     html = html.replace(match[0], replacement);
   }
@@ -83,10 +83,19 @@ export async function renderEditorialPdf(language: SupportedLocale, category?: s
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 export async function streamEditorialPdf(res: Response, language: SupportedLocale, category?: string) {
-  if (!await resolveChromeExecutable()) {
-    res.set('X-Catalogue-Renderer', 'legacy-fallback');
-    await streamFamilyCataloguePdf(res, language, category);
+  const manualPdf = await readCatalogueManualPdf(category);
+  if (manualPdf) {
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${manualPdf.filename.replaceAll('"', '')}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(manualPdf.data);
     return;
+  }
+  if (!await resolveChromeExecutable()) {
+    throw new ApiError(503, 'PDF renderer unavailable: CHROME_EXECUTABLE_PATH is not configured');
   }
   const bytes = await renderEditorialPdf(language, category);
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${category ? 'category-catalogue' : 'full-catalogue'}.pdf"`, 'Cache-Control': 'private, no-store' });

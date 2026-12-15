@@ -40,6 +40,7 @@ const navGroups = [
       { to: "/website/nav", label: "Navigation" },
       { to: "/website/social", label: "Social links" },
       { to: "/website/banners", label: "Banners" },
+      { to: "/website/catalogue-rail", label: "Catalogue rail" },
       { to: "/website/blog", label: "Blog" },
       { to: "/website/certificates", label: "Certificates" },
       { to: "/website/partners", label: "Partners" },

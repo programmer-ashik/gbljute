@@ -21,6 +21,12 @@ import {
   storeCatalogueTemplateImage,
 } from "../services/catalogue-template-image.service.js";
 import { isCatalogueTemplateImagePath } from "../utils/catalogue-template-image.js";
+import { handleCatalogueManualPdfUpload } from "../middlewares/catalogue-manual-pdf-upload.middleware.js";
+import {
+  deleteCatalogueManualPdf,
+  readCatalogueManualPdf,
+  storeCatalogueManualPdf,
+} from "../services/catalogue-manual-pdf.service.js";
 
 const textField = z.string().trim().max(1000);
 const imageField = z.string().trim().max(2048).refine(
@@ -93,6 +99,50 @@ router.post(
     }
     const data = await storeCatalogueTemplateImage(req.file.buffer);
     res.status(201).json({ success: true, data });
+  }),
+);
+router.post(
+  "/manual-pdfs",
+  writeLimiter,
+  authMiddleware,
+  authorize("admin"),
+  handleCatalogueManualPdfUpload,
+  validate(z.object({ body: z.object({ category: z.string().trim().max(200).optional() }).strict() })),
+  asyncHandler(async (req, res) => {
+    if (!req.file?.buffer) throw new ApiError(400, "Choose a PDF to upload", "NO_PDF");
+    const category = typeof req.body.category === "string" && req.body.category.trim()
+      ? req.body.category.trim()
+      : undefined;
+    const data = await storeCatalogueManualPdf(req.file.buffer, req.file.originalname, category);
+    res.status(201).json({ success: true, data });
+  }),
+);
+router.get(
+  "/manual-pdfs/:category?",
+  validate(z.object({ params: z.object({ category: z.string().max(200).optional() }).strict() })),
+  asyncHandler(async (req, res) => {
+    const category = typeof req.params.category === "string" ? req.params.category : undefined;
+    const pdf = await readCatalogueManualPdf(category);
+    if (!pdf) throw new ApiError(404, "Manual catalogue PDF not found", "PDF_NOT_FOUND");
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename="${pdf.filename.replaceAll('"', '')}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.send(pdf.data);
+  }),
+);
+router.delete(
+  "/manual-pdfs/:category?",
+  writeLimiter,
+  authMiddleware,
+  authorize("admin"),
+  validate(z.object({ params: z.object({ category: z.string().max(200).optional() }).strict() })),
+  asyncHandler(async (req, res) => {
+    const category = typeof req.params.category === "string" ? req.params.category : undefined;
+    await deleteCatalogueManualPdf(category);
+    res.status(204).send();
   }),
 );
 router.get("/config", asyncHandler(async (_req, res) => { res.json(await readEditorialConfig()); }));

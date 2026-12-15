@@ -92,7 +92,7 @@ router.post(
 
 router.patch("/:id/hero", ...adminWrite, validate(z.object({ params: z.object({ id: z.string().regex(/^[a-fA-F0-9]{24}$/) }), body: z.object({ title: z.string().trim().max(160), subtitle: z.string().trim().max(240), description: z.string().trim().max(1000), imageUrl: z.string().trim().max(2048).refine(value => !value || value.startsWith("https://") || isCatalogueTemplateImagePath(value)), enabled: z.boolean() }).strict() })), asyncHandler(async (req, res) => {
   const row = await Category.findById(req.params.id);
-  if (!row || !row.parentCategory || row.deletedAt) throw new ApiError(404, "Subcategory not found");
+  if (!row || row.deletedAt) throw new ApiError(404, "Category not found");
   row.heroSection = req.body;
   await row.save();
   res.json({ data: row });

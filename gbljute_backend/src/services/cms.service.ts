@@ -8,6 +8,7 @@ import {
 } from "../constants/locales.js";
 import {
   BlogPost,
+  CatalogueRailItem,
   Certificate,
   DEFAULT_ACTIVE_LANGUAGES,
   HeroBanner,
@@ -22,6 +23,7 @@ import { buildBlogTranslations, expandFromEnglish } from "./translation.service.
 import { destroyRemovedCloudinaryUrls } from "./upload.service.js";
 import type { LocaleMap } from "../constants/locales.js";
 import { env } from "../config/env.js";
+import { Category } from "../models/category.model.js";
 
 const emptyText = (): ILocalizedText => emptyLocalizedText();
 
@@ -428,7 +430,7 @@ export class CmsService {
 
   async getPublicContent(lang: PreferredLanguage = "en") {
     await this.ensureDefaults();
-    const [settings, banners, nav, certificates, partners, posts] = await Promise.all([
+    const [settings, banners, nav, certificates, partners, posts, catalogueRail] = await Promise.all([
       SiteSettings.findOne().lean(),
       HeroBanner.find({ isActive: true }).sort({ sortOrder: 1, createdAt: 1 }).lean(),
       NavItem.find({ isActive: true }).sort({ sortOrder: 1, createdAt: 1 }).lean(),
@@ -438,7 +440,15 @@ export class CmsService {
         .sort({ publishedAt: -1, createdAt: -1 })
         .limit(6)
         .lean(),
+      CatalogueRailItem.find({ isActive: true }).sort({ sortOrder: 1, createdAt: -1 }).limit(24).lean(),
     ]);
+
+    const railCategories = catalogueRail.length ? [] : await Category.find({
+      parentCategory: null,
+      isActive: true,
+      deletedAt: null,
+      image: { $exists: true, $nin: [null, ""] },
+    }).sort({ sortOrder: 1, name: 1 }).limit(24).lean();
 
     return {
       logo: {
@@ -475,6 +485,7 @@ export class CmsService {
         banners.map((item) => ({
           _id: String(item._id),
           image: item.image,
+          leftImage: item.leftImage || "",
           title: pickText(item.title, lang),
           subtitle: pickText(item.subtitle, lang),
           kicker: pickText(item.kicker, lang),
@@ -505,6 +516,19 @@ export class CmsService {
         (item) => `${item.image}|${item.name}`.toLowerCase() || item._id,
       ),
       blogs: posts.map((item) => this.localizeBlog(item, lang)),
+      catalogueRail: catalogueRail.length ? catalogueRail.map((item) => ({
+        _id: String(item._id),
+        image: item.image,
+        title: pickText(item.title, lang),
+        subtitle: pickText(item.subtitle, lang),
+        href: item.href,
+      })) : railCategories.map((category) => ({
+        _id: String(category._id),
+        image: category.image || "",
+        title: category.translations?.[lang]?.name?.trim() || category.translations?.en?.name?.trim() || category.name,
+        subtitle: "",
+        href: `/catalogue?category=${encodeURIComponent(category.slug)}`,
+      })),
     };
   }
 
@@ -581,6 +605,28 @@ export class CmsService {
     await this.ensureDefaults();
     return HeroBanner.find().sort({ sortOrder: 1, createdAt: 1 });
   }
+  listCatalogueRail() {
+    return CatalogueRailItem.find().sort({ sortOrder: 1, createdAt: -1 });
+  }
+  async createCatalogueRail(data: Record<string, unknown>) {
+    const payload = await expandTextFields(data, ["title", "subtitle"]);
+    return CatalogueRailItem.create(payload);
+  }
+  async updateCatalogueRail(id: string, data: Record<string, unknown>) {
+    const existing = await CatalogueRailItem.findById(id).lean();
+    if (!existing) throw new ApiError(404, "Catalogue rail item not found");
+    const payload = await expandTextFields(data, ["title", "subtitle"], existing as Record<string, unknown>);
+    const doc = await CatalogueRailItem.findByIdAndUpdate(id, payload, { new: true, runValidators: true });
+    if (!doc) throw new ApiError(404, "Catalogue rail item not found");
+    await destroyRemovedCloudinaryUrls([existing.image], [doc.image]);
+    return doc;
+  }
+  async deleteCatalogueRail(id: string) {
+    const doc = await CatalogueRailItem.findByIdAndDelete(id);
+    if (!doc) throw new ApiError(404, "Catalogue rail item not found");
+    await destroyRemovedCloudinaryUrls([doc.image], []);
+    return doc;
+  }
   createBanner(data: Record<string, unknown>) {
     return this.saveBanner(data);
   }
@@ -594,7 +640,7 @@ export class CmsService {
     );
     const doc = await HeroBanner.findByIdAndUpdate(id, payload, { new: true });
     if (!doc) throw new ApiError(404, "Banner not found");
-    await destroyRemovedCloudinaryUrls([existing.image], [doc.image]);
+    await destroyRemovedCloudinaryUrls([existing.image, existing.leftImage], [doc.image, doc.leftImage]);
     return doc;
   }
   private async saveBanner(data: Record<string, unknown>) {

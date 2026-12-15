@@ -37,17 +37,32 @@ export async function readEditorialPages(language: SupportedLocale, category?: s
     const next = await readCatalogue({ ...query, page }, language, undefined, false);
     products.push(...next.data);
   }
-  const ids = [...new Set(products.map(product => product.category).filter((slug): slug is string => Boolean(slug)))];
-  const rows = await Category.find({ slug: { $in: ids }, isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations').lean();
+  const productIds = [...new Set(products.map(product => product.category).filter((slug): slug is string => Boolean(slug)))];
+  const familySlugs = first.categories.filter(row => row.family === row.slug).map(row => row.slug);
+  const requestedSlugs = category ? [category] : familySlugs;
+  const parentRows = category ? [] : await Category.find({ parentCategory: null, isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations parentCategory').lean();
+  const allCategorySlugs = [...new Set([...productIds, ...requestedSlugs, ...parentRows.map(row => row.slug)])];
+  const rows = await Category.find({ slug: { $in: allCategorySlugs }, isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations parentCategory').lean();
   const bySlug = new Map(rows.map(row => [row.slug, row]));
-  const categories = first.categories.filter(row => ids.includes(row.slug)).map(row => {
+  const categoryRefs = category
+    ? first.categories.filter(row => row.slug === category)
+    : parentRows.map(row => ({ slug: row.slug, name: row.name, family: row.slug }));
+  const categories = categoryRefs.map(row => {
     const db = bySlug.get(row.slug);
-    return { slug: row.slug, name: row.name, description: db?.translations?.[language]?.description || db?.description || '', image: db?.image || '',
-      heroSection: db?.heroSection ? { title: db.heroSection.title || row.name, subtitle: db.heroSection.subtitle || '', description: db.heroSection.description || db.description || '', imageUrl: db.heroSection.imageUrl || db.image || '', enabled: db.heroSection.enabled !== false } : { title: row.name, subtitle: '', description: db?.description || '', imageUrl: db?.image || '', enabled: true },
+    return { _id: String(db?._id || ''), slug: row.slug, name: db?.name || row.name, description: db?.translations?.[language]?.description || db?.description || '', image: db?.image || '',
+      heroSection: db?.heroSection ? { title: db.heroSection.title || db.name || row.name, subtitle: db.heroSection.subtitle || '', description: db.heroSection.description || db.description || '', imageUrl: db.heroSection.imageUrl || db.image || '', enabled: db.heroSection.enabled !== false } : { title: db?.name || row.name, subtitle: '', description: db?.description || '', imageUrl: db?.image || '', enabled: true },
       sortOrder: db?.sortOrder ?? 0 };
   }).sort((a,b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   if (category) {
-    config.cover.mainTitle = categories[0]?.name || config.cover.mainTitle;
+    const requested = bySlug.get(category);
+    const parent = requested?.parentCategory
+      ? await Category.findById(requested.parentCategory).select('slug name description image heroSection sortOrder translations').lean()
+      : requested;
+    const selected = parent
+      ? { name: parent.name, description: parent.description, image: parent.image || '', heroSection: parent.heroSection ? { title: parent.heroSection.title || parent.name, subtitle: parent.heroSection.subtitle || '', description: parent.heroSection.description || parent.description || '', imageUrl: parent.heroSection.imageUrl || parent.image || '', enabled: parent.heroSection.enabled !== false } : { title: parent.name, subtitle: '', description: parent.description || '', imageUrl: parent.image || '', enabled: true } }
+      : categories[0];
+    config.cover.mainTitle = selected?.name || config.cover.mainTitle;
+    config.cover.heroImage = selected?.heroSection.imageUrl || selected?.image || config.cover.heroImage;
     config.overview.blocks = [];
   }
   return { config, categories, products, total: first.total };

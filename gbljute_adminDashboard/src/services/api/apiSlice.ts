@@ -69,6 +69,7 @@ export const apiSlice = createApi({
     "Customer",
     "CmsSettings",
     "CmsBanners",
+    "CmsCatalogueRail",
     "CmsNav",
     "CmsCertificates",
     "CmsPartners",

@@ -77,6 +77,7 @@ export const updateSiteSettingsSchema = z.object({
 
 const bannerBody = z.object({
   image: z.string().url(),
+  leftImage: z.union([z.string().url(), z.literal("")]).optional(),
   title: localizedTextSchema.optional(),
   subtitle: localizedTextSchema.optional(),
   kicker: localizedTextSchema.optional(),
@@ -93,6 +94,17 @@ export const updateBannerSchema = z.object({
   params: z.object({ id: idSchema }),
   body: bannerBody.partial(),
 });
+
+const catalogueRailBody = z.object({
+  image: z.string().url().refine((value) => value.startsWith("https://"), "Use an HTTPS image URL"),
+  title: localizedTextSchema.refine((value) => Boolean(value.en?.trim()), "English title is required"),
+  subtitle: localizedTextSchema.optional(),
+  href: z.string().min(2).max(400).refine((value) => /^\/(?!\/)[A-Za-z0-9/?#&=%._~-]*$/.test(value), "Use an internal page path"),
+  sortOrder: z.number().int().min(0).max(10000).optional(),
+  isActive: z.boolean().optional(),
+});
+export const createCatalogueRailSchema = z.object({ body: catalogueRailBody });
+export const updateCatalogueRailSchema = z.object({ params: z.object({ id: idSchema }), body: catalogueRailBody.partial() });
 
 const navBody = z.object({
   label: localizedTextSchema,

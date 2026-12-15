@@ -16,6 +16,7 @@ import { BilingualInput, CmsPageHeader, ImageField, emptyText } from './cmsForm'
 
 type BannerDraft = {
   image: string;
+  leftImage: string;
   title: LocalizedText;
   subtitle: LocalizedText;
   kicker: LocalizedText;
@@ -29,6 +30,7 @@ type BannerDraft = {
 
 const emptyDraft = (): BannerDraft => ({
   image: '',
+  leftImage: '',
   title: emptyText(),
   subtitle: emptyText(),
   kicker: emptyText(),
@@ -42,6 +44,7 @@ const emptyDraft = (): BannerDraft => ({
 
 const fromBanner = (item: HeroBanner): BannerDraft => ({
   image: item.image,
+  leftImage: item.leftImage || '',
   title: item.title ?? emptyText(),
   subtitle: item.subtitle ?? emptyText(),
   kicker: item.kicker ?? emptyText(),
@@ -84,7 +87,7 @@ export function BannersPage() {
     <div className="space-y-6">
       <CmsPageHeader
         title="Hero banners"
-        hint="Multiple slides with bilingual titles, button labels, and destination paths. The storefront auto-rotates them."
+        hint="The first active banner supplies fixed left text and its optional left image. Active banner images rotate on the right. Edit the images, localized copy, links and order here."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <ImageUploader
@@ -152,6 +155,11 @@ export function BannersPage() {
               label="Banner image"
               url={editing.draft.image}
               onChange={(image) => setEditing({ ...editing, draft: { ...editing.draft, image } })}
+            />
+            <ImageField
+              label="Left hero image (first active banner only)"
+              url={editing.draft.leftImage}
+              onChange={(leftImage) => setEditing({ ...editing, draft: { ...editing.draft, leftImage } })}
             />
             <BilingualInput
               label="Kicker"

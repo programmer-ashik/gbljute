@@ -106,6 +106,7 @@ export type EditorialData = {
     };
   };
   categories: {
+    _id: string;
     slug: string;
     name: string;
     description: string;
@@ -250,6 +251,7 @@ export default function BookReader({
         (_, index) => ({
           kind: "products" as const,
           category: {
+            _id: "",
             slug: "",
             name: catalogueText(language, "collection"),
             description: "",

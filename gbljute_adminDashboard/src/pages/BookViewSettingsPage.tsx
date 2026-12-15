@@ -6,17 +6,35 @@ import { TemplateImageField } from './EditorialCatalogueSettings';
 type Overlay = { page:string; text:string; x:number; y:number; size:number; bold:boolean };
 type Reader = { collectionImage:string; overviewImage:string; backgroundImage:string; backgroundColor:string; pageColor:string; textColor:string; textSize:number; fontFamily:'serif'|'sans'|'mono'; header:string; footer:string; overlays:Overlay[] };
 type Config = { reader: Reader; [key:string]:unknown };
+type CategoryCover = { _id:string; slug:string; name:string; image:string; description:string; heroSection:{ title:string; subtitle:string; description:string; imageUrl:string; enabled:boolean } };
 const defaults: Reader = { collectionImage:'', overviewImage:'', backgroundImage:'', backgroundColor:'#fbf9f5', pageColor:'#f4efe6', textColor:'#000000', textSize:12, fontFamily:'serif', header:'', footer:'', overlays:[] };
+const coverDefaults = (category:CategoryCover): CategoryCover['heroSection'] => ({
+  title: category.name,
+  subtitle: '',
+  description: category.description,
+  imageUrl: category.image,
+  enabled: true,
+});
 
 export function BookViewSettingsPage() {
   const [config,setConfig] = useState<Config>();
-  const [categories,setCategories] = useState<{slug:string;name:string}[]>([]);
+  const [categories,setCategories] = useState<CategoryCover[]>([]);
+  const [selectedCategory,setSelectedCategory] = useState('');
+  const [categoryCover,setCategoryCover] = useState<CategoryCover['heroSection']>({ title:'', subtitle:'', description:'', imageUrl:'', enabled:true });
+  const [manualPdfUrl,setManualPdfUrl] = useState('');
+  const [manualPdfExists,setManualPdfExists] = useState(false);
   const [page,setPage] = useState('cover');
   const [saving,setSaving] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   useEffect(() => {
     fetch(`${API_BASE_URL}/catalogue/config`).then(async response => { if (!response.ok) throw new Error(); return response.json(); }).then(value => setConfig({ ...value, reader:{...defaults,...value.reader} })).catch(() => toast.error('Could not load book settings'));
-    fetch(`${API_BASE_URL}/catalogue/pages`).then(response => response.json()).then(value => setCategories(value.categories || [])).catch(() => {});
+    fetch(`${API_BASE_URL}/categories?parentOnly=true&limit=200`, {
+      headers:{Authorization:`Bearer ${getAccessToken() || ''}`},
+    }).then(response => response.json()).then(value => setCategories(value.data?.data || value.data || [])).catch(() => toast.error('Could not load parent categories'));
+    fetch(`${API_BASE_URL}/catalogue/manual-pdfs`, {method:'HEAD'}).then(response => {
+      setManualPdfExists(response.ok);
+      setManualPdfUrl(`${API_BASE_URL}/catalogue/manual-pdfs`);
+    }).catch(() => setManualPdfExists(false));
   }, []);
   const update = (patch:Partial<Reader>) => setConfig(old => old && ({...old, reader:{...old.reader,...patch}}));
   const updateOverlay = (index:number, patch:Partial<Overlay>) => setConfig(old => old && ({...old,reader:{...old.reader,overlays:old.reader.overlays.map((entry,i) => i===index ? {...entry,...patch} : entry)}}));
@@ -34,6 +52,77 @@ export function BookViewSettingsPage() {
     } catch(error) { toast.error(error instanceof Error ? error.message : 'Save failed'); }
     finally { setSaving(false); }
   };
+  const chooseCategory = (id:string) => {
+    setSelectedCategory(id);
+    const category = categories.find(item => item._id === id);
+    if (category) {
+      setCategoryCover(category.heroSection || coverDefaults(category));
+      setManualPdfUrl(`${API_BASE_URL}/catalogue/manual-pdfs/${encodeURIComponent(category.slug)}`);
+      fetch(`${API_BASE_URL}/catalogue/manual-pdfs/${encodeURIComponent(category.slug)}`, {method:'HEAD'}).then(response => setManualPdfExists(response.ok)).catch(() => setManualPdfExists(false));
+    } else {
+      setManualPdfUrl(`${API_BASE_URL}/catalogue/manual-pdfs`);
+      fetch(`${API_BASE_URL}/catalogue/manual-pdfs`, {method:'HEAD'}).then(response => setManualPdfExists(response.ok)).catch(() => setManualPdfExists(false));
+    }
+  };
+  const saveCategoryCover = async () => {
+    if (!selectedCategory) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/categories/${selectedCategory}/hero`, {
+        method:'PATCH',
+        headers:{'Content-Type':'application/json',Authorization:`Bearer ${getAccessToken() || ''}`},
+        body:JSON.stringify(categoryCover),
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Could not save category cover');
+      setCategories(items => items.map(item => item._id === selectedCategory ? {...item,heroSection:categoryCover} : item));
+      toast.success('Category cover saved');
+    } catch(error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save category cover');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const uploadManualPdf = async (file?:File, categorySlug?:string) => {
+    if (!file) return;
+    setSaving(true);
+    try {
+      const body = new FormData();
+      body.append('pdf', file);
+      if (categorySlug) body.append('category', categorySlug);
+      const response = await fetch(`${API_BASE_URL}/catalogue/manual-pdfs`, {
+        method:'POST',
+        headers:{Authorization:`Bearer ${getAccessToken() || ''}`},
+        body,
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Could not upload PDF');
+      setManualPdfUrl(categorySlug
+        ? `${API_BASE_URL}/catalogue/manual-pdfs/${encodeURIComponent(categorySlug)}`
+        : `${API_BASE_URL}/catalogue/manual-pdfs`);
+      setManualPdfExists(true);
+      toast.success(categorySlug ? 'Category PDF uploaded' : 'Full catalogue PDF uploaded');
+    } catch(error) {
+      toast.error(error instanceof Error ? error.message : 'Could not upload PDF');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const deleteManualPdf = async (categorySlug?:string) => {
+    setSaving(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/catalogue/manual-pdfs${categorySlug ? `/${encodeURIComponent(categorySlug)}` : ''}`, {
+        method:'DELETE',
+        headers:{Authorization:`Bearer ${getAccessToken() || ''}`},
+      });
+      if (!response.ok) throw new Error('Could not remove manual PDF');
+      setManualPdfUrl('');
+      setManualPdfExists(false);
+      toast.success('Manual PDF removed');
+    } catch(error) {
+      toast.error(error instanceof Error ? error.message : 'Could not remove manual PDF');
+    } finally {
+      setSaving(false);
+    }
+  };
   if (!config) return <p>Loading book view settings…</p>;
   const reader = config.reader;
   const publicSiteUrl = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/$/, '') || window.location.origin;
@@ -48,6 +137,8 @@ export function BookViewSettingsPage() {
     </fieldset>
     <fieldset className='space-y-4 rounded-lg border border-slate-200 p-4'><legend className='px-1 font-semibold'>Background around the book</legend>{color('Background colour','backgroundColor')}<TemplateImageField label='Background image' value={reader.backgroundImage} onChange={value => update({backgroundImage:value})} /></fieldset>
     <fieldset className='space-y-4 rounded-lg border border-slate-200 p-4'><legend className='px-1 font-semibold'>Overview page image</legend><p className='text-sm text-slate-500'>This image appears inside the overview page. It does not change the page or surrounding background.</p><TemplateImageField label='Overview image' value={reader.overviewImage} onChange={value => update({overviewImage:value})} /></fieldset>
+    <fieldset className='space-y-4 rounded-lg border border-slate-200 p-4'><legend className='px-1 font-semibold'>Category cover templates</legend><p className='text-sm text-slate-500'>Upload the cover image used by the book and category PDF for each parent category.</p><label className='block text-sm'>Parent category<select className='mt-1 w-full rounded border p-2' value={selectedCategory} onChange={event => chooseCategory(event.target.value)}><option value=''>Choose a category</option>{categories.map(category => <option key={category._id} value={category._id}>{category.name}</option>)}</select></label>{selectedCategory && <><div className='grid gap-4 sm:grid-cols-2'><label className='text-sm'>Cover title<input className='mt-1 w-full rounded border p-2' value={categoryCover.title} onChange={event => setCategoryCover(old => ({...old,title:event.target.value}))} /></label><label className='text-sm'>Cover subtitle<input className='mt-1 w-full rounded border p-2' value={categoryCover.subtitle} onChange={event => setCategoryCover(old => ({...old,subtitle:event.target.value}))} /></label><label className='text-sm sm:col-span-2'>Description<textarea className='mt-1 w-full rounded border p-2' value={categoryCover.description} onChange={event => setCategoryCover(old => ({...old,description:event.target.value}))} /></label><TemplateImageField label='Category cover image' value={categoryCover.imageUrl} onChange={value => setCategoryCover(old => ({...old,imageUrl:value}))} /></div><label className='flex items-center gap-2 text-sm'><input type='checkbox' checked={categoryCover.enabled} onChange={event => setCategoryCover(old => ({...old,enabled:event.target.checked}))} />Show category cover page</label><button type='button' className='btn-primary' disabled={saving} onClick={saveCategoryCover}>{saving?'Saving…':'Save category cover'}</button></>}</fieldset>
+    <fieldset className='space-y-4 rounded-lg border border-slate-200 p-4'><legend className='px-1 font-semibold'>Manual catalogue PDFs</legend><p className='text-sm text-slate-500'>Upload a ready-made PDF for the full catalogue or the selected parent category. A manual PDF replaces generated PDF downloads.</p><label className='block text-sm'>Full catalogue PDF<input type='file' accept='application/pdf,.pdf' className='mt-1 block w-full rounded border p-2' disabled={saving} onChange={event => uploadManualPdf(event.currentTarget.files?.[0])} /></label><label className='block text-sm'>Selected category PDF<input type='file' accept='application/pdf,.pdf' className='mt-1 block w-full rounded border p-2' disabled={saving || !selectedCategory} onChange={event => uploadManualPdf(event.currentTarget.files?.[0],categories.find(item => item._id === selectedCategory)?.slug)} /></label>{manualPdfExists && manualPdfUrl && <div className='flex flex-wrap gap-3'><a href={manualPdfUrl} target='_blank' rel='noreferrer' className='btn-secondary'>Preview uploaded PDF</a><button type='button' className='text-sm text-red-700 underline' disabled={saving} onClick={() => deleteManualPdf(selectedCategory ? categories.find(item => item._id === selectedCategory)?.slug : undefined)}>Remove uploaded PDF</button></div>}</fieldset>
     <div className='grid gap-4 sm:grid-cols-2'><label className='text-sm'>Header on every page<input className='mt-1 w-full rounded border p-2' maxLength={1000} value={reader.header} onChange={event => update({header:event.target.value})} /></label><label className='text-sm'>Footer on every page<input className='mt-1 w-full rounded border p-2' maxLength={1000} value={reader.footer} onChange={event => update({footer:event.target.value})} /></label></div>
     <div className='grid gap-3 sm:grid-cols-2'><label className='block text-sm'>Edit page or page type<select className='mt-1 block w-full rounded border p-2' value={page.startsWith('page:')?'numbered':page} onChange={event => setPage(event.target.value==='numbered'?'page:1':event.target.value)}><option value='cover'>Cover</option><option value='overview'>Overview</option>{categories.map(category => <option key={`hero:${category.slug}`} value={`hero:${category.slug}`}>{category.name} hero</option>)}{categories.map(category => <option key={`products:${category.slug}`} value={`products:${category.slug}`}>{category.name} product pages</option>)}<option value='back'>Back cover</option><option value='numbered'>Specific page number</option></select></label>{page.startsWith('page:') && <label className='text-sm'>Page number (cover is 0)<input type='number' min='0' max='500' className='mt-1 w-full rounded border p-2' value={Number(page.slice(5))} onChange={event => setPage(`page:${Math.max(0,Math.min(500,Number(event.target.value)))}`)} /></label>}</div>
     <div className='rounded-lg border p-6' style={{backgroundColor:reader.backgroundColor,backgroundImage:reader.backgroundImage?`url("${reader.backgroundImage}")`:undefined,backgroundSize:'cover',backgroundPosition:'center'}}><div ref={canvas} className='relative mx-auto aspect-[4/5] w-full max-w-md overflow-hidden rounded border shadow' style={{backgroundColor:reader.pageColor,backgroundImage:reader.collectionImage?`linear-gradient(color-mix(in srgb, ${reader.pageColor} 18%, transparent), color-mix(in srgb, ${reader.pageColor} 18%, transparent)), url("${reader.collectionImage}")`:undefined,backgroundSize:'cover',color:reader.textColor,fontFamily:reader.fontFamily==='serif'?'Georgia, serif':reader.fontFamily==='mono'?'monospace':'Arial, sans-serif'}}>
