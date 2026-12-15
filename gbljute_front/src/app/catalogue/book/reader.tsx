@@ -29,6 +29,29 @@ import type {
 } from "@/lib/familyCatalogue";
 
 const ITEMS_PER_PAGE = 4;
+const BOOK_FONT_FAMILIES = {
+  serif: 'Georgia, "Times New Roman", serif',
+  sans: "Arial, Helvetica, sans-serif",
+  mono: '"Courier New", Courier, monospace',
+} as const;
+const BOOK_PAGE_BACKGROUND = {
+  backgroundColor: "#f4efe6",
+  backgroundImage:
+    "radial-gradient(circle at 20% 30%, rgba(255,255,255,.22), transparent 28%), radial-gradient(circle at 78% 72%, rgba(88,72,52,.08), transparent 32%), radial-gradient(rgba(82,66,48,.14) .55px, transparent .65px)",
+  backgroundSize: "100% 100%, 100% 100%, 7px 7px",
+};
+const readerPageStyle = (backgroundImage: string, pageColor = "#f4efe6") => ({
+  ...BOOK_PAGE_BACKGROUND,
+  backgroundColor: pageColor,
+  backgroundImage: backgroundImage
+    ? `linear-gradient(color-mix(in srgb, ${pageColor} 18%, transparent), color-mix(in srgb, ${pageColor} 18%, transparent)), url("${backgroundImage}")`
+    : BOOK_PAGE_BACKGROUND.backgroundImage,
+  backgroundSize: backgroundImage
+    ? "cover, cover"
+    : BOOK_PAGE_BACKGROUND.backgroundSize,
+  backgroundPosition: "center",
+  backgroundRepeat: backgroundImage ? "no-repeat, no-repeat" : "repeat, repeat, repeat",
+});
 export type EditorialData = {
   config: {
     cover: {
@@ -49,6 +72,26 @@ export type EditorialData = {
         description: string;
         image: string;
         bgVariant: "cream" | "sand";
+      }[];
+    };
+    reader: {
+      collectionImage: string;
+      overviewImage: string;
+      backgroundImage: string;
+      backgroundColor: string;
+      pageColor: string;
+      textColor: string;
+      textSize: number;
+      fontFamily: keyof typeof BOOK_FONT_FAMILIES;
+      header: string;
+      footer: string;
+      overlays: {
+        page: string;
+        text: string;
+        x: number;
+        y: number;
+        size: number;
+        bold: boolean;
       }[];
     };
     contactPage: {
@@ -95,17 +138,49 @@ type StaffPrice = {
 };
 const BookPage = forwardRef<
   HTMLDivElement,
-  { children: React.ReactNode; className?: string }
->(function BookPage({ children, className = "p-4 sm:p-6" }, ref) {
-    return (
+  {
+    children: React.ReactNode;
+    className?: string;
+    contentClassName?: string;
+    textColor: string;
+    textSize: number;
+    fontFamily: keyof typeof BOOK_FONT_FAMILIES;
+    backgroundImage: string;
+    pageColor: string;
+  }
+>(function BookPage(
+  {
+    children,
+    className = "book-reader-content-page",
+    contentClassName = "p-4 sm:p-6",
+    textColor,
+    textSize,
+    fontFamily,
+    backgroundImage,
+    pageColor,
+  },
+  ref,
+) {
+  return (
+    <div
+      ref={ref}
+      className={`book-reader-page overflow-hidden border border-[#d8d0c3] shadow-xl ${className}`}
+    >
       <div
-        ref={ref}
-        className={`overflow-hidden border border-[#d8d0c3] bg-[#faf8f3] shadow-xl ${className}`}
+        className={`h-full w-full ${contentClassName}`}
+        style={{
+          ...readerPageStyle(backgroundImage, pageColor),
+          "--book-page-text": textColor,
+          color: textColor,
+          fontFamily: BOOK_FONT_FAMILIES[fontFamily],
+          fontSize: `${textSize}px`,
+        } as React.CSSProperties}
       >
         {children}
       </div>
-    );
-  });
+    </div>
+  );
+});
 
 export default function BookReader({
   result,
@@ -221,10 +296,7 @@ export default function BookReader({
     Math.min(
       900,
       compact
-        ? Math.min(
-            viewportHeight - 24,
-            (viewportWidth - 24) * (297 / 210),
-          )
+        ? Math.min(viewportHeight - 24, (viewportWidth - 24) * (297 / 210))
         : viewportHeight - 24,
     ),
   );
@@ -308,7 +380,7 @@ export default function BookReader({
 
     if (page === 0) {
       setBookOpened(true);
-      window.requestAnimationFrame(() => flipRef.current?.pageFlip().flipNext());
+      window.requestAnimationFrame(() => flipRef.current?.pageFlip().flip(1));
       return;
     }
 
@@ -334,6 +406,65 @@ export default function BookReader({
   }, [nextPage, previousPage]);
 
   const config = editorial?.config;
+  const readerSettings = config?.reader ?? {
+    collectionImage: "",
+    overviewImage: "",
+    backgroundImage: "",
+    backgroundColor: "#fbf9f5",
+    pageColor: "#f4efe6",
+    textColor: "#000000",
+    textSize: 12,
+    fontFamily: "serif" as const,
+    header: "",
+    footer: "",
+    overlays: [],
+  };
+  const decoratePage = (pageNumber: number, content: React.ReactNode) => {
+    const current = editorialPages[pageNumber - 1];
+    const pageKey =
+      pageNumber === 0
+        ? "cover"
+        : pageNumber === lastPage
+          ? "back"
+          : current?.kind === "hero" || current?.kind === "products"
+            ? `${current.kind}:${current.category.slug}`
+            : "overview";
+    return (
+      <div className='relative h-full w-full'>
+        {content}
+        {readerSettings.header && (
+          <div className='pointer-events-none absolute left-[6%] right-[6%] top-[2%] z-30 text-center text-xs font-semibold'>
+            {readerSettings.header}
+          </div>
+        )}
+        {readerSettings.footer && (
+          <div className='pointer-events-none absolute bottom-[2%] left-[6%] right-[6%] z-30 text-center text-xs'>
+            {readerSettings.footer}
+          </div>
+        )}
+        {(readerSettings.overlays || [])
+          .filter(
+            (item) =>
+              item.page === pageKey || item.page === `page:${pageNumber}`,
+          )
+          .map((item, index) => (
+            <div
+              key={index}
+              className='pointer-events-none absolute z-30 max-w-[90%] whitespace-pre-wrap break-words'
+              style={{
+                left: `${item.x}%`,
+                top: `${item.y}%`,
+                fontSize: `${item.size}px`,
+                fontWeight: item.bold ? 700 : 400,
+                color: readerSettings.textColor,
+              }}
+            >
+              {item.text}
+            </div>
+          ))}
+      </div>
+    );
+  };
   const picture = (url: string | undefined, alt: string) =>
     url ? (
       <CatalogImage
@@ -349,12 +480,9 @@ export default function BookReader({
       </div>
     );
   const renderCover = () => (
-    <div className='relative h-full min-h-0 overflow-hidden rounded-xl bg-[#223b33] text-white'>
+    <div className='relative h-full min-h-0 overflow-hidden rounded-xl bg-[#ca9342] text-white'>
       <div className='absolute inset-y-0 left-6 right-0 overflow-hidden rounded-xl sm:left-8'>
-        {picture(
-          config?.cover.heroImage,
-          text("catalogueCover"),
-        )}
+        {picture(config?.cover.heroImage, text("catalogueCover"))}
       </div>
       <div className='absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/80' />
       <div
@@ -400,7 +528,7 @@ export default function BookReader({
     </div>
   );
   const renderBack = () => (
-    <div className='flex h-full min-h-0 flex-col bg-[#fbf9f5] p-6 text-[#1e1e1e]'>
+    <div className='flex h-full min-h-0 flex-col p-6 text-[#1e1e1e]'>
       <div className='border-b pb-3 text-xs tracking-widest'>
         GBL JUTE · {text("naturalFiberSpain")}
       </div>
@@ -453,40 +581,59 @@ export default function BookReader({
           bgVariant: "cream" as const,
         })) || [];
     return (
-      <div className='flex h-full min-h-0 flex-col bg-[#fbf9f5] p-3'>
+      <div className='flex h-full min-h-0 flex-col p-3 text-black'>
         <div className='border-b pb-2 text-[10px] uppercase tracking-widest text-[#6e563b]'>
           GBL JUTE · {text("collection").toUpperCase()}
         </div>
         <h2 className='my-3 font-display text-2xl'>{text("collections")}</h2>
-        <div className='grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-2'>
-          {blocks.slice(0, 4).map((block, index) => (
-            <article
-              key={index}
-              className={
-                "flex min-h-0 flex-col overflow-hidden " +
-                (index % 2 || block.bgVariant === "sand"
-                  ? "bg-[#f2e6d8]"
-                  : "bg-[#fbf9f5]")
-              }
-            >
-              <div className='p-3'>
-                <p className='text-[10px] font-bold text-[#1f8a4c]'>
-                  {block.titleHighlight}
-                </p>
-                <h3 className='font-display text-lg'>{block.titleRest}</h3>
-                <p className='line-clamp-3 text-[10px]'>{block.description}</p>
-              </div>
-              <div className='min-h-0 flex-1'>
-                {picture(block.image, block.titleRest)}
-              </div>
-            </article>
-          ))}
+        <div className='grid min-h-0 flex-1 grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-4'>
+          <div className='min-h-0 overflow-hidden rounded-sm'>
+            {picture(
+              readerSettings.overviewImage ||
+                editorial?.categories[0]?.image,
+              blocks[0]?.titleRest || text("collections"),
+            )}
+          </div>
+          <div className='min-h-0 overflow-hidden pr-1'>
+            {editorial?.categories.map((category) => (
+              <Link
+                key={category.slug}
+                href={`/catalogue?category=${encodeURIComponent(category.slug)}`}
+                className='flex items-center gap-3 border-b border-[#d8d0c3] py-3 first:pt-0'
+              >
+                <span className='h-11 w-11 shrink-0 overflow-hidden rounded-full bg-[#dddddb]'>
+                  {picture(
+                    category.image || category.heroSection.imageUrl,
+                    category.name,
+                  )}
+                </span>
+                <span className='min-w-0'>
+                  <span className='block font-display text-base leading-tight'>
+                    {category.name}
+                  </span>
+                  <span className='mt-1 line-clamp-2 block text-[9px] leading-relaxed text-black'>
+                    {category.description}
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+        <div className='mt-3 border-t border-black/25 pt-2 text-[9px] leading-relaxed text-black'>
+          <p className='font-semibold'>
+            {config?.cover.footerBrand || "GBL JUTE"}
+          </p>
+          <p>
+            {[config?.cover.footerAddress, config?.cover.footerEmail]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
         </div>
       </div>
     );
   };
   const renderHero = (cat: EditorialData["categories"][number]) => (
-    <div className='flex h-full min-h-0 flex-col bg-[#fbf9f5] p-4'>
+    <div className='flex h-full min-h-0 flex-col p-4'>
       <div className='border-b pb-3 text-[10px] tracking-widest text-[#6e563b]'>
         GBL JUTE · {cat.name}
       </div>
@@ -512,7 +659,7 @@ export default function BookReader({
     if (current?.kind === "hero") return renderHero(current.category);
     const pageItems = current?.kind === "products" ? current.items : [];
     return (
-      <div className='flex h-full flex-col bg-[#fbf9f5] p-3 text-[#1e1e1e]'>
+      <div className='flex h-full flex-col text-[#1e1e1e]'>
         <div className='flex items-center justify-between border-b border-[#d8d0c3] pb-3 text-[10px] uppercase tracking-widest text-[#6e563b]'>
           <span>
             GBL JUTE ·{" "}
@@ -618,7 +765,37 @@ export default function BookReader({
   };
 
   return (
-    <div className='relative h-dvh min-h-0 overflow-hidden bg-[#e9e4d7] text-[#223b33]'>
+    <div
+      className='relative h-dvh min-h-0 overflow-hidden text-[#223b33]'
+      style={{
+        backgroundColor: readerSettings.backgroundColor,
+        backgroundImage: readerSettings.backgroundImage
+          ? `url("${readerSettings.backgroundImage}")`
+          : undefined,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }}
+    >
+      <style>{`
+        .book-reader-page {
+          position: relative;
+          box-shadow: 0 12px 28px rgba(45, 32, 20, .28), inset 0 0 16px rgba(45, 32, 20, .11);
+        }
+        .book-reader-page::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          background: linear-gradient(90deg, rgba(35, 27, 18, .12), transparent 7%, transparent 93%, rgba(35, 27, 18, .1));
+        }
+        .book-reader-content-page :is(h1, h2, h3, p, span, dt, dd, a) {
+          color: var(--book-page-text) !important;
+          font-family: inherit !important;
+        }
+        .book-reader-content-page p {
+          font-size: inherit !important;
+        }
+      `}</style>
       <div className='relative h-full w-full'>
         <div className='pointer-events-none absolute inset-x-3 top-3 z-30 flex items-start justify-between gap-3'>
           <div className='pointer-events-auto flex gap-2'>
@@ -676,10 +853,33 @@ export default function BookReader({
               title={`${zoom ? "−" : "+"} ${text("zoom")}`}
               className={iconButtonClass}
             >
-              <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
-                <circle cx='10.8' cy='10.8' r='6.3' stroke='currentColor' strokeWidth='1.7' />
-                <path d='m16 16 4.5 4.5M10.8 7.8v6m-3-3h6' stroke='currentColor' strokeWidth='1.7' strokeLinecap='round' />
-                {zoom && <path d='M7.8 10.8h6' stroke='currentColor' strokeWidth='1.7' strokeLinecap='round' />}
+              <svg
+                viewBox='0 0 24 24'
+                className='h-5 w-5'
+                fill='none'
+                aria-hidden='true'
+              >
+                <circle
+                  cx='10.8'
+                  cy='10.8'
+                  r='6.3'
+                  stroke='currentColor'
+                  strokeWidth='1.7'
+                />
+                <path
+                  d='m16 16 4.5 4.5M10.8 7.8v6m-3-3h6'
+                  stroke='currentColor'
+                  strokeWidth='1.7'
+                  strokeLinecap='round'
+                />
+                {zoom && (
+                  <path
+                    d='M7.8 10.8h6'
+                    stroke='currentColor'
+                    strokeWidth='1.7'
+                    strokeLinecap='round'
+                  />
+                )}
               </svg>
             </button>
             <button
@@ -689,8 +889,19 @@ export default function BookReader({
               title={text("fullscreen")}
               className={iconButtonClass}
             >
-              <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
-                <path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
+              <svg
+                viewBox='0 0 24 24'
+                className='h-5 w-5'
+                fill='none'
+                aria-hidden='true'
+              >
+                <path
+                  d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'
+                  stroke='currentColor'
+                  strokeWidth='1.8'
+                  strokeLinecap='round'
+                  strokeLinejoin='round'
+                />
               </svg>
             </button>
             <a
@@ -702,10 +913,33 @@ export default function BookReader({
                 (category ? "?category=" + encodeURIComponent(category) : "")
               }
             >
-              <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
-                <path d='M6 3h8l4 4v14H6z' stroke='currentColor' strokeWidth='1.7' strokeLinejoin='round' />
-                <path d='M14 3v5h5M8 15h8M8 18h6' stroke='currentColor' strokeWidth='1.5' strokeLinecap='round' />
-                <text x='8' y='13' fontSize='5' fontWeight='700' fill='currentColor'>PDF</text>
+              <svg
+                viewBox='0 0 24 24'
+                className='h-5 w-5'
+                fill='none'
+                aria-hidden='true'
+              >
+                <path
+                  d='M6 3h8l4 4v14H6z'
+                  stroke='currentColor'
+                  strokeWidth='1.7'
+                  strokeLinejoin='round'
+                />
+                <path
+                  d='M14 3v5h5M8 15h8M8 18h6'
+                  stroke='currentColor'
+                  strokeWidth='1.5'
+                  strokeLinecap='round'
+                />
+                <text
+                  x='8'
+                  y='13'
+                  fontSize='5'
+                  fontWeight='700'
+                  fill='currentColor'
+                >
+                  PDF
+                </text>
               </svg>
             </a>
             {Object.keys(staffPrices).length > 0 && (
@@ -717,10 +951,33 @@ export default function BookReader({
                 title={text("staffPdf")}
                 className={`${iconButtonClass} disabled:opacity-50`}
               >
-                <svg viewBox='0 0 24 24' className='h-5 w-5' fill='none' aria-hidden='true'>
-                  <path d='M6 3h8l4 4v14H6z' stroke='currentColor' strokeWidth='1.7' strokeLinejoin='round' />
-                  <path d='M14 3v5h5M8 15h8M8 18h6' stroke='currentColor' strokeWidth='1.5' strokeLinecap='round' />
-                  <text x='8' y='13' fontSize='5' fontWeight='700' fill='currentColor'>PDF</text>
+                <svg
+                  viewBox='0 0 24 24'
+                  className='h-5 w-5'
+                  fill='none'
+                  aria-hidden='true'
+                >
+                  <path
+                    d='M6 3h8l4 4v14H6z'
+                    stroke='currentColor'
+                    strokeWidth='1.7'
+                    strokeLinejoin='round'
+                  />
+                  <path
+                    d='M14 3v5h5M8 15h8M8 18h6'
+                    stroke='currentColor'
+                    strokeWidth='1.5'
+                    strokeLinecap='round'
+                  />
+                  <text
+                    x='8'
+                    y='13'
+                    fontSize='5'
+                    fontWeight='700'
+                    fill='currentColor'
+                  >
+                    PDF
+                  </text>
                 </svg>
               </button>
             )}
@@ -736,7 +993,12 @@ export default function BookReader({
                 "&download=true"
               }
             >
-              <svg viewBox='0 0 24 24' className='h-5 w-5' fill='currentColor' aria-hidden='true'>
+              <svg
+                viewBox='0 0 24 24'
+                className='h-5 w-5'
+                fill='currentColor'
+                aria-hidden='true'
+              >
                 <path d='M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5-1h3v4h-3z' />
               </svg>
             </a>
@@ -783,150 +1045,184 @@ export default function BookReader({
             </button>
           </form>
         </div>
-        <div className='absolute inset-0 flex items-center justify-center overflow-hidden'>
-        {editorialPages.length ? (
-          <div className='relative flex h-full w-full items-center justify-center'>
-            {staticPages ? (
-              <div
-                className='mx-auto max-w-[620px]'
-                style={{ width: pageWidth, height: pageHeight }}
-              >
-                {page === 0 ? (
-                  <button
-                    type='button'
-                    onClick={openCatalogue}
-                    className='mx-auto block h-full w-full text-left'
-                    aria-label={text("openBookView")}
-                  >
-                    {renderCover()}
-                  </button>
-                ) : page === lastPage ? (
-                  renderBack()
-                ) : (
-                  <section
-                    className='h-full min-w-0 overflow-hidden rounded-xl border border-[#d8d0c3] bg-[#faf8f3] p-3 shadow-xl sm:p-6'
-                    aria-label={`${text("page")} ${page}`}
-                  >
-                    {renderPage(page)}
-                  </section>
-                )}
-              </div>
-            ) : (
-              <div
-                className={
-                  "mx-auto flex min-h-0 w-full flex-1 items-center justify-center overflow-x-auto " +
-                  (compact ? "" : zoom ? "max-w-[1320px]" : "max-w-[1120px]")
-                }
-                style={{
-                  height: pageHeight,
-                  maxWidth: compact ? pageWidth : undefined,
-                }}
-              >
+        <div className=' absolute inset-0 flex items-center justify-center overflow-hidden'>
+          {editorialPages.length ? (
+            <div className='relative flex h-full w-full items-center justify-center'>
+              {staticPages ? (
                 <div
-                  className='shrink-0 transition-transform duration-[650ms] ease-out'
+                  className='mx-auto max-w-[620px]'
                   style={{
-                    width: pageWidth * (compact ? 1 : 2),
+                    width: pageWidth,
                     height: pageHeight,
-                    transform:
-                      !compact && !bookOpened
-                        ? `translateX(-${pageWidth / 2}px)`
-                        : "translateX(0)",
+                    ...readerPageStyle(
+                      readerSettings.collectionImage,
+                      readerSettings.pageColor,
+                    ),
+                    color: readerSettings.textColor,
+                    "--book-page-text": readerSettings.textColor,
+                    fontFamily: BOOK_FONT_FAMILIES[readerSettings.fontFamily],
+                    fontSize: `${readerSettings.textSize}px`,
+                  } as React.CSSProperties}
+                >
+                  {page === 0 ? (
+                    <button
+                      type='button'
+                      onClick={openCatalogue}
+                      className='mx-auto block h-full w-full text-left'
+                      aria-label={text("openBookView")}
+                    >
+                      {decoratePage(0, renderCover())}
+                    </button>
+                  ) : page === lastPage ? (
+                    decoratePage(lastPage, renderBack())
+                  ) : (
+                    <section
+                      className='book-reader-page book-reader-content-page h-full min-w-0 overflow-hidden rounded-xl border border-[#d8d0c3] p-3 sm:p-6'
+                      aria-label={`${text("page")} ${page}`}
+                    >
+                      {decoratePage(page, renderPage(page))}
+                    </section>
+                  )}
+                </div>
+              ) : (
+                <div
+                  className={
+                    "mx-auto flex min-h-0 w-full flex-1 items-center justify-center overflow-x-auto " +
+                    (compact ? "" : zoom ? "max-w-[1320px]" : "max-w-[1120px]")
+                  }
+                  style={{
+                    height: pageHeight,
+                    maxWidth: compact ? pageWidth : undefined,
                   }}
                 >
-                  <HTMLFlipBook
-                    key={`${pageWidth}:${pageHeight}`}
-                    ref={flipRef}
-                    className='mx-auto'
-                    style={{ marginInline: "auto" }}
-                    startPage={page}
-                    size='fixed'
-                    width={pageWidth}
-                    height={pageHeight}
-                    minWidth={Math.min(240, pageWidth)}
-                    maxWidth={660}
-                    minHeight={pageHeight}
-                    maxHeight={pageHeight}
-                    drawShadow
-                    flippingTime={650}
-                    usePortrait
-                    startZIndex={0}
-                    autoSize
-                    maxShadowOpacity={0.35}
-                    showCover
-                    mobileScrollSupport={false}
-                    clickEventForward
-                    useMouseEvents
-                    swipeDistance={30}
-                    showPageCorners
-                    disableFlipByClick
-                    onFlip={(event: { data: number }) => {
-                      setPage(event.data);
-                      setBookOpened(event.data > 0);
+                  <div
+                    className='shrink-0 transition-transform duration-[650ms] ease-out'
+                    style={{
+                      width: pageWidth * (compact ? 1 : 2),
+                      height: pageHeight,
+                      transform:
+                        !compact && !bookOpened
+                          ? `translateX(-${pageWidth / 2}px)`
+                          : "translateX(0)",
                     }}
                   >
-                    <BookPage className='rounded-xl p-0'>
-                      <button
-                        type='button'
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          openCatalogue();
-                        }}
-                        className='h-full w-full text-left'
-                        aria-label={text("openBookView")}
+                    <HTMLFlipBook
+                      key={`${pageWidth}:${pageHeight}`}
+                      ref={flipRef}
+                      className='mx-auto'
+                      style={{ marginInline: "auto" }}
+                      startPage={page}
+                      size='fixed'
+                      width={pageWidth}
+                      height={pageHeight}
+                      minWidth={Math.min(240, pageWidth)}
+                      maxWidth={660}
+                      minHeight={pageHeight}
+                      maxHeight={pageHeight}
+                      drawShadow
+                      flippingTime={650}
+                      usePortrait
+                      startZIndex={0}
+                      autoSize
+                      maxShadowOpacity={0.35}
+                      showCover
+                      mobileScrollSupport={false}
+                      clickEventForward={false}
+                      useMouseEvents
+                      swipeDistance={30}
+                      showPageCorners
+                      disableFlipByClick
+                      onFlip={(event: { data: number }) => {
+                        setPage(event.data);
+                        setBookOpened(event.data > 0);
+                      }}
+                    >
+                      <BookPage
+                        className='rounded-xl'
+                        contentClassName='p-0'
+                        textColor={readerSettings.textColor}
+                        textSize={readerSettings.textSize}
+                        fontFamily={readerSettings.fontFamily}
+                        backgroundImage={readerSettings.collectionImage}
+                        pageColor={readerSettings.pageColor}
                       >
-                        {renderCover()}
-                      </button>
-                    </BookPage>
-                    {Array.from({ length: contentPageCount }, (_, index) => (
-                      <BookPage key={index + 1}>
-                        {renderPage(index + 1)}
+                        <button
+                          type='button'
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openCatalogue();
+                          }}
+                          className='h-full w-full text-left'
+                          aria-label={text("openBookView")}
+                        >
+                          {decoratePage(0, renderCover())}
+                        </button>
                       </BookPage>
-                    ))}
-                    <BookPage>{renderBack()}</BookPage>
-                  </HTMLFlipBook>
+                      {Array.from({ length: contentPageCount }, (_, index) => (
+                        <BookPage
+                          key={index + 1}
+                          textColor={readerSettings.textColor}
+                          textSize={readerSettings.textSize}
+                          fontFamily={readerSettings.fontFamily}
+                          backgroundImage={readerSettings.collectionImage}
+                          pageColor={readerSettings.pageColor}
+                        >
+                          {decoratePage(index + 1, renderPage(index + 1))}
+                        </BookPage>
+                      ))}
+                      <BookPage
+                        textColor={readerSettings.textColor}
+                        textSize={readerSettings.textSize}
+                        fontFamily={readerSettings.fontFamily}
+                        backgroundImage={readerSettings.collectionImage}
+                        pageColor={readerSettings.pageColor}
+                      >
+                        {decoratePage(lastPage, renderBack())}
+                      </BookPage>
+                    </HTMLFlipBook>
+                  </div>
                 </div>
-              </div>
-            )}
-            <nav
-              className='pointer-events-none absolute inset-y-0 left-0 right-0 z-20 flex items-center justify-between px-2 sm:px-4'
-              aria-label={text("pages")}
-            >
-              <button
-                type='button'
-                className='pointer-events-auto rounded-full border border-[#223b33]/30 bg-[#fbf9f5]/90 px-3 py-3 shadow-lg transition hover:bg-white disabled:opacity-40 sm:px-4'
-                aria-label={text("previous")}
-                onClick={previousPage}
-                disabled={page === 0}
+              )}
+              <nav
+                className='pointer-events-none absolute inset-y-0 left-0 right-0 z-20 flex items-center justify-between px-2 sm:px-4'
+                aria-label={text("pages")}
               >
-                <span aria-hidden='true'>←</span>
-              </button>
-              <span className='sr-only' aria-live='polite'>
-                {page === 0
-                  ? text("cover")
-                  : page === lastPage
-                    ? text("backCover")
-                    : !compact &&
-                        page === lastVisiblePage &&
-                        contentPageCount % 2 === 1
-                      ? `${page} / ${contentPageCount} · ${text("backCover")}`
-                      : `${page}${!compact && page + 1 <= contentPageCount ? `–${page + 1}` : ""} / ${contentPageCount}`}
-              </span>
-              <button
-                type='button'
-                className='pointer-events-auto rounded-full border border-[#223b33]/30 bg-[#fbf9f5]/90 px-3 py-3 shadow-lg transition hover:bg-white disabled:opacity-40 sm:px-4'
-                aria-label={text("next")}
-                onClick={nextPage}
-                disabled={page >= lastVisiblePage}
-              >
-                <span aria-hidden='true'>→</span>
-              </button>
-            </nav>
-          </div>
-        ) : (
-          <div className='rounded bg-white p-16 text-center'>
-            {text("noPublishedProducts")}
-          </div>
-        )}
+                <button
+                  type='button'
+                  className='pointer-events-auto rounded-full border border-[#223b33]/30 bg-[#fbf9f5]/90 px-3 py-3 shadow-lg transition hover:bg-white disabled:opacity-40 sm:px-4'
+                  aria-label={text("previous")}
+                  onClick={previousPage}
+                  disabled={page === 0}
+                >
+                  <span aria-hidden='true'>←</span>
+                </button>
+                <span className='sr-only' aria-live='polite'>
+                  {page === 0
+                    ? text("cover")
+                    : page === lastPage
+                      ? text("backCover")
+                      : !compact &&
+                          page === lastVisiblePage &&
+                          contentPageCount % 2 === 1
+                        ? `${page} / ${contentPageCount} · ${text("backCover")}`
+                        : `${page}${!compact && page + 1 <= contentPageCount ? `–${page + 1}` : ""} / ${contentPageCount}`}
+                </span>
+                <button
+                  type='button'
+                  className='pointer-events-auto rounded-full border border-[#223b33]/30 bg-[#fbf9f5]/90 px-3 py-3 shadow-lg transition hover:bg-white disabled:opacity-40 sm:px-4'
+                  aria-label={text("next")}
+                  onClick={nextPage}
+                  disabled={page >= lastVisiblePage}
+                >
+                  <span aria-hidden='true'>→</span>
+                </button>
+              </nav>
+            </div>
+          ) : (
+            <div className='rounded bg-white p-16 text-center'>
+              {text("noPublishedProducts")}
+            </div>
+          )}
         </div>
         {!editorial && result.page * result.limit < result.total && (
           <p className='absolute bottom-3 right-3 z-30 rounded-lg bg-[#fbf9f5]/90 p-2 text-sm shadow'>

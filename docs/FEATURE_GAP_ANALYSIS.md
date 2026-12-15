@@ -90,3 +90,15 @@ Product records already store `images` as an array of image objects and variants
 ## Product form identity and media selection (2026-12-12)
 
 The form previously generated a slug only while blank, so editing the title after the first keystroke left a stale slug. New variants copied the same default SKU. The item-code API was called only by a manual button. Product image upload and URL entry were separate controls, and the uploader remounted image rows in a scrollable Outlet. Product SEO inputs were already optional in validation but appeared as a full required-looking section. The backend product model had only a product-level item code and no persisted variant item code/slug fields.
+# Book view editor update (2026-12-15)
+
+Follow-up: the admin editor now also supports a separate background color and uploaded image around the book. The reader removes a hardcoded red background override, adds paper-edge shading, and sends the cover click explicitly to page 1 (overview). These live reader effects are separate from PDF output.
+
+The overview picture now has a distinct `reader.overviewImage`. Older saved overview-block images are used only as a read-time fallback when that new field is absent. Reader page backgrounds and the surrounding background do not supply the overview picture. The Book view editor owns reader appearance; the editorial template no longer offers a duplicate reader appearance form.
+
+Reader rendering fix: `page-flip` replaces the outer page element's inline `cssText` during rendering, which discarded the configured page colour and background image. The configured visual style now lives on a full-size inner page surface, while the flip library controls only the outer element.
+
+The repository uses a Next.js public frontend, Vite/React admin, Express API, and Mongoose settings. The existing editorial catalogue already provided cover, overview, category hero and contact content, plus reader font, text colour, size and an uploaded image. It did not provide a dedicated admin menu, full background colour, shared header/footer, or positioned text. This increment extends the existing settings record and `/catalogue/config` endpoint; no collection migration or paid service is required. Existing catalogue and PDF routes remain in place.
+
+The new editor controls live book page color, an uploaded page background image, common header/footer and draggable per-page text. The area around the book inherits the website's `bg-canvas` color. Product data and the existing editorial text remain managed by their existing screens. The server PDF renderer does not yet reproduce the new positioned overlays or the reader background; PDF parity is a separate follow-up and should be tested before claiming it.
+

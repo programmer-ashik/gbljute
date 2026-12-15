@@ -27,9 +27,23 @@ const imageField = z.string().trim().max(2048).refine(
   value => !value || /^https:\/\//.test(value) || isCatalogueTemplateImagePath(value),
   "Use an HTTPS image URL or an uploaded template image",
 );
+const hexColorField = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit hex color");
 const configSchema = z.object({
   cover: z.object({ yearLabel: textField, mainTitle: textField, subtitle: textField, heroImage: imageField, leftDecorImage: imageField, rightDecorImage: imageField, footerBrand: textField, footerEmail: textField, footerAddress: textField }).strict(),
   overview: z.object({ blocks: z.array(z.object({ titleHighlight: textField, titleRest: textField, description: textField, image: imageField, bgVariant: z.enum(["cream", "sand"]) }).strict()).max(4) }).strict(),
+  reader: z.object({
+    collectionImage: imageField,
+    overviewImage: imageField,
+    backgroundImage: imageField,
+    backgroundColor: hexColorField,
+    pageColor: hexColorField,
+    textColor: hexColorField,
+    textSize: z.number().int().min(10).max(24),
+    fontFamily: z.enum(["serif", "sans", "mono"]),
+    header: textField,
+    footer: textField,
+    overlays: z.array(z.object({ page: z.string().min(1).max(120), text: textField, x: z.number().min(0).max(100), y: z.number().min(0).max(100), size: z.number().int().min(8).max(48), bold: z.boolean() }).strict()).max(100),
+  }).strict(),
   contactPage: z.object({ title: textField, subtitle: textField, email: textField, phone: textField, website: textField, address: textField, secondaryInfo: textField, bannerImage: imageField }).strict(),
 }).strict();
 const router = Router();

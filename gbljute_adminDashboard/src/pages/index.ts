@@ -21,4 +21,5 @@ export { TemplatesPage } from './TemplatesPage';
 export { QuotationsPage } from './QuotationsPage';
 export { QuotationTemplatePage } from './QuotationTemplatePage';
 export { FrontTemplatesPage } from './FrontTemplatesPage';
+export { BookViewSettingsPage } from './BookViewSettingsPage';
 export { ImportCostPage } from './ImportCostPage';

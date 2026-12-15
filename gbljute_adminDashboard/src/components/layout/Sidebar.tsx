@@ -13,6 +13,7 @@ const navGroups = [
       { to: "/products", label: "Products" },
       { to: "/templates", label: "Templates" },
       { to: "/front-templates", label: "Front templates" },
+      { to: "/book-view", label: "Book view editor" },
     ],
   },
   {

@@ -14,7 +14,12 @@ export async function readEditorialConfig(): Promise<ICatalogueSettings> {
     defaults.contactPage.title = row.cataloguePdfTemplate.backTitle || defaults.contactPage.title;
     defaults.contactPage.subtitle = row.cataloguePdfTemplate.backText || defaults.contactPage.subtitle;
   }
-  return { cover: { ...defaults.cover, ...current?.cover }, overview: { blocks: current?.overview?.blocks ?? defaults.overview.blocks }, contactPage: { ...defaults.contactPage, ...current?.contactPage } };
+  return {
+    cover: { ...defaults.cover, ...current?.cover },
+    overview: { blocks: current?.overview?.blocks ?? defaults.overview.blocks },
+    reader: { ...defaults.reader, ...current?.reader, overviewImage: current?.reader?.overviewImage ?? current?.overview?.blocks?.[0]?.image ?? "" },
+    contactPage: { ...defaults.contactPage, ...current?.contactPage },
+  };
 }
 
 export async function updateEditorialConfig(value: ICatalogueSettings, userId?: string) {
