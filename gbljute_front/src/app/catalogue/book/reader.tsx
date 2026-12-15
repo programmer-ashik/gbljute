@@ -28,7 +28,7 @@ import type {
   CatalogueTemplate,
 } from "@/lib/familyCatalogue";
 
-const ITEMS_PER_PAGE = 4;
+const ITEMS_PER_PAGE = 1;
 const BOOK_FONT_FAMILIES = {
   serif: 'Georgia, "Times New Roman", serif',
   sans: "Arial, Helvetica, sans-serif",
@@ -262,7 +262,7 @@ export default function BookReader({
               enabled: true,
             },
           },
-          items: items.slice(index * 4, index * 4 + 4),
+          items: items.slice(index, index + ITEMS_PER_PAGE),
         }),
       );
     const pages: EditorialPage[] = [{ kind: "overview" }];
@@ -275,11 +275,11 @@ export default function BookReader({
             : [{ product }],
         );
       if (cat.heroSection.enabled) pages.push({ kind: "hero", category: cat });
-      for (let index = 0; index < catItems.length; index += 4)
+      for (let index = 0; index < catItems.length; index += ITEMS_PER_PAGE)
         pages.push({
           kind: "products",
           category: cat,
-          items: catItems.slice(index, index + 4),
+          items: catItems.slice(index, index + ITEMS_PER_PAGE),
         });
     }
     return pages;
@@ -657,110 +657,61 @@ export default function BookReader({
     const current = editorialPages[pageNumber - 1];
     if (current?.kind === "overview") return renderOverview();
     if (current?.kind === "hero") return renderHero(current.category);
-    const pageItems = current?.kind === "products" ? current.items : [];
+    const pageItem = current?.kind === "products" ? current.items[0] : undefined;
+    if (!pageItem) return null;
+    const { product, variant } = pageItem;
+    const price = variant && staffPrices[variant.sku];
+    const images = [...new Set([
+      ...(variant?.images || []),
+      variant?.image,
+      ...(product.images || []),
+      product.image,
+    ].filter((url): url is string => Boolean(url)))].slice(0, 3);
+    const productHref = variant?.sku
+      ? "/catalogue/variants/" + encodeURIComponent(variant.sku)
+      : "/products/" + encodeURIComponent(product.id);
+    const dimensions = [variant?.widthCm, variant?.heightCm, variant?.depthCm]
+      .filter((value) => value != null)
+      .join(" × ");
     return (
-      <div className='flex h-full flex-col text-[#1e1e1e]'>
-        <div className='flex items-center justify-between border-b border-[#d8d0c3] pb-3 text-[10px] uppercase tracking-widest text-[#6e563b]'>
-          <span>
-            GBL JUTE ·{" "}
-            {current?.kind === "products"
-              ? current.category.name
-              : text("collection")}
-          </span>
-          <span>
-            {pageNumber} / {contentPageCount}
-          </span>
+      <article className='flex h-full min-h-0 flex-col text-[#1e1e1e]'>
+        <div className='flex shrink-0 items-start justify-between border-b border-[#6e563b]/50 pb-2 text-[10px] uppercase tracking-[0.16em]'>
+          <div>
+            <span className='block font-display text-xl font-semibold tracking-normal sm:text-2xl'>GBL JUTE</span>
+            <span className='block text-[8px]'>{text("naturalFiberSpain")}</span>
+          </div>
+          <span>{product.itemCode || variant?.sku || `${pageNumber} / ${contentPageCount}`}</span>
         </div>
-        <div className='grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-2 p-3'>
-          {pageItems.map(({ product, variant }, index) => {
-            const price = variant && staffPrices[variant.sku];
-            const photo = variant?.image || product.image;
-            const productHref = variant?.sku
-              ? "/catalogue/variants/" + encodeURIComponent(variant.sku)
-              : "/products/" + encodeURIComponent(product.id);
-            return (
-              <article
-                key={`${product.id}:${variant?.sku || index}`}
-                className='flex min-h-0 min-w-0 flex-col overflow-hidden border border-[#e4ddd2] bg-white'
-              >
-                {/* image */}
-                <div className='h-[90px] shrink-0 bg-[#ede6dd] sm:h-[115px] lg:h-[135px]'>
-                  {photo ? (
-                    <Link
-                      href={productHref}
-                      aria-label={`${text("viewDetails")}: ${product.name}`}
-                      className='block h-full w-full'
-                    >
-                      <CatalogImage
-                        src={photo}
-                        alt={product.name}
-                        width={300}
-                        height={370}
-                        className='h-full w-full object-contain'
-                      />
-                    </Link>
-                  ) : (
-                    picture(undefined, product.name)
-                  )}
-                </div>
-                <div className='min-h-0 min-w-0 p-2 sm:p-3'>
-                  <p className='text-[9px] font-bold uppercase tracking-wider text-[#1f8a4c]'>
-                    {product.itemCode || current?.category.name}
-                  </p>
-                  <h3
-                    title={product.name}
-                    className='truncate whitespace-nowrap font-display text-sm leading-tight sm:text-base'
-                  >
-                    {product.name}
-                  </h3>
-                  <p className='mt-1 break-words text-[10px] font-semibold '>
-                    SKU: {variant?.sku || "—"}
-                  </p>
-                  {variant?.size && (
-                    <p className='text-[10px]'>
-                      {text("size")}: {variant.size}
-                    </p>
-                  )}
-                  {variant?.color && (
-                    <p className='text-[10px]'>
-                      {text("color")}: {variant.color}
-                    </p>
-                  )}
-                  {(variant?.widthCm || variant?.heightCm) && (
-                    <p className='text-[10px]'>
-                      {text("dimensions")}:{" "}
-                      {[variant.widthCm, variant.heightCm, variant.depthCm]
-                        .filter((value) => value != null)
-                        .join(" × ")}{" "}
-                      cm
-                    </p>
-                  )}
-                  {product.materials && (
-                    <p className='line-clamp-1 text-[10px]'>
-                      {text("material")}: {product.materials}
-                      {variant?.attributes?.lamination
-                        ? ` (${variant.attributes.lamination})`
-                        : ""}
-                    </p>
-                  )}
-                  {price && (
-                    <p className='text-[10px] font-semibold'>
-                      {new Intl.NumberFormat(LOCALE_INTL[language], {
-                        style: "currency",
-                        currency: "EUR",
-                      }).format(price.price)}{" "}
-                      · {price.priceCode}
-                    </p>
-                  )}
-                </div>
-              </article>
-            );
+        <div className='relative my-2 min-h-0 flex-1'>
+          <div className='absolute left-0 top-2 z-10 max-w-[40%] text-[11px] uppercase leading-tight tracking-widest sm:text-base'>
+            GBL JUTE<br />{text("collection")}
+          </div>
+          <Link href={productHref} aria-label={`${text("viewDetails")}: ${product.name}`} className='absolute inset-y-[5%] left-[15%] right-0 block overflow-hidden bg-[#ede6dd]'>
+            {images[0] ? <CatalogImage src={images[0]} alt={product.name} fill sizes='(max-width: 640px) 70vw, 420px' className='object-contain' /> : picture(undefined, product.name)}
+          </Link>
+          {product.customizable && <div className='absolute right-2 top-0 z-10 max-w-[42%] border border-[#6e563b]/50 bg-[#fbf9f5]/95 px-2 py-2 text-center text-[9px] font-semibold uppercase tracking-wider sm:text-xs'>Customization<br />available</div>}
+          {[1, 2].map((slot) => {
+            const detailImage = images[slot] || images[0];
+            const isCrop = !images[slot];
+            return <div key={slot} className={`absolute z-10 w-[32%] ${slot === 1 ? 'bottom-[11%] left-0 h-[32%]' : 'bottom-[1%] right-[3%] h-[28%]'}`}>
+              <Link href={productHref} aria-label={`${text("viewDetails")}: ${product.name} detail ${slot}`} className='relative block h-full w-full overflow-hidden border-2 border-[#6e563b] bg-[#f4efe6] shadow-md'>
+                {detailImage ? <CatalogImage src={detailImage} alt={`${product.name} ${isCrop ? 'detail crop' : 'detail'} ${slot}`} fill sizes='(max-width: 640px) 30vw, 160px' className={isCrop ? `scale-150 object-cover ${slot === 1 ? 'object-left' : 'object-right'}` : 'object-cover'} /> : <span className='flex h-full items-center justify-center p-2 text-center text-[9px]'>Detail photo unavailable</span>}
+              </Link>
+              <span className='block bg-[#fbf9f5]/90 text-[9px] uppercase tracking-wider'>{isCrop ? 'Detail crop' : 'Detail'} {slot}/2</span>
+            </div>;
           })}
         </div>
+        <dl className='shrink-0 border-t border-[#6e563b]/50 text-[10px] uppercase leading-tight sm:text-xs'>
+          <div className='grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] gap-2 border-b border-[#6e563b]/40 py-1.5'><dt className='min-w-0 break-words'>Product</dt><dd className='min-w-0 break-words font-semibold'>{variant?.title || product.name}</dd></div>
+          <div className='grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] gap-2 border-b border-[#6e563b]/40 py-1.5'><dt className='min-w-0 break-words'>SKU</dt><dd className='min-w-0 break-all'>{variant?.sku || product.itemCode || '—'}</dd></div>
+          {dimensions && <div className='grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] gap-2 border-b border-[#6e563b]/40 py-1.5'><dt className='min-w-0 break-words'>{text("dimensions")}</dt><dd className='min-w-0 break-words'>{dimensions} cm</dd></div>}
+          {(variant?.size || variant?.color || product.materials) && <div className='grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] gap-2 border-b border-[#6e563b]/40 py-1.5'><dt className='min-w-0 break-words'>{text("material")}</dt><dd className='min-w-0 break-words'>{[product.materials, variant?.size, variant?.color].filter(Boolean).join(' · ')}</dd></div>}
+          {price && <div className='grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] gap-2 py-1.5'><dt className='min-w-0'>EUR</dt><dd className='min-w-0 break-words'>{new Intl.NumberFormat(LOCALE_INTL[language], { style: 'currency', currency: 'EUR' }).format(price.price)} · {price.priceCode}</dd></div>}
+        </dl>
         <div className='pt-2 text-right text-[8px] tracking-widest text-[#baa997]'>
-          GBL JUTE / {text("naturalFiberSpain")}
+          {pageNumber} / {contentPageCount} · GBL JUTE
         </div>
-      </div>
+      </article>
     );
   };
 
