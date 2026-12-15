@@ -686,7 +686,7 @@ export default function BookReader({
           <div className='absolute left-0 top-2 z-10 max-w-[40%] text-[11px] uppercase leading-tight tracking-widest sm:text-base'>
             GBL JUTE<br />{text("collection")}
           </div>
-          <Link href={productHref} aria-label={`${text("viewDetails")}: ${product.name}`} className='absolute inset-y-[5%] left-[15%] right-0 block overflow-hidden bg-[#ede6dd]'>
+          <Link href={productHref} aria-label={`${text("viewDetails")}: ${product.name}`} className='absolute inset-y-[5%] left-[15%] right-0 block overflow-hidden'>
             {images[0] ? <CatalogImage src={images[0]} alt={product.name} fill sizes='(max-width: 640px) 70vw, 420px' className='object-contain' /> : picture(undefined, product.name)}
           </Link>
           {product.customizable && <div className='absolute right-2 top-0 z-10 max-w-[42%] border border-[#6e563b]/50 bg-[#fbf9f5]/95 px-2 py-2 text-center text-[9px] font-semibold uppercase tracking-wider sm:text-xs'>Customization<br />available</div>}
@@ -694,10 +694,10 @@ export default function BookReader({
             const detailImage = images[slot] || images[0];
             const isCrop = !images[slot];
             return <div key={slot} className={`absolute z-10 w-[32%] ${slot === 1 ? 'bottom-[11%] left-0 h-[32%]' : 'bottom-[1%] right-[3%] h-[28%]'}`}>
-              <Link href={productHref} aria-label={`${text("viewDetails")}: ${product.name} detail ${slot}`} className='relative block h-full w-full overflow-hidden border-2 border-[#6e563b] bg-[#f4efe6] shadow-md'>
+              <Link href={productHref} aria-label={`${text("viewDetails")}: ${product.name} detail ${slot}`} className='relative block h-full w-full overflow-hidden border-2 border-[#6e563b] shadow-md'>
                 {detailImage ? <CatalogImage src={detailImage} alt={`${product.name} ${isCrop ? 'detail crop' : 'detail'} ${slot}`} fill sizes='(max-width: 640px) 30vw, 160px' className={isCrop ? `scale-150 object-cover ${slot === 1 ? 'object-left' : 'object-right'}` : 'object-cover'} /> : <span className='flex h-full items-center justify-center p-2 text-center text-[9px]'>Detail photo unavailable</span>}
               </Link>
-              <span className='block bg-[#fbf9f5]/90 text-[9px] uppercase tracking-wider'>{isCrop ? 'Detail crop' : 'Detail'} {slot}/2</span>
+              <span className='block text-[9px] uppercase tracking-wider'>{isCrop ? 'Detail crop' : 'Detail'} {slot}/2</span>
             </div>;
           })}
         </div>
