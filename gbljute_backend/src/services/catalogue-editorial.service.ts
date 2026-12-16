@@ -32,36 +32,32 @@ export async function readEditorialPages(language: SupportedLocale, category?: s
   const query = { sort: 'name' as const, page: 1, limit: 60, ...(category ? { category } : {}) };
   const first = await readCatalogue(query, language);
   if (category && !first.categories.some(row => row.slug === category)) throw new ApiError(404, 'Category not found');
-  const products = [...first.data];
+  const catalogueProducts = [...first.data];
   for (let page = 2; page <= Math.ceil(first.total / 60); page++) {
     const next = await readCatalogue({ ...query, page }, language, undefined, false);
-    products.push(...next.data);
+    catalogueProducts.push(...next.data);
   }
-  const productIds = [...new Set(products.map(product => product.category).filter((slug): slug is string => Boolean(slug)))];
-  const familySlugs = first.categories.filter(row => row.family === row.slug).map(row => row.slug);
-  const requestedSlugs = category ? [category] : familySlugs;
-  const parentRows = category ? [] : await Category.find({ parentCategory: null, isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations parentCategory').lean();
-  const allCategorySlugs = [...new Set([...productIds, ...requestedSlugs, ...parentRows.map(row => row.slug)])];
-  const rows = await Category.find({ slug: { $in: allCategorySlugs }, isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations parentCategory').lean();
+  const rows = await Category.find({ isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations parentCategory').lean();
+  const byId = new Map(rows.map(row => [String(row._id), row]));
   const bySlug = new Map(rows.map(row => [row.slug, row]));
-  const categoryRefs = first.categories.filter(row => productIds.includes(row.slug));
-  const familyOrder = new Map(first.categories.filter(row => row.family === row.slug).map((row, index) => [row.slug, index]));
-  const categories = categoryRefs.map(row => {
-    const db = bySlug.get(row.slug);
-    return { _id: String(db?._id || ''), slug: row.slug, name: db?.name || row.name, description: db?.translations?.[language]?.description || db?.description || '', image: db?.image || '',
-      heroSection: db?.heroSection ? { title: db.heroSection.title ?? '', subtitle: db.heroSection.subtitle ?? '', description: db.heroSection.description ?? '', imageUrl: db.heroSection.imageUrl || db.image || '', enabled: db.heroSection.enabled !== false } : { title: db?.name || row.name, subtitle: '', description: db?.description || '', imageUrl: db?.image || '', enabled: true },
-      family: row.family, sortOrder: db?.sortOrder ?? 0 };
-  }).sort((a,b) => (familyOrder.get(a.family ?? '') ?? 999) - (familyOrder.get(b.family ?? '') ?? 999) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  const rootSlugFor = (slug?: string) => {
+    let node = slug ? bySlug.get(slug) : undefined;
+    const seen = new Set<string>();
+    while (node?.parentCategory && !seen.has(String(node._id))) {
+      seen.add(String(node._id));
+      node = byId.get(String(node.parentCategory));
+    }
+    return node && !node.parentCategory ? node.slug : undefined;
+  };
+  const products = catalogueProducts.map(product => ({ ...product, bookCategory: rootSlugFor(product.category) ?? product.family ?? product.category }));
+  const usedRoots = new Set(products.map(product => product.bookCategory).filter((slug): slug is string => Boolean(slug)));
+  const categories = rows.filter(row => !row.parentCategory && usedRoots.has(row.slug)).map(row => ({
+    _id: String(row._id), slug: row.slug, name: row.translations?.[language]?.name || row.name,
+    description: row.translations?.[language]?.description || row.description || '', image: row.image || '',
+    heroSection: row.heroSection ? { title: row.heroSection.title ?? '', subtitle: row.heroSection.subtitle ?? '', description: row.heroSection.description ?? '', imageUrl: row.heroSection.imageUrl || row.image || '', enabled: row.heroSection.enabled !== false } : { title: row.name, subtitle: '', description: row.description || '', imageUrl: row.image || '', enabled: true },
+    sortOrder: row.sortOrder ?? 0,
+  })).sort((a,b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   if (category) {
-    const requested = bySlug.get(category);
-    const parent = requested?.parentCategory
-      ? await Category.findById(requested.parentCategory).select('slug name description image heroSection sortOrder translations').lean()
-      : requested;
-    const selected = parent
-      ? { name: parent.translations?.[language]?.name || parent.name, description: parent.description, image: parent.image || '', heroSection: parent.heroSection ? { title: parent.heroSection.title ?? '', subtitle: parent.heroSection.subtitle ?? '', description: parent.heroSection.description ?? '', imageUrl: parent.heroSection.imageUrl || parent.image || '', enabled: parent.heroSection.enabled !== false } : { title: parent.name, subtitle: '', description: parent.description || '', imageUrl: parent.image || '', enabled: true } }
-      : categories[0];
-    config.cover.mainTitle = selected?.heroSection.title ?? config.cover.mainTitle;
-    config.cover.heroImage = selected?.heroSection.imageUrl || selected?.image || config.cover.heroImage;
     config.overview.blocks = [];
   }
   return { config, categories, products, total: first.total };

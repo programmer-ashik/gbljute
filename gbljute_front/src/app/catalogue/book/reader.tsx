@@ -302,7 +302,7 @@ export default function BookReader({
     const placed = new Set<string>();
     for (const cat of editorial.categories) {
       const matching = products.filter(
-        (product) => product.category === cat.slug,
+        (product) => (product.bookCategory ?? product.family ?? product.category) === cat.slug,
       );
       matching.forEach((product) => placed.add(product.id));
       const catItems = matching.flatMap(productItems);

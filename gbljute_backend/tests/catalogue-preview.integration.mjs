@@ -53,7 +53,7 @@ test('additive 20-product seed and catalogue PDF on disposable MongoDB', { timeo
     };
     const full = await render();
     assert.match(full.toString('latin1'), /^%PDF-/);
-    assert.equal((full.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length, 8);
+    assert.equal((full.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length, 6);
     if (process.env.CATALOGUE_PREVIEW_OUTPUT) writeFileSync(process.env.CATALOGUE_PREVIEW_OUTPUT, full);
     const rugs = await render('rugs');
     assert.equal((rugs.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length, 4);
@@ -64,25 +64,35 @@ test('additive 20-product seed and catalogue PDF on disposable MongoDB', { timeo
     const { buildEditorialHtml } = await import('../dist/services/catalogue-editorial-html.service.js');
     const { renderEditorialPdf } = await import('../dist/services/catalogue-editorial-pdf.service.js');
     const bagCategory = await Category.findOne({ slug: 'bags' });
+    await Category.updateOne({ _id: bagCategory._id }, { $set: { heroSection: { title: 'Bags Cover', subtitle: '', description: '', imageUrl: '', enabled: true } } });
     const subcategory = await Category.create({ name: 'Drawstring Bags', slug: 'drawstring-bags', parentCategory: bagCategory._id,
       heroSection: { title: 'Drawstring Bags', subtitle: 'New section', description: 'Fixture hero', imageUrl: '', enabled: true } });
+    const childCategory = await Category.create({ name: 'Small Drawstring Bags', slug: 'small-drawstring-bags', parentCategory: subcategory._id });
     await Product.updateOne({ 'variants.sku': 'TEST-BAG-001' }, { $set: { subcategory: subcategory._id } });
+    await Product.updateOne({ 'variants.sku': 'TEST-BAG-002' }, { $set: { subcategory: childCategory._id } });
     const editorial = await readEditorialPages('en');
     assert.equal(editorial.total, 20);
-    assert.ok(editorial.categories.some(row => row.slug === 'drawstring-bags' && row.heroSection.title === 'Drawstring Bags'));
+    assert.ok(editorial.categories.some(row => row.slug === 'bags' && row.heroSection.title === 'Bags Cover'));
+    assert.ok(editorial.categories.every(row => row.slug !== 'drawstring-bags' && row.slug !== 'small-drawstring-bags'));
+    assert.equal(editorial.products.filter(row => row.bookCategory === 'bags').length, 4);
+    assert.deepEqual(editorial.products.filter(row => ['TEST-BAG-001', 'TEST-BAG-002'].some(sku => row.variants.some(variant => variant.sku === sku))).map(row => row.bookCategory), ['bags', 'bags']);
     const html = buildEditorialHtml(editorial);
     assert.ok(html.indexOf('class="sheet hero"') < html.indexOf('TEST-BAG-001'));
     assert.doesNotMatch(html, /priceCode|P-\d{5}/);
     const updated = await updateEditorialConfig({ ...editorial.config, cover: { ...editorial.config.cover, mainTitle: 'Fixture Collection' } });
     assert.equal(updated.cover.mainTitle, 'Fixture Collection');
-    const selected = await readEditorialPages('en', 'drawstring-bags');
-    assert.equal(selected.total, 1);
-    assert.equal(selected.config.cover.mainTitle, 'Drawstring Bags');
+    const selected = await readEditorialPages('en', 'bags');
+    assert.equal(selected.total, 4);
+    assert.equal(selected.categories.length, 1);
+    assert.equal(selected.categories[0].slug, 'bags');
+    assert.equal(selected.products.filter(row => row.bookCategory === 'bags').length, 4);
+    assert.equal((buildEditorialHtml(selected).match(/class="sheet hero"/g) ?? []).length, 1);
+    assert.equal(selected.config.cover.mainTitle, 'Fixture Collection');
     await Category.updateOne({ _id: bagCategory._id }, { $set: { 'translations.es.name': 'Bolsos' } });
-    const localized = await readEditorialPages('es', 'drawstring-bags');
-    assert.equal(localized.config.cover.mainTitle, 'Bolsos');
+    const localized = await readEditorialPages('es', 'bags');
+    assert.equal(localized.categories[0].name, 'Bolsos');
     if (process.env.CHROME_EXECUTABLE_PATH) {
-      const printable = await renderEditorialPdf('en', 'drawstring-bags');
+      const printable = await renderEditorialPdf('en', 'bags');
       assert.match(printable.toString('latin1'), /^%PDF-/);
       assert.equal((printable.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length, 5);
     }
