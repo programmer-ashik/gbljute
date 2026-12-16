@@ -86,7 +86,6 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
   { timestamps: true },
 );
 
-categorySchema.index({ slug: 1 }, { unique: true });
 categorySchema.index({ itemCodePrefix: 1 }, { unique: true, sparse: true });
 categorySchema.index({ parentCategory: 1, isActive: 1 });
 categorySchema.index({ isActive: 1, deletedAt: 1 });

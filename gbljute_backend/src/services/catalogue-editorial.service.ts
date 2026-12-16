@@ -44,15 +44,14 @@ export async function readEditorialPages(language: SupportedLocale, category?: s
   const allCategorySlugs = [...new Set([...productIds, ...requestedSlugs, ...parentRows.map(row => row.slug)])];
   const rows = await Category.find({ slug: { $in: allCategorySlugs }, isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations parentCategory').lean();
   const bySlug = new Map(rows.map(row => [row.slug, row]));
-  const categoryRefs = category
-    ? first.categories.filter(row => row.slug === category)
-    : parentRows.map(row => ({ slug: row.slug, name: row.name, family: row.slug }));
+  const categoryRefs = first.categories.filter(row => productIds.includes(row.slug));
+  const familyOrder = new Map(first.categories.filter(row => row.family === row.slug).map((row, index) => [row.slug, index]));
   const categories = categoryRefs.map(row => {
     const db = bySlug.get(row.slug);
     return { _id: String(db?._id || ''), slug: row.slug, name: db?.name || row.name, description: db?.translations?.[language]?.description || db?.description || '', image: db?.image || '',
       heroSection: db?.heroSection ? { title: db.heroSection.title || db.name || row.name, subtitle: db.heroSection.subtitle || '', description: db.heroSection.description || db.description || '', imageUrl: db.heroSection.imageUrl || db.image || '', enabled: db.heroSection.enabled !== false } : { title: db?.name || row.name, subtitle: '', description: db?.description || '', imageUrl: db?.image || '', enabled: true },
-      sortOrder: db?.sortOrder ?? 0 };
-  }).sort((a,b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+      family: row.family, sortOrder: db?.sortOrder ?? 0 };
+  }).sort((a,b) => (familyOrder.get(a.family ?? '') ?? 999) - (familyOrder.get(b.family ?? '') ?? 999) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   if (category) {
     const requested = bySlug.get(category);
     const parent = requested?.parentCategory
