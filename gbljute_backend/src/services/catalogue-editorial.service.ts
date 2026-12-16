@@ -58,7 +58,7 @@ export async function readEditorialPages(language: SupportedLocale, category?: s
       ? await Category.findById(requested.parentCategory).select('slug name description image heroSection sortOrder translations').lean()
       : requested;
     const selected = parent
-      ? { name: parent.name, description: parent.description, image: parent.image || '', heroSection: parent.heroSection ? { title: parent.heroSection.title || parent.name, subtitle: parent.heroSection.subtitle || '', description: parent.heroSection.description || parent.description || '', imageUrl: parent.heroSection.imageUrl || parent.image || '', enabled: parent.heroSection.enabled !== false } : { title: parent.name, subtitle: '', description: parent.description || '', imageUrl: parent.image || '', enabled: true } }
+      ? { name: parent.translations?.[language]?.name || parent.name, description: parent.description, image: parent.image || '', heroSection: parent.heroSection ? { title: parent.heroSection.title || parent.name, subtitle: parent.heroSection.subtitle || '', description: parent.heroSection.description || parent.description || '', imageUrl: parent.heroSection.imageUrl || parent.image || '', enabled: parent.heroSection.enabled !== false } : { title: parent.name, subtitle: '', description: parent.description || '', imageUrl: parent.image || '', enabled: true } }
       : categories[0];
     config.cover.mainTitle = selected?.name || config.cover.mainTitle;
     config.cover.heroImage = selected?.heroSection.imageUrl || selected?.image || config.cover.heroImage;

@@ -19,6 +19,17 @@ export type CatalogueTemplate = {
   backTitle: string; backText: string; backContactLine: string; backLinkLabel: string;
   selectedCategories: string[]; accentColor: string;
 };
+export type CategoryTreeNode = { slug: string; name: string; children?: CategoryTreeNode[] };
+export async function categoryTreeFetch(): Promise<CategoryTreeNode[] | null> {
+  try {
+    const language = await getRequestLanguage();
+    const response = await fetch(SERVER_API_BASE_URL + '/categories/tree',
+      { cache: 'no-store', headers: { 'x-language': language } });
+    if (!response.ok) return null;
+    const payload = await response.json() as { data?: CategoryTreeNode[] };
+    return Array.isArray(payload.data) ? payload.data : null;
+  } catch { return null; }
+}
 export const defaultCatalogueTemplate: CatalogueTemplate = {
   coverTitle: 'E-Catalogue', coverSubtitle: 'Jute and seagrass collection',
   introduction: 'Explore the published product families and their available specifications.',

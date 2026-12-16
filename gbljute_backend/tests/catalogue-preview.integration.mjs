@@ -78,6 +78,9 @@ test('additive 20-product seed and catalogue PDF on disposable MongoDB', { timeo
     const selected = await readEditorialPages('en', 'drawstring-bags');
     assert.equal(selected.total, 1);
     assert.equal(selected.config.cover.mainTitle, 'Drawstring Bags');
+    await Category.updateOne({ _id: bagCategory._id }, { $set: { 'translations.es.name': 'Bolsos' } });
+    const localized = await readEditorialPages('es', 'drawstring-bags');
+    assert.equal(localized.config.cover.mainTitle, 'Bolsos');
     if (process.env.CHROME_EXECUTABLE_PATH) {
       const printable = await renderEditorialPdf('en', 'drawstring-bags');
       assert.match(printable.toString('latin1'), /^%PDF-/);

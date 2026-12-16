@@ -191,6 +191,7 @@ export default function BookReader({
   result,
   template,
   editorial,
+  categoryOptions,
   category,
   search,
   language,
@@ -198,6 +199,7 @@ export default function BookReader({
   result: CatalogueResult;
   template: CatalogueTemplate;
   editorial: EditorialData | null;
+  categoryOptions: { slug: string; name: string; depth: number }[];
   category: string;
   search: string;
   language: Language;
@@ -207,6 +209,7 @@ export default function BookReader({
   const [page, setPage] = useState(0);
   const [bookOpened, setBookOpened] = useState(false);
   const pageSoundRef = useRef<HTMLAudioElement | null>(null);
+  console.log(result);
   const flipRef = useRef<{
     pageFlip: () => {
       flip: (page: number) => void;
@@ -1146,9 +1149,12 @@ export default function BookReader({
             initialValue={category}
             options={[
               { value: "", label: text("allCategories") },
-              ...result.categories
-                .filter((item) => item.family === item.slug)
-                .map((item) => ({ value: item.slug, label: item.name })),
+              ...categoryOptions
+                .filter((item) => item.depth === 0)
+                .map((item) => ({
+                  value: item.slug,
+                  label: item.name,
+                })),
             ]}
             onChange={(value) => {
               const next = new URLSearchParams();
