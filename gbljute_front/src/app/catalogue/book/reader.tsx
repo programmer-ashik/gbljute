@@ -543,7 +543,7 @@ export default function BookReader({
       <div className='absolute inset-y-0 left-6 right-0 overflow-hidden rounded-xl sm:left-8'>
         {picture(config?.cover.heroImage, text("catalogueCover"))}
       </div>
-      <div className='absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/80' />
+      {(config?.cover.mainTitle || config?.cover.subtitle || config?.cover.footerBrand || config?.cover.footerEmail || config?.cover.footerAddress || config?.cover.yearLabel) && <div className='absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/80' />}
       <div
         aria-hidden='true'
         className='pointer-events-none absolute inset-y-2 left-0 z-20 flex w-7 flex-col justify-evenly overflow-hidden sm:w-9'
@@ -557,28 +557,19 @@ export default function BookReader({
           />
         ))}
       </div>
-      <header className='absolute left-9 right-5 top-5 z-30 flex justify-between text-[10px] font-bold tracking-[0.2em] text-white sm:left-11 sm:right-7 sm:top-7'>
-        <span>{config?.cover.footerBrand || "GBL JUTE"}</span>
-        <span>{text("naturalFiberSpain")}</span>
-      </header>
+      {config?.cover.footerBrand && <header className='absolute left-9 right-5 top-5 z-30 text-[10px] font-bold tracking-[0.2em] text-white sm:left-11 sm:right-7 sm:top-7'>{config.cover.footerBrand}</header>}
       <div className='absolute bottom-20 left-9 right-5 z-30 sm:bottom-24 sm:left-11 sm:right-7'>
         {config?.cover.yearLabel && (
           <p className='mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-white/85'>
             {config.cover.yearLabel}
           </p>
         )}
-        <h2 className='max-w-[14ch] font-display text-4xl font-semibold leading-tight text-white sm:text-5xl'>
-          {localizeCatalogueDefault(
-            language,
-            config?.cover.mainTitle || template.coverTitle,
-          )}
-        </h2>
-        <p className='mt-3 max-w-[32ch] text-xs uppercase leading-relaxed tracking-[0.16em] text-white/90 sm:text-sm'>
-          {localizeCatalogueDefault(
-            language,
-            config?.cover.subtitle || template.coverSubtitle,
-          )}
-        </p>
+        {(config?.cover.mainTitle ?? template.coverTitle) && <h2 className='max-w-[14ch] font-display text-4xl font-semibold leading-tight text-white sm:text-5xl'>
+          {localizeCatalogueDefault(language, config?.cover.mainTitle ?? template.coverTitle)}
+        </h2>}
+        {(config?.cover.subtitle ?? template.coverSubtitle) && <p className='mt-3 max-w-[32ch] text-xs uppercase leading-relaxed tracking-[0.16em] text-white/90 sm:text-sm'>
+          {localizeCatalogueDefault(language, config?.cover.subtitle ?? template.coverSubtitle)}
+        </p>}
       </div>
       <footer className='absolute bottom-5 left-9 right-5 z-30 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[9px] text-white/85 sm:bottom-7 sm:left-11 sm:right-7 sm:text-[10px]'>
         <span>{config?.cover.footerEmail}</span>
@@ -588,25 +579,16 @@ export default function BookReader({
   );
   const renderBack = () => (
     <div className='flex h-full min-h-0 flex-col p-6 text-[#1e1e1e]'>
-      <div className='border-b pb-3 text-xs tracking-widest'>
-        GBL JUTE · {text("naturalFiberSpain")}
-      </div>
-      <div className='mt-6 h-1/3 overflow-hidden'>
+      <div className={`mt-6 overflow-hidden ${config?.contactPage.title || config?.contactPage.subtitle || config?.contactPage.email || config?.contactPage.phone || config?.contactPage.website || config?.contactPage.address || config?.contactPage.secondaryInfo ? 'h-1/3' : 'flex-1'}`}>
         {picture(config?.contactPage.bannerImage, text("closingImage"))}
       </div>
       <div className='mt-8'>
-        <h2 className='font-display text-4xl text-[#6e563b]'>
-          {localizeCatalogueDefault(
-            language,
-            config?.contactPage.title || template.backTitle,
-          )}
-        </h2>
-        <p className='mt-4 text-sm'>
-          {localizeCatalogueDefault(
-            language,
-            config?.contactPage.subtitle || template.backText,
-          )}
-        </p>
+        {(config?.contactPage.title ?? template.backTitle) && <h2 className='font-display text-4xl text-[#6e563b]'>
+          {localizeCatalogueDefault(language, config?.contactPage.title ?? template.backTitle)}
+        </h2>}
+        {(config?.contactPage.subtitle ?? template.backText) && <p className='mt-4 text-sm'>
+          {localizeCatalogueDefault(language, config?.contactPage.subtitle ?? template.backText)}
+        </p>}
         <dl className='mt-8 space-y-3 text-sm'>
           {[
             [text("email"), config?.contactPage.email],
@@ -720,20 +702,17 @@ export default function BookReader({
   };
   const renderHero = (cat: EditorialData["categories"][number]) => (
     <div className='flex h-full min-h-0 flex-col p-4'>
-      <div className='border-b pb-3 text-[10px] tracking-widest text-[#6e563b]'>
-        GBL JUTE · {cat.name}
-      </div>
-      <div className='py-4 sm:py-8'>
-        <p className='text-xs font-bold uppercase tracking-widest text-[#1f8a4c]'>
+      {(cat.heroSection.title || cat.heroSection.subtitle || cat.heroSection.description) && <div className='py-4 sm:py-8'>
+        {cat.heroSection.subtitle && <p className='text-xs font-bold uppercase tracking-widest text-[#1f8a4c]'>
           {cat.heroSection.subtitle}
-        </p>
-        <h2 className='mt-2 font-display text-4xl text-[#6e563b]'>
+        </p>}
+        {cat.heroSection.title && <h2 className='mt-2 font-display text-4xl text-[#6e563b]'>
           {cat.heroSection.title}
-        </h2>
-        <p className='mt-4 text-sm leading-relaxed'>
+        </h2>}
+        {cat.heroSection.description && <p className='mt-4 text-sm leading-relaxed'>
           {cat.heroSection.description}
-        </p>
-      </div>
+        </p>}
+      </div>}
       <div className='min-h-0 flex-1'>
         {picture(cat.heroSection.imageUrl, cat.name)}
       </div>

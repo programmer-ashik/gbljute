@@ -49,7 +49,7 @@ export async function readEditorialPages(language: SupportedLocale, category?: s
   const categories = categoryRefs.map(row => {
     const db = bySlug.get(row.slug);
     return { _id: String(db?._id || ''), slug: row.slug, name: db?.name || row.name, description: db?.translations?.[language]?.description || db?.description || '', image: db?.image || '',
-      heroSection: db?.heroSection ? { title: db.heroSection.title || db.name || row.name, subtitle: db.heroSection.subtitle || '', description: db.heroSection.description || db.description || '', imageUrl: db.heroSection.imageUrl || db.image || '', enabled: db.heroSection.enabled !== false } : { title: db?.name || row.name, subtitle: '', description: db?.description || '', imageUrl: db?.image || '', enabled: true },
+      heroSection: db?.heroSection ? { title: db.heroSection.title ?? '', subtitle: db.heroSection.subtitle ?? '', description: db.heroSection.description ?? '', imageUrl: db.heroSection.imageUrl || db.image || '', enabled: db.heroSection.enabled !== false } : { title: db?.name || row.name, subtitle: '', description: db?.description || '', imageUrl: db?.image || '', enabled: true },
       family: row.family, sortOrder: db?.sortOrder ?? 0 };
   }).sort((a,b) => (familyOrder.get(a.family ?? '') ?? 999) - (familyOrder.get(b.family ?? '') ?? 999) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   if (category) {
@@ -58,9 +58,9 @@ export async function readEditorialPages(language: SupportedLocale, category?: s
       ? await Category.findById(requested.parentCategory).select('slug name description image heroSection sortOrder translations').lean()
       : requested;
     const selected = parent
-      ? { name: parent.translations?.[language]?.name || parent.name, description: parent.description, image: parent.image || '', heroSection: parent.heroSection ? { title: parent.heroSection.title || parent.name, subtitle: parent.heroSection.subtitle || '', description: parent.heroSection.description || parent.description || '', imageUrl: parent.heroSection.imageUrl || parent.image || '', enabled: parent.heroSection.enabled !== false } : { title: parent.name, subtitle: '', description: parent.description || '', imageUrl: parent.image || '', enabled: true } }
+      ? { name: parent.translations?.[language]?.name || parent.name, description: parent.description, image: parent.image || '', heroSection: parent.heroSection ? { title: parent.heroSection.title ?? '', subtitle: parent.heroSection.subtitle ?? '', description: parent.heroSection.description ?? '', imageUrl: parent.heroSection.imageUrl || parent.image || '', enabled: parent.heroSection.enabled !== false } : { title: parent.name, subtitle: '', description: parent.description || '', imageUrl: parent.image || '', enabled: true } }
       : categories[0];
-    config.cover.mainTitle = selected?.name || config.cover.mainTitle;
+    config.cover.mainTitle = selected?.heroSection.title ?? config.cover.mainTitle;
     config.cover.heroImage = selected?.heroSection.imageUrl || selected?.image || config.cover.heroImage;
     config.overview.blocks = [];
   }

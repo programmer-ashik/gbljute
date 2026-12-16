@@ -28,7 +28,7 @@ import {
   storeCatalogueManualPdf,
 } from "../services/catalogue-manual-pdf.service.js";
 
-const textField = z.string().trim().max(1000);
+const textField = z.string().trim().max(1000).default("");
 const imageField = z.string().trim().max(2048).refine(
   value => !value || /^https:\/\//.test(value) || isCatalogueTemplateImagePath(value),
   "Use an HTTPS image URL or an uploaded template image",

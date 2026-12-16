@@ -12,9 +12,9 @@ const flattenCategories = (nodes:CategoryNode[], depth = 0): (CategoryCover & { 
   nodes.flatMap(node => [{...node, depth}, ...flattenCategories(node.children || [], depth + 1)]);
 const defaults: Reader = { collectionImage:'', overviewImage:'', backgroundImage:'', backgroundColor:'#fbf9f5', pageColor:'#f4efe6', textColor:'#000000', textSize:12, fontFamily:'serif', header:'', footer:'', overlays:[] };
 const coverDefaults = (category:CategoryCover): CategoryCover['heroSection'] => ({
-  title: category.name,
+  title: '',
   subtitle: '',
-  description: category.description,
+  description: '',
   imageUrl: category.image,
   enabled: true,
 });
