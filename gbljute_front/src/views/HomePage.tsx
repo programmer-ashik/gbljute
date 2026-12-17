@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useAppSelector } from "@/store";
 import { ProductCard } from "@/components/product/ProductCard";
 import { CmsLink } from "@/components/cms/CmsLink";
@@ -12,9 +12,11 @@ import { uniqueBy } from "@/utils/cms";
 import { useGetCmsContentQuery } from "@/services/api";
 import { LocaleText } from "@/components/i18n/LocaleText";
 import { LOCALE_INTL } from "@/i18n/locales";
+import { safeImageSrc, useImageFallback } from "@/utils/image";
 import type {
   CmsBanner,
   CmsBlog,
+  CmsCatalogueRailItem,
   CmsCertificate,
   CmsPartner,
   CmsPublicContent,
@@ -23,11 +25,9 @@ import type {
 } from "@/types";
 
 export function HomePage({
-  arrivals,
   sellers,
   cms,
 }: {
-  arrivals: Product[];
   sellers: Product[];
   cms?: CmsPublicContent | null;
 }) {
@@ -35,13 +35,10 @@ export function HomePage({
   const copy = t(language);
   const { data: cmsData } = useGetCmsContentQuery({ lang: language });
   const content = cmsData?.data ?? cms ?? null;
-  const [slide, setSlide] = useState(0);
-  const [paused, setPaused] = useState(false);
-
   const banners: CmsBanner[] = uniqueBy(
-    content?.banners?.length
-      ? content.banners
-      : copy.hero.slides.map((item, index) => ({
+    Array.isArray(content?.banners) && content.banners.length
+      ? content.banners.filter(Boolean)
+      : copy.hero.slides.slice(0, 1).map((item, index) => ({
           _id: `fallback-${index}`,
           image: HERO_IMAGES[index] ?? HERO_IMAGES[0] ?? "",
           title: item.title,
@@ -56,33 +53,24 @@ export function HomePage({
   );
 
   const certificates: CmsCertificate[] = uniqueBy(
-    content?.certificates?.length
-      ? content.certificates.map((item, index) => {
-          const fallback = copy.certs.items[index];
-          return {
-            ...item,
-            title: fallback?.label ?? item.title,
-            description: fallback?.hint ?? item.description,
-          };
-        })
-      : copy.certs.items.map((item, index) => ({
-          _id: `cert-${index}`,
-          image: "",
-          title: item.label,
-          issuer: "",
-          description: item.hint,
-        })),
+    (Array.isArray(content?.certificates) ? content.certificates : []).filter(
+      (item) => item?.title && item?.image,
+    ),
     (item) => item._id || `${item.title}|${item.issuer}`.toLowerCase(),
   );
 
   const partners: CmsPartner[] = uniqueBy(
-    (content?.partners ?? []).filter((item) => item.image),
+    (Array.isArray(content?.partners) ? content.partners : []).filter(
+      (item) => item?.image,
+    ),
     (item) => item._id || `${item.image}|${item.name}`.toLowerCase(),
   );
   const blogs: CmsBlog[] = uniqueBy(
-    content?.blogs ?? [],
+    Array.isArray(content?.blogs) ? content.blogs.filter(Boolean) : [],
     (item) => item.slug || item._id,
   );
+  const [slide, setSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
   const current = banners[slide] ?? banners[0];
 
   useEffect(() => {
@@ -107,8 +95,9 @@ export function HomePage({
         <AnimatePresence mode='wait'>
           <motion.img
             key={current?._id ?? current?.image}
-            src={current?.image}
-            alt={current?.title}
+            src={safeImageSrc(current?.image)}
+            onError={useImageFallback}
+            alt={current?.title || ""}
             initial={{ opacity: 0, scale: 1.04 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
@@ -155,20 +144,15 @@ export function HomePage({
                 key={item._id}
                 type='button'
                 onClick={() => setSlide(index)}
-                className={`h-1.5 w-10 rounded-full ${index === slide ? "bg-canvas" : "bg-canvas/30"}`}
                 aria-label={item.title}
+                aria-pressed={index === slide}
+                className={`h-1.5 w-10 rounded-full ${index === slide ? "bg-canvas" : "bg-canvas/30"}`}
               />
             ))}
           </div>
         </div>
       </section>
-      <div className='py-20'>
-        <ProductRail
-          title={copy.home.newArrivals}
-          href='/products'
-          language={language}
-          products={arrivals}
-        />
+      <div className='py-12'>
         <ProductRail
           title={copy.home.bestSellers}
           href='/products'
@@ -176,39 +160,49 @@ export function HomePage({
           products={sellers}
         />
       </div>
-      <section className='mx-auto max-w-7xl px-6 py-8'>
-        <p className='text-xs uppercase tracking-[0.22em] text-sage-dark'>
-          {copy.certs.title}
-        </p>
-        <div className='mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4'>
-          {certificates.map((item) => (
-            <article key={item._id} className='border border-line px-5 py-6'>
-              {item.image ? (
-                <div className='w-full bg-red-400 flex justify-center items-center'>
+      {certificates.length > 0 && (
+        <section className='mx-auto max-w-7xl px-6 py-8'>
+          <h2 className='font-display text-3xl font-semibold'>
+            {copy.certs.title}
+          </h2>
+          <div className='mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3'>
+            {certificates.map((item) => (
+              <article
+                key={item._id}
+                className='flex min-w-0 flex-col rounded-xl border border-line bg-white p-5'
+              >
+                <a
+                  href={safeImageSrc(item.image)}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className='mb-5 flex h-40 items-center justify-center overflow-hidden rounded-lg bg-canvas'
+                  aria-label={item.title}
+                >
                   <img
-                    src={item.image}
+                    src={safeImageSrc(item.image)}
+                    onError={useImageFallback}
                     alt={item.title}
-                    className='h-full w-auto min-w-full object-fit'
+                    className='h-full w-full object-contain'
                   />
-                </div>
-              ) : null}
-              <p className='font-display text-base font-semibold'>
-                {item.title}
-              </p>
-              {item.issuer ? (
-                <p className='mt-1 text-xs uppercase tracking-[0.16em] text-sage-dark'>
-                  {item.issuer}
-                </p>
-              ) : null}
-              {item.description ? (
-                <p className='mt-2 text-sm leading-relaxed text-ink-muted'>
-                  {item.description}
-                </p>
-              ) : null}
-            </article>
-          ))}
-        </div>
-      </section>
+                </a>
+                <h3 className='font-display text-lg font-semibold'>
+                  {item.title}
+                </h3>
+                {item.issuer ? (
+                  <p className='mt-1 text-xs uppercase tracking-[0.16em] text-sage-dark'>
+                    {item.issuer}
+                  </p>
+                ) : null}
+                {item.description ? (
+                  <p className='mt-2 text-sm leading-relaxed text-ink-muted'>
+                    {item.description}
+                  </p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {partners.length > 0 ? (
         <section className='mx-auto max-w-7xl px-6 pb-20'>
@@ -220,9 +214,10 @@ export function HomePage({
               const logo = (
                 <div className='flex h-28 w-full items-center justify-center px-4 sm:h-32'>
                   <img
-                    src={partner.image}
+                    src={safeImageSrc(partner.image)}
+                    onError={useImageFallback}
                     alt={partner.name}
-                    className='min-h-[460px] w-full max-w-[420px] object-contain sm:max-h-full sm:max-w-[360px]'
+                    className='max-h-full w-full max-w-[420px] object-contain sm:max-w-[360px]'
                   />
                 </div>
               );
@@ -246,6 +241,13 @@ export function HomePage({
           </div>
         </section>
       ) : null}
+
+      <CatalogueRail
+        title={copy.catalog.title}
+        href='/catalogue'
+        language={language}
+        items={content?.catalogueRail ?? []}
+      />
       {/* blogs */}
       {blogs.length > 0 ? (
         <section className='mx-auto max-w-7xl px-6 pb-20'>
@@ -269,7 +271,8 @@ export function HomePage({
                     className='block overflow-hidden'
                   >
                     <img
-                      src={post.image}
+                      src={safeImageSrc(post.image)}
+                      onError={useImageFallback}
                       alt={post.title}
                       className='h-48 w-full object-cover'
                     />
@@ -388,10 +391,105 @@ function ProductRail({
       </div>
       <div className='no-scrollbar flex gap-6 overflow-x-auto pb-4'>
         {products.map((product) => (
-          <div key={product._id} className='min-w-[240px] max-w-[260px] flex-1 h-full'>
+          <div
+            key={product._id}
+            className='min-w-[240px] max-w-[260px] flex-1 h-full'
+          >
             <ProductCard product={product} />
           </div>
         ))}
+      </div>
+    </section>
+  );
+}
+
+function CatalogueRail({
+  title,
+  href,
+  language,
+  items,
+}: {
+  title: string;
+  href: string;
+  language: Language;
+  items: CmsCatalogueRailItem[];
+}) {
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const reduceMotion = useReducedMotion();
+  useEffect(() => {
+    if (paused || reduceMotion || items.length < 2) return;
+    const timer = window.setInterval(
+      () => setActive((index) => (index + 1) % items.length),
+      5500,
+    );
+    return () => window.clearInterval(timer);
+  }, [items.length, paused, reduceMotion]);
+  const current = items[active] ?? items[0];
+  if (!current) return null;
+  return (
+    <section className='w-full pb-16'>
+      <div className='mx-auto mb-7 flex max-w-7xl items-end justify-between gap-4 px-6'>
+        <h2 className='font-display text-3xl font-semibold'>{title}</h2>
+        <ViewAllLink href={href}>{t(language).home.viewAll}</ViewAllLink>
+      </div>
+      <div
+        className='relative h-[260px] w-full overflow-hidden bg-sand'
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setPaused(false);
+        }}
+      >
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={current._id}
+            className='absolute inset-0'
+            initial={reduceMotion ? { opacity: 0 } : { x: "100%" }}
+            animate={reduceMotion ? { opacity: 1 } : { x: "0%" }}
+            exit={reduceMotion ? { opacity: 0 } : { x: "-100%" }}
+            transition={{
+              duration: reduceMotion ? 0.2 : 0.7,
+              ease: "easeInOut",
+            }}
+          >
+            <CmsLink href={current.href} className='group block h-full w-full'>
+              <img
+                src={safeImageSrc(current.image)}
+                onError={useImageFallback}
+                alt={current.title}
+                className='h-full w-full object-fit transition-transform duration-700 group-hover:scale-[1.02]'
+              />
+              <div className='pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/70 via-transparent to-transparent' />
+              <div className='absolute bottom-7 left-6 max-w-3xl text-canvas sm:left-12'>
+                <h3 className='font-display text-2xl font-semibold sm:text-3xl'>
+                  {current.title}
+                </h3>
+                {current.subtitle && (
+                  <p className='mt-1 text-sm sm:text-base'>
+                    {current.subtitle}
+                  </p>
+                )}
+              </div>
+            </CmsLink>
+          </motion.div>
+        </AnimatePresence>
+        {items.length > 1 && (
+          <div className='absolute bottom-7 right-6 z-10 flex gap-2 sm:right-12'>
+            {items.map((item, index) => (
+              <button
+                key={item._id}
+                type='button'
+                onClick={() => setActive(index)}
+                aria-label={`${title}: ${item.title}`}
+                aria-pressed={index === active}
+                className={`h-2.5 w-2.5 rounded-full border border-white ${index === active ? "bg-white" : "bg-white/30"}`}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

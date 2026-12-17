@@ -8,6 +8,7 @@ import {
 } from "../constants/locales.js";
 import {
   BlogPost,
+  CatalogueRailItem,
   Certificate,
   DEFAULT_ACTIVE_LANGUAGES,
   HeroBanner,
@@ -21,6 +22,8 @@ import {
 import { buildBlogTranslations, expandFromEnglish } from "./translation.service.js";
 import { destroyRemovedCloudinaryUrls } from "./upload.service.js";
 import type { LocaleMap } from "../constants/locales.js";
+import { env } from "../config/env.js";
+import { Category } from "../models/category.model.js";
 
 const emptyText = (): ILocalizedText => emptyLocalizedText();
 
@@ -174,7 +177,7 @@ const defaultNav = () => [
 const defaultBanners = () => [
   {
     image:
-      "https://images.unsplash.com/photo-1590874103328-eac38a941954?auto=format&fit=crop&w=1800&q=80",
+      `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/images/placeholder.svg`,
     title: { en: "Jute, without compromise", es: "Yute, sin concesiones" },
     subtitle: {
       en: "Biodegradable fibre, quiet design, and materials chosen for a longer life — not a louder season.",
@@ -190,7 +193,7 @@ const defaultBanners = () => [
   },
   {
     image:
-      "https://images.unsplash.com/photo-1610701596007-11502861dcfa?auto=format&fit=crop&w=1800&q=80",
+      `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/images/placeholder.svg`,
     title: { en: "Craft you can trace", es: "Oficio que se puede rastrear" },
     subtitle: {
       en: "Fair Trade workshops, OEKO-TEX certified textiles, and zero plastic packaging from mill to door.",
@@ -206,7 +209,7 @@ const defaultBanners = () => [
   },
   {
     image:
-      "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=1800&q=80",
+      `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/images/placeholder.svg`,
     title: { en: "Made for European homes", es: "Hecho para hogares europeos" },
     subtitle: {
       en: "Bags, rugs, and storage designed with restraint — warm neutrals, honest texture, lasting use.",
@@ -427,7 +430,7 @@ export class CmsService {
 
   async getPublicContent(lang: PreferredLanguage = "en") {
     await this.ensureDefaults();
-    const [settings, banners, nav, certificates, partners, posts] = await Promise.all([
+    const [settings, banners, nav, certificates, partners, posts, catalogueRail] = await Promise.all([
       SiteSettings.findOne().lean(),
       HeroBanner.find({ isActive: true }).sort({ sortOrder: 1, createdAt: 1 }).lean(),
       NavItem.find({ isActive: true }).sort({ sortOrder: 1, createdAt: 1 }).lean(),
@@ -437,7 +440,15 @@ export class CmsService {
         .sort({ publishedAt: -1, createdAt: -1 })
         .limit(6)
         .lean(),
+      CatalogueRailItem.find({ isActive: true }).sort({ sortOrder: 1, createdAt: -1 }).limit(24).lean(),
     ]);
+
+    const railCategories = catalogueRail.length ? [] : await Category.find({
+      parentCategory: null,
+      isActive: true,
+      deletedAt: null,
+      image: { $exists: true, $nin: [null, ""] },
+    }).sort({ sortOrder: 1, name: 1 }).limit(24).lean();
 
     return {
       logo: {
@@ -445,6 +456,7 @@ export class CmsService {
         alt: pickText(settings?.logoAlt, lang) || "GBL Jute",
       },
       activeLanguages: normalizeActiveLanguages(settings?.activeLanguages),
+      socialLinks: settings?.socialLinks ?? [],
       contact: {
         phones: (settings?.contact?.phones ?? []).map((item) => ({
           label: pickText(item.label, lang),
@@ -473,6 +485,7 @@ export class CmsService {
         banners.map((item) => ({
           _id: String(item._id),
           image: item.image,
+          leftImage: item.leftImage || "",
           title: pickText(item.title, lang),
           subtitle: pickText(item.subtitle, lang),
           kicker: pickText(item.kicker, lang),
@@ -503,6 +516,19 @@ export class CmsService {
         (item) => `${item.image}|${item.name}`.toLowerCase() || item._id,
       ),
       blogs: posts.map((item) => this.localizeBlog(item, lang)),
+      catalogueRail: catalogueRail.length ? catalogueRail.map((item) => ({
+        _id: String(item._id),
+        image: item.image,
+        title: pickText(item.title, lang),
+        subtitle: pickText(item.subtitle, lang),
+        href: item.href,
+      })) : railCategories.map((category) => ({
+        _id: String(category._id),
+        image: category.image || "",
+        title: category.translations?.[lang]?.name?.trim() || category.translations?.en?.name?.trim() || category.name,
+        subtitle: "",
+        href: `/catalogue?category=${encodeURIComponent(category.slug)}`,
+      })),
     };
   }
 
@@ -514,6 +540,7 @@ export class CmsService {
     logoUrl?: string;
     logoAlt?: ILocalizedText;
     activeLanguages?: string[];
+    socialLinks?: Array<{ platform: "instagram" | "youtube" | "facebook" | "linkedin"; url: string }>;
     contact?: {
       phones?: Array<{ label?: ILocalizedText; number: string; href?: string }>;
       emails?: Array<{ label?: ILocalizedText; address: string }>;
@@ -529,6 +556,7 @@ export class CmsService {
     if (data.activeLanguages) {
       settings.activeLanguages = normalizeActiveLanguages(data.activeLanguages);
     }
+    if (data.socialLinks) settings.socialLinks = data.socialLinks;
     if (data.contact?.phones) {
       settings.contact.phones = (await Promise.all(
         data.contact.phones.map(async (item, index) => ({
@@ -577,6 +605,28 @@ export class CmsService {
     await this.ensureDefaults();
     return HeroBanner.find().sort({ sortOrder: 1, createdAt: 1 });
   }
+  listCatalogueRail() {
+    return CatalogueRailItem.find().sort({ sortOrder: 1, createdAt: -1 });
+  }
+  async createCatalogueRail(data: Record<string, unknown>) {
+    const payload = await expandTextFields(data, ["title", "subtitle"]);
+    return CatalogueRailItem.create(payload);
+  }
+  async updateCatalogueRail(id: string, data: Record<string, unknown>) {
+    const existing = await CatalogueRailItem.findById(id).lean();
+    if (!existing) throw new ApiError(404, "Catalogue rail item not found");
+    const payload = await expandTextFields(data, ["title", "subtitle"], existing as Record<string, unknown>);
+    const doc = await CatalogueRailItem.findByIdAndUpdate(id, payload, { new: true, runValidators: true });
+    if (!doc) throw new ApiError(404, "Catalogue rail item not found");
+    await destroyRemovedCloudinaryUrls([existing.image], [doc.image]);
+    return doc;
+  }
+  async deleteCatalogueRail(id: string) {
+    const doc = await CatalogueRailItem.findByIdAndDelete(id);
+    if (!doc) throw new ApiError(404, "Catalogue rail item not found");
+    await destroyRemovedCloudinaryUrls([doc.image], []);
+    return doc;
+  }
   createBanner(data: Record<string, unknown>) {
     return this.saveBanner(data);
   }
@@ -590,7 +640,7 @@ export class CmsService {
     );
     const doc = await HeroBanner.findByIdAndUpdate(id, payload, { new: true });
     if (!doc) throw new ApiError(404, "Banner not found");
-    await destroyRemovedCloudinaryUrls([existing.image], [doc.image]);
+    await destroyRemovedCloudinaryUrls([existing.image, existing.leftImage], [doc.image, doc.leftImage]);
     return doc;
   }
   private async saveBanner(data: Record<string, unknown>) {

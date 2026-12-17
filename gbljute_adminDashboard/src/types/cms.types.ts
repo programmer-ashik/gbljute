@@ -29,6 +29,7 @@ export interface SiteSettings {
   logoUrl: string;
   logoAlt: LocalizedText;
   activeLanguages?: Array<'en' | 'es' | 'nl' | 'de' | 'ar'>;
+  socialLinks?: Array<{ platform: 'instagram' | 'youtube' | 'facebook' | 'linkedin'; url: string }>;
   contact: {
     phones: SitePhone[];
     emails: SiteEmail[];
@@ -39,6 +40,7 @@ export interface SiteSettings {
 export interface HeroBanner {
   _id: string;
   image: string;
+  leftImage?: string;
   title: LocalizedText;
   subtitle: LocalizedText;
   kicker: LocalizedText;
@@ -46,6 +48,16 @@ export interface HeroBanner {
   ctaHref: string;
   secondaryCtaLabel: LocalizedText;
   secondaryCtaHref: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface CatalogueRailItem {
+  _id: string;
+  image: string;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  href: string;
   sortOrder: number;
   isActive: boolean;
 }

@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
+import { toast } from "react-toastify";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   useGetCategoryTreeQuery,
   useLazyGetNextItemCodeQuery,
 } from "@/services/api";
-import { slugify } from "@/utils";
+import { suggestedSku, suggestedSlug, suggestedVariantIdentities } from "@/components/products/productForm.identities";
+import { getErrorMessage } from "@/utils";
 import { FormField } from "@/components/forms/FormField";
 import { FormInput, FormTextarea } from "@/components/forms/FormInput";
-import { AnimatedSelect } from "@/components/ui/AnimatedSelect";
+import { HeadlessSelect, HeadlessMultiSelect } from "@/components/ui/HeadlessSelect";
 import {
   defaultCustomizationSides,
   defaultProductFormValues,
@@ -18,10 +20,9 @@ import {
   productFormSchema,
   type ProductFormValues,
 } from "@/components/products/productForm.helpers";
-import { ImageUploader } from "@/components/products/ImageUploader";
+import { ProductImageSource } from "@/components/products/ProductImageSource";
 import { DynamicVariantFields } from "@/components/products/DynamicVariantFields";
 import { AddCustomVariantField } from "@/components/products/AddCustomVariantField";
-import { useDestroyUploadedMedia } from "@/hooks/useDestroyUploadedMedia";
 import {
   extractIsolatedVariantState,
   useIsolatedVariantFields,
@@ -54,16 +55,41 @@ function findNested(nodes: CategoryTreeNode[], id: string): CategoryTreeNode | u
   }
 }
 
+function ImageUrlDetails({ id, initialOpen, title, children }: {
+  id?: string;
+  initialOpen: boolean;
+  title: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(initialOpen);
+  return <details id={id} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className='cursor-pointer text-sm font-medium text-primaryText'>{title}</summary>
+    {children}
+  </details>;
+}
+
 interface ProductFormProps {
   defaultValues?: Partial<ProductFormValues>;
   product?: Product;
   onSubmit: (payload: CreateProductRequest) => void | Promise<void>;
   onCancel: () => void;
   isSubmitting?: boolean;
+  submitProgress?: string;
   submitLabel?: string;
   title?: string;
   subtitle?: string;
+  submitError?: string | null;
 }
+
+const firstValidationError = (value: unknown): string | null => {
+  if (!value || typeof value !== 'object') return null;
+  if ('message' in value && typeof value.message === 'string') return value.message;
+  for (const child of Object.values(value)) {
+    const message = firstValidationError(child);
+    if (message) return message;
+  }
+  return null;
+};
 
 export function ProductForm({
   defaultValues,
@@ -71,20 +97,23 @@ export function ProductForm({
   onSubmit,
   onCancel,
   isSubmitting,
+  submitProgress,
   submitLabel = "Save Product",
   title = "Product",
   subtitle,
+  submitError,
 }: ProductFormProps) {
-  const { data: treeData, isFetching: loadingSubs } = useGetCategoryTreeQuery();
+  const { data: treeData, isFetching: loadingSubs, isError: categoryLoadError } = useGetCategoryTreeQuery();
   const parents = useMemo(() => treeData?.data ?? [], [treeData]);
   const mainChoices = useMemo(() => [...parents, ...flattenDescendants(parents).filter(node =>
-    node.depth > 1 && node.isCoreFamily)], [parents]);
+    node.depth > 1 && node.isCoreFamily)].filter(node => node.isActive && !node.deletedAt), [parents]);
 
   const {
     register,
     handleSubmit,
     watch,
     setValue,
+    setError,
     control,
     formState: { errors },
   } = useForm<ProductFormValues>({
@@ -111,7 +140,19 @@ export function ProductForm({
   const sideFields = useFieldArray({ control, name: "customizationSides" });
 
   const titleEn = watch("titleEn");
+  const descriptionEn = watch('descriptionEn');
   const slug = watch("slug");
+  const sku = watch("sku");
+  const variants = watch("variants");
+  const generatedSlug = useRef("");
+  const generatedMetaTitle = useRef('');
+  const generatedMetaDescription = useRef('');
+  const generatedCanonicalUrl = useRef('');
+  const generatedSku = useRef("");
+  const generatedVariantSkus = useRef<Record<number, string>>({});
+  const generatedVariantCodes = useRef<Record<number, string>>({});
+  const generatedVariantSlugs = useRef<Record<number, string>>({});
+  const itemCodePreview = watch("itemCode");
   const categoryId = watch("categoryId");
   const subCategoryId = watch("subCategoryId");
   const previousCategory = useRef(categoryId);
@@ -119,8 +160,16 @@ export function ProductForm({
   const boxLength = watch("boxLength");
   const boxWidth = watch("boxWidth");
   const boxHeight = watch("boxHeight");
+  const productWidthCm = watch('productWidthCm');
+  const productHeightCm = watch('productHeightCm');
+  const productDepthCm = watch('productDepthCm');
+  const productMeasure = watch('productMeasure');
+  const productCbm = productWidthCm > 0 && productHeightCm > 0 && productDepthCm > 0
+    ? ((productWidthCm * productHeightCm * productDepthCm) / 1_000_000).toFixed(6)
+    : '0';
   const [fetchItemCode] = useLazyGetNextItemCodeQuery();
-  const destroyUploadedMedia = useDestroyUploadedMedia();
+  const [showPreview, setShowPreview] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const variantIds = useMemo(
     () => variantFields.fields.map((item) => item.id),
     [variantFields.fields],
@@ -137,11 +186,6 @@ export function ProductForm({
     initialState: hydratedVariantState?.initialState,
     attributesByIndex: hydratedVariantState?.attributesByIndex,
   });
-  const splitCommaUrls = (value?: string) =>
-    (value ?? "")
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
   const cbmPreview =
     boxLength > 0 && boxWidth > 0 && boxHeight > 0
       ? ((boxLength * boxWidth * boxHeight) / 1_000_000).toFixed(6)
@@ -153,10 +197,85 @@ export function ProductForm({
   }, [parents, categoryId]);
 
   useEffect(() => {
-    if (titleEn && !slug) {
-      setValue("slug", slugify(titleEn));
+    const next = suggestedSlug(titleEn, variants.find((variant) => variant.isPrimary) ?? variants[0]);
+    if (next && (!slug || slug === generatedSlug.current) && slug !== next) {
+      setValue('slug', next, { shouldValidate: true });
+      generatedSlug.current = next;
     }
-  }, [titleEn, slug, setValue]);
+  }, [titleEn, slug, variants, setValue]);
+
+  useEffect(() => {
+    const title = titleEn?.trim();
+    const description = descriptionEn?.trim();
+    const currentTitle = watch('metaTitleEn')?.trim();
+    const currentDescription = watch('metaDescriptionEn')?.trim();
+    if (title && (!currentTitle || currentTitle === generatedMetaTitle.current)) {
+      setValue('metaTitleEn', title);
+      generatedMetaTitle.current = title;
+    }
+    if (description && (!currentDescription || currentDescription === generatedMetaDescription.current)) {
+      const nextDescription = description.slice(0, 160);
+      setValue('metaDescriptionEn', nextDescription);
+      generatedMetaDescription.current = nextDescription;
+    }
+    const currentCanonical = watch('canonicalUrl')?.trim();
+    if (slug && (!currentCanonical || currentCanonical === generatedCanonicalUrl.current)) {
+      const configuredSite = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/$/, '');
+      const site = import.meta.env.PROD && (!configuredSite || /localhost|127\.0\.0\.1/.test(configuredSite))
+        ? 'https://www.gbltrade.es'
+        : configuredSite || 'http://localhost:3000';
+      const nextCanonical = `${site}/en/products/${slug}`;
+      setValue('canonicalUrl', nextCanonical);
+      generatedCanonicalUrl.current = nextCanonical;
+    }
+  }, [titleEn, slug, descriptionEn, setValue, watch]);
+
+  useEffect(() => {
+    const identifiers = suggestedVariantIdentities(itemCodePreview ?? '', variants);
+    variants.forEach((variant, index) => {
+      const next = identifiers[index]?.itemCode || suggestedSku(titleEn, variant, index);
+      if (next && (!variant.sku || variant.sku === generatedVariantSkus.current[index]) && variant.sku !== next) {
+        setValue(`variants.${index}.sku`, next, { shouldValidate: true });
+        generatedVariantSkus.current[index] = next;
+      }
+    });
+    const next = variants.length
+      ? identifiers[0]?.itemCode || suggestedSku(titleEn, variants[0], 0)
+      : /^[A-Z]{4}-[0-9]{3}$/.test(itemCodePreview ?? '') ? itemCodePreview : suggestedSku(titleEn);
+    if (next && (!sku || sku === generatedSku.current) && sku !== next) {
+      setValue('sku', next, { shouldValidate: true });
+      generatedSku.current = next;
+    }
+  }, [titleEn, variants, sku, itemCodePreview, setValue]);
+
+  useEffect(() => {
+    const identifiers = suggestedVariantIdentities(itemCodePreview ?? '', variants);
+    variants.forEach((variant, index) => {
+      const next = identifiers[index];
+      if (!next) return;
+      if (next.itemCode && (!variant.itemCode || variant.itemCode === generatedVariantCodes.current[index]) && variant.itemCode !== next.itemCode) {
+        setValue(`variants.${index}.itemCode`, next.itemCode);
+        generatedVariantCodes.current[index] = next.itemCode;
+      }
+      if (next.slug && (!variant.slug || variant.slug === generatedVariantSlugs.current[index]) && variant.slug !== next.slug) {
+        setValue(`variants.${index}.slug`, next.slug);
+        generatedVariantSlugs.current[index] = next.slug;
+      }
+    });
+  }, [itemCodePreview, variants, setValue]);
+
+  useEffect(() => {
+    if (!autoItemCode) return;
+    const selected = subCategoryId || categoryId;
+    if (!selected) { setValue('itemCode', ''); return; }
+    let cancelled = false;
+    fetchItemCode(selected).unwrap().then((result) => {
+      if (!cancelled) setValue('itemCode', result.data.itemCode);
+    }).catch(() => {
+      if (!cancelled) setValue('itemCode', '');
+    });
+    return () => { cancelled = true; };
+  }, [autoItemCode, categoryId, subCategoryId, fetchItemCode, setValue]);
 
   useEffect(() => {
     if (previousCategory.current && previousCategory.current !== categoryId) {
@@ -166,6 +285,12 @@ export function ProductForm({
   }, [categoryId, setValue]);
 
   const submit = handleSubmit(async (values) => {
+    setValidationError(null);
+    if (!values.autoItemCode && values.itemCode?.trim() && (!product || values.itemCode?.toUpperCase() !== product.itemCode?.toUpperCase()) &&
+      !/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/.test(values.itemCode?.toUpperCase() ?? '')) {
+      setError('itemCode', { message: 'Use AAAA-001 or AAAA-001-AA (maximum 11 characters)' });
+      return;
+    }
     const payload = formValuesToPayload(values);
     await onSubmit(
       withIsolatedVariantFields(
@@ -175,6 +300,9 @@ export function ProductForm({
         isolatedVariants.fields,
       ),
     );
+  }, (invalid) => {
+    setValidationError(firstValidationError(invalid) ?? 'Please check the required product fields.');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   return (
@@ -184,52 +312,66 @@ export function ProductForm({
         {subtitle && <p className='text-page-subtitle'>{subtitle}</p>}
       </div>
 
+      {(validationError || submitError) && (
+        <div role='alert' className='rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-error'>
+          {validationError ? `Cannot save product: ${validationError}` : `Update failed: ${submitError}`}
+        </div>
+      )}
+
       <form onSubmit={submit} className='surface-card space-y-8 p-6'>
         <section className='space-y-4'>
           <h3 className='font-semibold text-heading'>Product content</h3>
           <p className='text-sm text-slate-500'>
-            Enter English only. Other storefront languages are generated automatically on save.
+            Enter English content. Spanish, Dutch, German, and Arabic translations are queued after save and may take a short time to appear.
           </p>
-          <FormField
-            label='Name'
-            required
-            error={errors.titleEn?.message}
-            tooltip='Required. Catalog name in English. Auto-translated to other languages on save.'
-          >
-            <FormInput
-              placeholder='e.g. Jute Tote Bag'
-              error={Boolean(errors.titleEn)}
-              {...register("titleEn")}
-            />
-          </FormField>
-          <FormField
-            label='Description'
-            required
-            error={errors.descriptionEn?.message}
-            tooltip='Required. At least 10 characters. Auto-translated on save.'
-          >
-            <FormTextarea
-              rows={4}
-              error={Boolean(errors.descriptionEn)}
-              {...register("descriptionEn")}
-            />
-          </FormField>
-          <FormField
-            label='Specifications'
-            error={errors.specificationsEn?.message}
-            tooltip='Shown in the specifications accordion. Colour-specific text can be set on each variant.'
-          >
-            <FormTextarea rows={4} {...register('specificationsEn')} />
-          </FormField>
-          <div className='grid gap-4 sm:grid-cols-2'>
+          <div className='grid gap-4'>
             <FormField
-              label='Manufacturer'
+              label='Name (English)'
+              required
+              error={errors.titleEn?.message}
+              tooltip='Required. Catalog name in English. Other locales are translated when this value changes.'
+            >
+              <FormInput
+                placeholder='e.g. Jute Tote Bag'
+                error={Boolean(errors.titleEn)}
+                {...register("titleEn")}
+              />
+            </FormField>
+          </div>
+          <div className='grid gap-4'>
+            <FormField
+              label='Description (English)'
+              required
+              error={errors.descriptionEn?.message}
+              tooltip='Required. At least 10 characters. Other locales are translated when this value changes.'
+            >
+              <FormTextarea
+                rows={4}
+                error={Boolean(errors.descriptionEn)}
+                {...register("descriptionEn")}
+              />
+            </FormField>
+          </div>
+          <div className='grid gap-4'>
+            <FormField
+              label='Specifications (English)'
+              error={errors.specificationsEn?.message}
+              tooltip='Shown in the specifications accordion. Colour-specific text can be set on each variant.'
+            >
+              <FormTextarea rows={4} {...register('specificationsEn')} />
+            </FormField>
+          </div>
+          <div className='grid gap-4'>
+            <FormField
+              label='Manufacturer (English)'
               tooltip='Default manufacturer shown on the product page. Colour-specific text can be set on each variant.'
             >
               <FormInput {...register('manufacturerEn')} />
             </FormField>
+          </div>
+          <div className='grid gap-4'>
             <FormField
-              label='Materials / elements'
+              label='Materials / elements (English)'
               tooltip='Default materials shown on the product page. Colour-specific text can be set on each variant.'
             >
               <FormTextarea rows={3} {...register('materialsEn')} />
@@ -239,6 +381,7 @@ export function ProductForm({
 
         <section className='space-y-4'>
           <h3 className='font-semibold text-heading'>Category</h3>
+          {categoryLoadError && <p role="alert" className="text-sm text-red-600">Categories could not be loaded. Retry before saving this product.</p>}
           <div className='grid gap-4 sm:grid-cols-2'>
             <FormField
               label='Main category'
@@ -250,10 +393,11 @@ export function ProductForm({
                 name='categoryId'
                 control={control}
                 render={({ field }) => (
-                  <AnimatedSelect
+                  <HeadlessSelect
                     aria-label='Main category'
                     value={field.value}
                     onChange={field.onChange}
+                    disabled={loadingSubs || categoryLoadError}
                     error={Boolean(errors.categoryId)}
                     options={[
                       { value: "", label: "Select main category" },
@@ -275,7 +419,7 @@ export function ProductForm({
                 name='subCategoryId'
                 control={control}
                 render={({ field }) => (
-                  <AnimatedSelect
+                  <HeadlessSelect
                     aria-label='Subcategory'
                     value={field.value ?? ""}
                     onChange={field.onChange}
@@ -301,11 +445,23 @@ export function ProductForm({
         </section>
 
         <section className='space-y-4'>
-          <FormField label="Additional catalogue categories">
-            <select multiple className="w-full rounded border p-2" {...register("secondaryCategoryIds")}>
-              {flattenDescendants(parents).filter(node => node._id !== categoryId && node._id !== subCategoryId).map(node =>
-                <option key={node._id} value={node._id}>{node.name}</option>)}
-            </select>
+          <FormField label="Additional catalogue categories" error={errors.secondaryCategoryIds?.message}>
+            <Controller
+              name="secondaryCategoryIds"
+              control={control}
+              render={({ field }) => (
+                <HeadlessMultiSelect
+                  aria-label="Additional catalogue categories"
+                  value={field.value ?? []}
+                  onChange={field.onChange}
+                  disabled={loadingSubs || categoryLoadError}
+                  error={Boolean(errors.secondaryCategoryIds)}
+                  options={flattenDescendants(parents)
+                    .filter(node => node.isActive && !node.deletedAt && node._id !== categoryId && node._id !== subCategoryId)
+                    .map(node => ({ value: node._id, label: node.name }))}
+                />
+              )}
+            />
           </FormField>
           <h3 className='font-semibold text-heading'>Identity & pricing</h3>
           <div className='grid gap-4 sm:grid-cols-2'>
@@ -331,11 +487,12 @@ export function ProductForm({
             <FormField
               label='Item code'
               error={errors.itemCode?.message}
-              tooltip='Format PRD-CATEGORY-YEAR-SEQ. Auto-generated on save unless you enter a unique code.'
+              tooltip='Format AAAA-001 or AAAA-001-AA. Category prefixes are assigned from the database; existing product codes remain valid.'
             >
               <div className='flex gap-2'>
                 <FormInput
-                  placeholder='PRD-BAG-2026-001'
+                  placeholder='BGBL-001-NA'
+                  maxLength={product ? 40 : 11}
                   disabled={autoItemCode}
                   error={Boolean(errors.itemCode)}
                   {...register("itemCode")}
@@ -343,10 +500,15 @@ export function ProductForm({
                 <button
                   type='button'
                   className='btn-secondary whitespace-nowrap'
+                  disabled={!categoryId}
                   onClick={async () => {
-                    const result = await fetchItemCode(categoryId || undefined).unwrap();
-                    setValue("itemCode", result.data.itemCode);
-                    setValue("autoItemCode", false);
+                    try {
+                      const result = await fetchItemCode(subCategoryId || categoryId).unwrap();
+                      setValue("itemCode", result.data.itemCode);
+                      setValue("autoItemCode", true);
+                    } catch (error) {
+                      toast.error(getErrorMessage(error, 'Could not generate item code'));
+                    }
                   }}
                 >
                   Generate
@@ -400,13 +562,34 @@ export function ProductForm({
               />
             </FormField>
           </div>
+          <div className='space-y-3 rounded-lg border border-borderDefault p-4'>
+            <h4 className='font-semibold text-heading'>Primary product measurements</h4>
+            <FormField label='Show size or weight first'>
+              <Controller name='productMeasure' control={control} render={({ field }) => (
+                <HeadlessSelect aria-label='Primary measurement' value={field.value} onChange={field.onChange}
+                  options={[{ value: 'size', label: 'Size' }, { value: 'weight', label: 'Weight' }]} />
+              )} />
+            </FormField>
+            <div className='grid gap-4 sm:grid-cols-3'>
+              <FormField label='Width (cm)'><FormInput type='number' min='0' step='0.1' {...register('productWidthCm')} /></FormField>
+              <FormField label='Height (cm)'><FormInput type='number' min='0' step='0.1' {...register('productHeightCm')} /></FormField>
+              <FormField label='Depth (cm)'><FormInput type='number' min='0' step='0.1' {...register('productDepthCm')} /></FormField>
+            </div>
+            <div className='grid gap-4 sm:grid-cols-2'>
+              <FormField label='Weight (g)'><FormInput type='number' min='0' step='0.1' {...register('productWeightGr')} /></FormField>
+              <FormField label='Calculated CBM / unit'><FormInput value={productCbm} readOnly /></FormField>
+            </div>
+            <p className='text-xs text-mutedText'>Primary display: {productMeasure === 'weight' ? 'weight' : 'size'}. Both measurements are saved when entered.</p>
+          </div>
           <div className='flex flex-wrap gap-6'>
-            <label className='flex items-center gap-2 text-sm text-primaryText'>
-              Publication
-              <select className="rounded border p-2" defaultValue={defaultValues?.lifecycle ?? "published"} {...register("lifecycle")}>
-                <option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option>
-              </select>
-            </label>
+            <div className="w-48">
+              <FormField label="Publication" error={errors.lifecycle?.message}>
+                <Controller name="lifecycle" control={control} render={({ field }) => (
+                  <HeadlessSelect aria-label="Publication" value={field.value ?? "published"} onChange={field.onChange}
+                    options={[{ value: "published", label: "Published" }, { value: "draft", label: "Draft" }, { value: "archived", label: "Archived" }]} />
+                )} />
+              </FormField>
+            </div>
             <label className='flex items-center gap-2 text-sm text-primaryText'>
               <input
                 type='checkbox'
@@ -430,19 +613,19 @@ export function ProductForm({
           <div className='flex items-center justify-between gap-3'>
             <h3 className='font-semibold text-heading'>Images</h3>
             <div className='flex gap-2'>
-              <ImageUploader
-                label='Upload to Cloudinary'
+              <ProductImageSource
                 onUploaded={(urls) => {
-                  urls.forEach((url) => imageFields.append({ url, altEn: titleEn, altEs: '' }));
+                  imageFields.replace([
+                    ...watch('images').filter((image) => image.url.trim()),
+                      ...urls.map((url) => ({ url, altEn: titleEn })),
+                  ]);
+                }}
+                onAddUrl={() => {
+                  if (!watch('images').some((image) => !image.url.trim())) {
+                    imageFields.append({ ...emptyImageRow }, { shouldFocus: false });
+                  }
                 }}
               />
-              <button
-                type='button'
-                className='btn-secondary'
-                onClick={() => imageFields.append({ ...emptyImageRow })}
-              >
-                Add image
-              </button>
             </div>
           </div>
           {errors.images?.root?.message && (
@@ -468,18 +651,11 @@ export function ProductForm({
                     Preview
                   </span>
                 )}
-                <FormField
-                  label='Image URL'
-                  required
-                  error={errors.images?.[index]?.url?.message}
-                  tooltip='Required public https URL for this image.'
-                >
-                  <FormInput
-                    placeholder='https://...'
-                    error={Boolean(errors.images?.[index]?.url)}
-                    {...register(`images.${index}.url`)}
-                  />
-                </FormField>
+                <ImageUrlDetails initialOpen={!watch(`images.${index}.url`)} title='Image URL'>
+                  <FormField label='Image URL' required error={errors.images?.[index]?.url?.message}>
+                    <FormInput placeholder='https://...' error={Boolean(errors.images?.[index]?.url)} {...register(`images.${index}.url`)} />
+                  </FormField>
+                </ImageUrlDetails>
                 <FormField
                   label='Alt text'
                   error={errors.images?.[index]?.altEn?.message}
@@ -493,7 +669,6 @@ export function ProductForm({
                       type='button'
                       className='btn-secondary mb-0.5'
                       onClick={() => {
-                        void destroyUploadedMedia([watch(`images.${index}.url`)]);
                         imageFields.remove(index);
                       }}
                     >
@@ -525,7 +700,7 @@ export function ProductForm({
                   ...emptyVariantRow,
                   price:
                     Number(watch("price")) > 0 ? Number(watch("price")) : 0,
-                  sku: watch("sku") || "",
+                  sku: "",
                 })
               }
             >
@@ -563,7 +738,7 @@ export function ProductForm({
                       name={`variants.${index}.size`}
                       control={control}
                       render={({ field: sizeField }) => (
-                        <AnimatedSelect
+                        <HeadlessSelect
                           aria-label={`Variant ${index + 1} size`}
                           value={sizeField.value}
                           onChange={sizeField.onChange}
@@ -603,6 +778,14 @@ export function ProductForm({
                         {...register(`variants.${index}.colorHex`)}
                       />
                     </div>
+                  </FormField>
+                </div>
+                <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+                  <FormField label='Variant item code'>
+                    <FormInput placeholder='Generated from product code and color' {...register(`variants.${index}.itemCode`)} />
+                  </FormField>
+                  <FormField label='Variant slug'>
+                    <FormInput placeholder='Generated from color and size' {...register(`variants.${index}.slug`)} />
                   </FormField>
                 </div>
                 <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
@@ -648,31 +831,30 @@ export function ProductForm({
                 </div>
                 <div className='flex items-end gap-2'>
                   <div className='flex-1'>
-                    <FormField
-                      label='Variant / color image URLs'
-                      error={errors.variants?.[index]?.imagesText?.message}
-                      tooltip='Images for this color. Selecting this swatch on the storefront shows only this set.'
-                    >
-                      <FormInput
-                        placeholder='https://..., https://...'
-                        error={Boolean(errors.variants?.[index]?.imagesText)}
-                        {...register(`variants.${index}.imagesText`)}
-                      />
-                    </FormField>
+                    <ImageUrlDetails id={`variant-image-details-${index}`} initialOpen={!watch(`variants.${index}.imagesText`)} title='Variant image URLs'>
+                      <FormField label='Variant / color image URLs' error={errors.variants?.[index]?.imagesText?.message} tooltip='Images for this color. Selecting this swatch on the storefront shows only this set.'>
+                        <FormInput id={`variant-image-url-${index}`} placeholder='https://..., https://...' error={Boolean(errors.variants?.[index]?.imagesText)} {...register(`variants.${index}.imagesText`)} />
+                      </FormField>
+                    </ImageUrlDetails>
                   </div>
-                  <ImageUploader
-                    label='Upload'
+                  <ProductImageSource
+                    label="Add variant images"
                     onUploaded={(urls) => {
                       const current = watch(`variants.${index}.imagesText`) ?? '';
                       const next = [...current.split(',').map((item) => item.trim()).filter(Boolean), ...urls];
                       setValue(`variants.${index}.imagesText`, next.join(', '));
+                    }}
+                    onAddUrl={() => {
+                      const details = document.getElementById(`variant-image-details-${index}`) as HTMLDetailsElement | null;
+                      if (details) details.open = true;
+                      const input = document.getElementById(`variant-image-url-${index}`) as HTMLInputElement | null;
+                      input?.focus({ preventScroll: true });
                     }}
                   />
                   <button
                     type='button'
                     className='btn-secondary'
                     onClick={() => {
-                      void destroyUploadedMedia(splitCommaUrls(watch(`variants.${index}.imagesText`)));
                       variantFields.remove(index);
                     }}
                   >
@@ -704,22 +886,19 @@ export function ProductForm({
                   </label>
                 </div>
                 <div className='grid gap-4 sm:grid-cols-2'>
-                  <FormField
-                    label='Variant title'
-                    tooltip='Optional. Shown when this colour is selected. Auto-translated on save.'
-                  >
+                  <FormField label='Variant title (English)'>
                     <FormInput {...register(`variants.${index}.titleEn`)} />
                   </FormField>
-                  <FormField label='Variant description'>
+                  <FormField label='Variant description (English)'>
                     <FormTextarea rows={3} {...register(`variants.${index}.descriptionEn`)} />
                   </FormField>
-                  <FormField label='Variant specifications'>
+                  <FormField label='Variant specifications (English)'>
                     <FormTextarea rows={3} {...register(`variants.${index}.specificationsEn`)} />
                   </FormField>
-                  <FormField label='Variant manufacturer'>
+                  <FormField label='Variant manufacturer (English)'>
                     <FormInput {...register(`variants.${index}.manufacturerEn`)} />
                   </FormField>
-                  <FormField label='Variant materials'>
+                  <FormField label='Variant materials (English)'>
                     <FormTextarea rows={3} {...register(`variants.${index}.materialsEn`)} />
                   </FormField>
                 </div>
@@ -753,12 +932,11 @@ export function ProductForm({
             <FormField label='Units per box'>
               <FormInput type='number' min='1' {...register('boxUnits')} />
             </FormField>
-            <FormField label='Unit type'>
-              <select className='form-input w-full rounded-lg border border-slate-200 px-3 py-2' {...register('unitType')}>
-                <option value='piece'>Piece</option>
-                <option value='set'>Set</option>
-                <option value='dozen'>Dozen</option>
-              </select>
+            <FormField label='Unit type' error={errors.unitType?.message}>
+              <Controller name='unitType' control={control} render={({ field }) => (
+                <HeadlessSelect aria-label='Unit type' value={field.value} onChange={field.onChange}
+                  options={[{ value: 'piece', label: 'Piece' }, { value: 'set', label: 'Set' }, { value: 'dozen', label: 'Dozen' }]} />
+              )} />
             </FormField>
             <FormField label='Minimum order qty'>
               <FormInput type='number' min='1' {...register('minimumOrderQty')} />
@@ -797,7 +975,6 @@ export function ProductForm({
                 sideFields.append({
                   key: `side-${sideFields.fields.length + 1}`,
                   labelEn: '',
-                  labelEs: '',
                   extraPrice: 0,
                 })
               }
@@ -811,7 +988,7 @@ export function ProductForm({
                 <FormField label='Key' error={errors.customizationSides?.[index]?.key?.message}>
                   <FormInput {...register(`customizationSides.${index}.key`)} />
                 </FormField>
-                <FormField label='Label' error={errors.customizationSides?.[index]?.labelEn?.message}>
+                <FormField label='Label (English)' error={errors.customizationSides?.[index]?.labelEn?.message}>
                   <FormInput {...register(`customizationSides.${index}.labelEn`)} />
                 </FormField>
                 <FormField label='Extra € / unit'>
@@ -896,16 +1073,15 @@ export function ProductForm({
           </div>
         </section>
 
-        <section className='space-y-4'>
-          <h3 className='font-semibold text-heading'>SEO</h3>
+        <details className='rounded-lg border border-borderDefault p-4'>
+          <summary className='cursor-pointer font-semibold text-heading'>SEO (optional)</summary>
+          <div className='mt-4 space-y-4'>
+          <p className='text-xs text-mutedText'>Leave these blank to use the product name and description.</p>
           <div className='grid gap-4 sm:grid-cols-2'>
-            <FormField
-              label='Meta title'
-              tooltip='Optional. Defaults to the English product name. Auto-translated on save.'
-            >
+            <FormField label='Meta title (English)'>
               <FormInput {...register("metaTitleEn")} />
             </FormField>
-            <FormField label='Meta description'>
+            <FormField label='Meta description (English)'>
               <FormTextarea rows={3} {...register("metaDescriptionEn")} />
             </FormField>
           </div>
@@ -930,21 +1106,50 @@ export function ProductForm({
               />
             </FormField>
           </div>
-        </section>
+          </div>
+        </details>
 
         <div className='flex gap-3 pt-2'>
+          <button type='button' onClick={() => setShowPreview(true)} className='btn-secondary'>Preview product</button>
           <button
             type='submit'
             disabled={isSubmitting}
             className='btn-primary disabled:opacity-60'
           >
-            {isSubmitting ? "Saving..." : submitLabel}
+            {isSubmitting ? (submitProgress ?? "Saving...") : submitLabel}
           </button>
+          {submitProgress && <span role='status' aria-live='polite' className='text-sm text-slate-500'>{submitProgress}</span>}
           <button type='button' onClick={onCancel} className='btn-secondary'>
             Cancel
           </button>
         </div>
       </form>
+      {showPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPreview(false); }}>
+          <div role="dialog" aria-modal="true" aria-label="Product preview" onKeyDown={(event) => { if (event.key === 'Escape') setShowPreview(false); }} className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Preview before saving</p><h2 className="mt-1 text-2xl font-semibold">{titleEn || 'Untitled product'}</h2></div>
+              <button type="button" autoFocus className="btn-secondary" onClick={() => setShowPreview(false)} aria-label="Close preview">Close</button>
+            </div>
+            <div className="mt-6 grid gap-6 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
+                {watch('images').filter((image) => image.url.trim()).length ? watch('images').filter((image) => image.url.trim()).map((image, index) => (
+                  <img key={`${image.url}-${index}`} src={image.url} alt={image.altEn || titleEn || 'Product preview'} className="aspect-square w-full rounded-lg bg-slate-100 object-cover" />
+                )) : <div className="col-span-2 flex aspect-square items-center justify-center rounded-lg bg-slate-100 text-slate-500">No product images yet</div>}
+              </div>
+              <div className="space-y-4 text-sm">
+                <p className="text-slate-500">{mainChoices.find((category) => category._id === categoryId)?.name}{subCategoryId ? ` / ${subcategories.find((category) => category._id === subCategoryId)?.name ?? ''}` : ''}</p>
+                <p className="whitespace-pre-wrap text-slate-700">{watch('descriptionEn') || 'Add a description to preview it here.'}</p>
+                <p className="font-semibold">€{Number(watch('price') || 0).toFixed(2)}</p>
+                <p>Item code: {autoItemCode ? 'Assigned when saved' : watch('itemCode') || 'Not set'}</p>
+                <p>Status: {watch('lifecycle') || 'published'}</p>
+                {watch('variants').length > 0 && <div><p className="font-semibold">Variants</p><ul className="mt-2 space-y-1">{watch('variants').map((variant, index) => <li key={index}>{variant.color || 'Color'} · {variant.size} · {variant.sku || 'SKU pending'}{variant.itemCode ? ` · ${variant.itemCode}` : ''}{variant.slug ? ` · ${variant.slug}` : ''}</li>)}</ul></div>}
+              </div>
+            </div>
+            <p className="mt-6 text-xs text-slate-500">Illustrative admin preview. Saving may change translated text, images, and calculated fields.</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -3,6 +3,8 @@ import type { PreferredLanguage } from './user.types';
 export type ProductSize = 'S' | 'M' | 'L' | 'XL' | 'ONE';
 
 export interface ProductVariant {
+  itemCode?: string;
+  slug?: string;
   size: ProductSize;
   sizeName?: LocalizedText;
   color: string;
@@ -89,6 +91,7 @@ export type ProductRef = string | { _id: string; name?: string; slug?: string };
 
 export interface Product {
   _id: string;
+  translationPending?: boolean;
   name: string;
   slug: string;
   slugPath?: string;
@@ -99,6 +102,11 @@ export interface Product {
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   containerCapacity?: { twentyFoot: number; fortyFoot: number };
@@ -181,6 +189,11 @@ export interface CreateProductRequest {
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   isB2B?: boolean;

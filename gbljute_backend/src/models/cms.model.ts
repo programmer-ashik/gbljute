@@ -50,6 +50,7 @@ export interface ISiteSettings extends Document {
   logoAlt: ILocalizedText;
   /** Storefront language switcher options (must include `en`). */
   activeLanguages: SupportedLocale[];
+  socialLinks: Array<{ platform: "instagram" | "youtube" | "facebook" | "linkedin"; url: string }>;
   contact: {
     phones: ISitePhone[];
     emails: ISiteEmail[];
@@ -61,6 +62,7 @@ export interface ISiteSettings extends Document {
 
 export interface IHeroBanner extends Document {
   image: string;
+  leftImage?: string;
   title: ILocalizedText;
   subtitle: ILocalizedText;
   kicker: ILocalizedText;
@@ -68,6 +70,17 @@ export interface IHeroBanner extends Document {
   ctaHref: string;
   secondaryCtaLabel: ILocalizedText;
   secondaryCtaHref: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ICatalogueRailItem extends Document {
+  image: string;
+  title: ILocalizedText;
+  subtitle: ILocalizedText;
+  href: string;
   sortOrder: number;
   isActive: boolean;
   createdAt: Date;
@@ -152,6 +165,13 @@ const siteSettingsSchema = new Schema<ISiteSettings>(
         message: "activeLanguages must include en and only supported locales",
       },
     },
+    socialLinks: {
+      type: [{
+        platform: { type: String, enum: ["instagram", "youtube", "facebook", "linkedin"], required: true },
+        url: { type: String, required: true },
+      }],
+      default: [],
+    },
     contact: {
       phones: {
         type: [
@@ -189,6 +209,7 @@ const siteSettingsSchema = new Schema<ISiteSettings>(
 const heroBannerSchema = new Schema<IHeroBanner>(
   {
     image: { type: String, required: true },
+    leftImage: { type: String, default: "" },
     title: { type: localizedTextSchema, default: emptyText },
     subtitle: { type: localizedTextSchema, default: emptyText },
     kicker: { type: localizedTextSchema, default: emptyText },
@@ -196,6 +217,18 @@ const heroBannerSchema = new Schema<IHeroBanner>(
     ctaHref: { type: String, default: "/products" },
     secondaryCtaLabel: { type: localizedTextSchema, default: emptyText },
     secondaryCtaHref: { type: String, default: "" },
+    sortOrder: { type: Number, default: 0 },
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+
+const catalogueRailItemSchema = new Schema<ICatalogueRailItem>(
+  {
+    image: { type: String, required: true },
+    title: { type: localizedTextSchema, default: emptyLocalizedText },
+    subtitle: { type: localizedTextSchema, default: emptyLocalizedText },
+    href: { type: String, required: true },
     sortOrder: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true },
   },
@@ -251,6 +284,7 @@ const blogPostSchema = new Schema<IBlogPost>(
 );
 
 heroBannerSchema.index({ isActive: 1, sortOrder: 1 });
+catalogueRailItemSchema.index({ isActive: 1, sortOrder: 1 });
 navItemSchema.index({ isActive: 1, sortOrder: 1 });
 certificateSchema.index({ isActive: 1, sortOrder: 1 });
 partnerSchema.index({ isActive: 1, sortOrder: 1 });
@@ -258,6 +292,7 @@ blogPostSchema.index({ isPublished: 1, publishedAt: -1 });
 
 export const SiteSettings = mongoose.model<ISiteSettings>("SiteSettings", siteSettingsSchema);
 export const HeroBanner = mongoose.model<IHeroBanner>("HeroBanner", heroBannerSchema);
+export const CatalogueRailItem = mongoose.model<ICatalogueRailItem>("CatalogueRailItem", catalogueRailItemSchema);
 export const NavItem = mongoose.model<INavItem>("NavItem", navItemSchema);
 export const Certificate = mongoose.model<ICertificate>("Certificate", certificateSchema);
 export const Partner = mongoose.model<IPartner>("Partner", partnerSchema);

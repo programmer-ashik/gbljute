@@ -90,6 +90,8 @@ const customizationSideSchema = z.object({
 });
 
 const productVariantSchema = z.object({
+  itemCode: z.string().regex(/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/).optional(),
+  slug: z.string().max(200).optional(),
   size: z.enum(["S", "M", "L", "XL", "ONE"]),
   sizeName: optionalLocalizedTextSchema.optional(),
   color: z.string().min(1),
@@ -230,6 +232,11 @@ const productBodyObject = z.object({
     .nullable(),
   unitType: z.enum(["piece", "set", "dozen"]).optional(),
   cbmPerUnit: z.number().min(0).optional(),
+  widthCm: z.number().min(0).optional(),
+  heightCm: z.number().min(0).optional(),
+  depthCm: z.number().min(0).optional(),
+  weight: z.number().min(0).optional(),
+  primaryMeasure: z.enum(["size", "weight"]).optional(),
   boxSize: z
     .object({
       length: z.number().min(0),

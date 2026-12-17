@@ -38,6 +38,8 @@ export interface IContainerCapacity {
 }
 
 export interface IProductVariant {
+  itemCode?: string;
+  slug?: string;
   size: ProductSize;
   sizeName?: ILocalizedText;
   color: string;
@@ -140,6 +142,11 @@ export interface IProduct extends Document {
   customizationTemplate?: mongoose.Types.ObjectId | null;
   unitType: ProductUnitType;
   cbmPerUnit: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: "size" | "weight";
   boxSize: IBoxSize;
   unitsPerBox: number;
   containerCapacity: IContainerCapacity;
@@ -169,6 +176,9 @@ export interface IProduct extends Document {
   isNewArrival: boolean;
   discount: IProductDiscount;
   translations: IProductTranslations;
+  translationPending?: boolean;
+  translationRetryAt?: Date;
+  translationLeaseUntil?: Date;
   specifications?: ILocalizedText;
   manufacturer?: ILocalizedText;
   materials?: ILocalizedText;
@@ -216,6 +226,8 @@ const productImageObjectSchema = new Schema<IProductImage>(
 
 const productVariantSchema = new Schema<IProductVariant>(
   {
+    itemCode: { type: String, uppercase: true, trim: true, match: /^[A-Z]{4}-[0-9]{3}-[A-Z]{2}$/ },
+    slug: { type: String, lowercase: true, trim: true },
     size: {
       type: String,
       enum: ["S", "M", "L", "XL", "ONE"],
@@ -520,6 +532,11 @@ const productSchema = new Schema<IProduct>(
       default: "piece",
     },
     cbmPerUnit: { type: Number, default: 0, min: 0 },
+    widthCm: { type: Number, min: 0 },
+    heightCm: { type: Number, min: 0 },
+    depthCm: { type: Number, min: 0 },
+    weight: { type: Number, min: 0 },
+    primaryMeasure: { type: String, enum: ["size", "weight"], default: "size" },
     boxSize: {
       length: { type: Number, default: 0, min: 0 },
       width: { type: Number, default: 0, min: 0 },
@@ -565,6 +582,9 @@ const productSchema = new Schema<IProduct>(
       de: { type: productTranslationSchema, default: () => ({}) },
       ar: { type: productTranslationSchema, default: () => ({}) },
     },
+    translationPending: { type: Boolean, default: false, index: true },
+    translationRetryAt: { type: Date },
+    translationLeaseUntil: { type: Date },
     specifications: { type: localizedTextSchema },
     manufacturer: { type: localizedTextSchema },
     materials: { type: localizedTextSchema },

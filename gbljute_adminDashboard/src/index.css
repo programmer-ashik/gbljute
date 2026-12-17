@@ -232,3 +232,12 @@
       color-mix(in srgb, var(--accent-primary) 20%, transparent);
   }
 }
+
+/* Keep sidebar navigation scrollable without showing its scrollbar. */
+.sidebar-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  display: none;
+}

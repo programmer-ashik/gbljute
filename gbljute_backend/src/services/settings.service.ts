@@ -9,7 +9,8 @@ import {
 } from "../models/settings.model.js";
 import { Product } from "../models/product.model.js";
 import { Category } from "../models/category.model.js";
-import { categoryCodeFromSlug, formatItemCode } from "../utils/item-code.js";
+import { generateItemCode } from "../utils/item-code.js";
+import { ApiError } from "../utils/api-error.js";
 import { DEFAULT_CONTAINER_CONFIG, type ContainerConfig } from "../utils/container.js";
 import { destroyRemovedCloudinaryUrls } from "./upload.service.js";
 import { normalizeFxRates } from "../utils/fx.js";
@@ -185,27 +186,51 @@ export class SettingsService {
   }
 
   async nextItemCode(categoryId?: string) {
-    const year = new Date().getUTCFullYear();
-    let slug = "GEN";
-    let name = "GEN";
-    if (categoryId) {
-      const category = await Category.findById(categoryId).lean();
-      slug = category?.slug ?? "GEN";
-      name = category?.name ?? "GEN";
+    if (!categoryId) throw new ApiError(400, "Choose a category before generating an item code");
+    const category = await Category.findById(categoryId);
+    if (!category || category.deletedAt) throw new ApiError(404, "Category not found");
+    let prefix = category.itemCodePrefix;
+    if (!prefix) {
+      let root = category;
+      const seen = new Set<string>();
+      while (root.parentCategory) {
+        if (seen.has(String(root._id))) throw new ApiError(400, "Category hierarchy contains a cycle");
+        seen.add(String(root._id));
+        const parent = await Category.findById(root.parentCategory);
+        if (!parent) throw new ApiError(400, "Category parent not found");
+        root = parent;
+      }
+      const pairs = (value: string) => {
+        const letters = value.toUpperCase().replace(/[^A-Z]/g, "");
+        const preferred = letters.slice(0, 2).padEnd(2, "X");
+        const all = Array.from({ length: 26 * 26 }, (_, i) =>
+          String.fromCharCode(65 + Math.floor(i / 26), 65 + i % 26));
+        return [preferred, ...all.filter((pair) => pair !== preferred)];
+      };
+      for (const first of pairs(root.name)) {
+        for (const second of pairs(category.name)) {
+          const candidate = first + second;
+          if (await Category.exists({ itemCodePrefix: candidate })) continue;
+          try {
+            const updated = await Category.findOneAndUpdate(
+              { _id: category._id, itemCodePrefix: { $exists: false } },
+              { $set: { itemCodePrefix: candidate } },
+              { new: true },
+            );
+            prefix = updated?.itemCodePrefix ?? (await Category.findById(category._id))?.itemCodePrefix;
+            if (prefix) break;
+          } catch (error) {
+            if ((error as { code?: number }).code !== 11000) throw error;
+          }
+        }
+        if (prefix) break;
+      }
+      if (!prefix) throw new ApiError(409, "No category item code prefix is available");
     }
-    const code = categoryCodeFromSlug(slug, name);
-    const prefix = `PRD-${code}-${year}-`;
-    const latest = await Product.findOne({
-      itemCode: new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\d+$`, "i"),
-    })
-      .sort({ itemCode: -1 })
-      .select("itemCode")
-      .lean();
-    const lastSeq = latest?.itemCode
-      ? Number(String(latest.itemCode).split("-").pop())
-      : 0;
-    const seq = Number.isFinite(lastSeq) ? lastSeq + 1 : 1;
-    return formatItemCode(code, year, seq);
+    const latest = await Product.findOne({ itemCode: new RegExp(`^${prefix}-[0-9]{3}(?:-[A-Z]{2})?$`, "i") })
+      .sort({ itemCode: -1 }).select("itemCode").lean();
+    const lastSeq = latest?.itemCode ? Number(String(latest.itemCode).slice(5, 8)) : 0;
+    return generateItemCode({ categoryCode: prefix.slice(0, 2), itemCode: prefix.slice(2), lastSeq });
   }
 
   private backfillInFlight?: Promise<void>;

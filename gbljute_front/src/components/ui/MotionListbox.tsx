@@ -44,7 +44,7 @@ export function MotionListbox({
           <ListboxOptions
             anchor="bottom start"
             transition
-            className="z-50 w-[var(--button-width)] origin-top border border-line bg-canvas py-1 shadow-sm outline-none transition duration-150 ease-out data-closed:scale-95 data-closed:opacity-0"
+            className="z-50 max-h-[min(20rem,calc(100dvh-8rem))] w-[var(--button-width)] origin-top overflow-y-auto border border-line bg-canvas py-1 shadow-sm outline-none transition duration-150 ease-out data-closed:scale-95 data-closed:opacity-0"
           >
             {options.map((item) => (
               <ListboxOption

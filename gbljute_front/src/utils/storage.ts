@@ -11,8 +11,22 @@ import { isLocale } from '@/i18n/locales';
 
 const isBrowser = () => typeof window !== 'undefined';
 
-export const getAccessToken = (): string | null =>
-  isBrowser() ? localStorage.getItem(AUTH_TOKEN_KEY) : null;
+const getStored = (key: string): string | null => {
+  if (!isBrowser()) return null;
+  try { return localStorage.getItem(key); } catch { return null; }
+};
+
+const setStored = (key: string, value: string): void => {
+  if (!isBrowser()) return;
+  try { localStorage.setItem(key, value); } catch { /* storage may be unavailable */ }
+};
+
+const removeStored = (key: string): void => {
+  if (!isBrowser()) return;
+  try { localStorage.removeItem(key); } catch { /* storage may be unavailable */ }
+};
+
+export const getAccessToken = (): string | null => getStored(AUTH_TOKEN_KEY);
 
 export const authHeaders = (extra: Record<string, string> = {}): Record<string, string> => {
   const token = getAccessToken();
@@ -22,36 +36,43 @@ export const authHeaders = (extra: Record<string, string> = {}): Record<string, 
   };
 };
 
-export const getRefreshToken = (): string | null =>
-  isBrowser() ? localStorage.getItem(AUTH_REFRESH_TOKEN_KEY) : null;
+export const getRefreshToken = (): string | null => getStored(AUTH_REFRESH_TOKEN_KEY);
 
 export const setAuthTokens = (accessToken: string, refreshToken: string): void => {
   if (!isBrowser()) return;
-  localStorage.setItem(AUTH_TOKEN_KEY, accessToken);
-  localStorage.setItem(AUTH_REFRESH_TOKEN_KEY, refreshToken);
+  setStored(AUTH_TOKEN_KEY, accessToken);
+  setStored(AUTH_REFRESH_TOKEN_KEY, refreshToken);
 };
 
 export const clearAuthTokens = (): void => {
   if (!isBrowser()) return;
-  localStorage.removeItem(AUTH_TOKEN_KEY);
-  localStorage.removeItem(AUTH_REFRESH_TOKEN_KEY);
+  removeStored(AUTH_TOKEN_KEY);
+  removeStored(AUTH_REFRESH_TOKEN_KEY);
 };
 
 export const readLanguage = (): Language => {
   if (!isBrowser()) return 'en';
-  const value = localStorage.getItem(LANGUAGE_KEY);
-  return isLocale(value) ? value : 'en';
+  let cookieValue: string | undefined;
+  try { cookieValue = document.cookie.split('; ').find((part) => part.startsWith('lang='))?.slice(5); } catch { /* cookies may be unavailable */ }
+  if (isLocale(cookieValue)) return cookieValue;
+  try {
+    const value = localStorage.getItem(LANGUAGE_KEY);
+    return isLocale(value) ? value : 'en';
+  } catch {
+    return 'en';
+  }
 };
 
 export const writeLanguage = (language: Language): void => {
   if (!isBrowser()) return;
-  localStorage.setItem(LANGUAGE_KEY, language);
-  document.cookie = `lang=${language}; path=/; max-age=31536000; samesite=lax`;
+  if (!isLocale(language)) return;
+  setStored(LANGUAGE_KEY, language);
+  try { document.cookie = `lang=${language}; path=/; max-age=31536000; samesite=lax`; } catch { /* cookies may be unavailable */ }
 };
 
 export const readCurrency = (): CurrencyCode => {
   if (!isBrowser()) return 'EUR';
-  const value = localStorage.getItem(CURRENCY_KEY);
+  const value = getStored(CURRENCY_KEY);
   if (value === 'USD' || value === 'GBP' || value === 'EUR' || value === 'USDT') {
     return value;
   }
@@ -60,12 +81,12 @@ export const readCurrency = (): CurrencyCode => {
 
 export const writeCurrency = (currency: CurrencyCode): void => {
   if (!isBrowser()) return;
-  localStorage.setItem(CURRENCY_KEY, currency);
+  setStored(CURRENCY_KEY, currency);
 };
 
 export const readConsent = (): CookieConsent | null => {
   if (!isBrowser()) return null;
-  const raw = localStorage.getItem(CONSENT_KEY);
+  const raw = getStored(CONSENT_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as CookieConsent;
@@ -80,12 +101,12 @@ export const readConsent = (): CookieConsent | null => {
 
 export const writeConsent = (consent: CookieConsent): void => {
   if (!isBrowser()) return;
-  localStorage.setItem(CONSENT_KEY, JSON.stringify(consent));
+  setStored(CONSENT_KEY, JSON.stringify(consent));
 };
 
 export const readGuestCart = (): LocalCartItem[] => {
   if (!isBrowser()) return [];
-  const raw = localStorage.getItem(GUEST_CART_KEY);
+  const raw = getStored(GUEST_CART_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as LocalCartItem[];
@@ -97,10 +118,10 @@ export const readGuestCart = (): LocalCartItem[] => {
 
 export const writeGuestCart = (items: LocalCartItem[]): void => {
   if (!isBrowser()) return;
-  localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
+  setStored(GUEST_CART_KEY, JSON.stringify(items));
 };
 
 export const clearGuestCart = (): void => {
   if (!isBrowser()) return;
-  localStorage.removeItem(GUEST_CART_KEY);
+  removeStored(GUEST_CART_KEY);
 };

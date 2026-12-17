@@ -71,12 +71,14 @@ export interface ICataloguePdfTemplate {
 export interface ICatalogueSettings {
   cover: { yearLabel: string; mainTitle: string; subtitle: string; heroImage: string; leftDecorImage: string; rightDecorImage: string; footerBrand: string; footerEmail: string; footerAddress: string };
   overview: { blocks: { titleHighlight: string; titleRest: string; description: string; image: string; bgVariant: "cream" | "sand" }[] };
+  reader: { collectionImage: string; overviewImage: string; backgroundImage: string; backgroundColor: string; pageColor: string; textColor: string; textSize: number; fontFamily: "serif" | "sans" | "mono"; header: string; footer: string; overlays: { page: string; text: string; x: number; y: number; size: number; bold: boolean }[] };
   contactPage: { title: string; subtitle: string; email: string; phone: string; website: string; address: string; secondaryInfo: string; bannerImage: string };
 }
 
 export const defaultCatalogueSettings = (): ICatalogueSettings => ({
   cover: { yearLabel: "", mainTitle: "E-Catalogue", subtitle: "Jute and seagrass collection", heroImage: "", leftDecorImage: "", rightDecorImage: "", footerBrand: "GBL JUTE · NATURAL FIBER", footerEmail: "", footerAddress: "" },
   overview: { blocks: [] },
+  reader: { collectionImage: "", overviewImage: "", backgroundImage: "", backgroundColor: "#fbf9f5", pageColor: "#f4efe6", textColor: "#000000", textSize: 12, fontFamily: "serif", header: "", footer: "", overlays: [] },
   contactPage: { title: "Let's create together", subtitle: "Contact our team to discuss the products and specifications for your project.", email: "", phone: "", website: "gbljute.com", address: "", secondaryInfo: "", bannerImage: "" },
 });
 
@@ -185,6 +187,19 @@ const settingsSchema = new Schema<IAppSettings>(
         footerBrand: { type: String, default: "GBL JUTE · NATURAL FIBER" }, footerEmail: { type: String, default: "" }, footerAddress: { type: String, default: "" },
       },
       overview: { blocks: { type: [new Schema({ titleHighlight: String, titleRest: String, description: String, image: String, bgVariant: { type: String, enum: ["cream", "sand"], default: "cream" } }, { _id: false })], default: [] } },
+      reader: {
+        collectionImage: { type: String, default: "" },
+        overviewImage: { type: String, default: "" },
+        backgroundImage: { type: String, default: "" },
+        backgroundColor: { type: String, default: "#fbf9f5" },
+        pageColor: { type: String, default: "#f4efe6" },
+        textColor: { type: String, default: "#000000" },
+        textSize: { type: Number, default: 12, min: 10, max: 24 },
+        fontFamily: { type: String, enum: ["serif", "sans", "mono"], default: "serif" },
+        header: { type: String, default: "" },
+        footer: { type: String, default: "" },
+        overlays: { type: [new Schema({ page: String, text: String, x: Number, y: Number, size: Number, bold: Boolean }, { _id: false })], default: [] },
+      },
       contactPage: {
         title: { type: String, default: "Let's create together" }, subtitle: { type: String, default: "Contact our team to discuss the products and specifications for your project." },
         email: { type: String, default: "" }, phone: { type: String, default: "" }, website: { type: String, default: "gbljute.com" }, address: { type: String, default: "" }, secondaryInfo: { type: String, default: "" }, bannerImage: { type: String, default: "" },

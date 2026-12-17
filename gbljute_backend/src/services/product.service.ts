@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import logger from "../config/logger.js";
+import { triggerProductTranslationJob } from "../jobs/product-translation.job.js";
 import { parseProductCsv } from "../utils/product-csv.js";
 import { skuKey } from "../utils/sku-identity.js";
 import { createProductSchema } from "../validations/product.validation.js";
@@ -40,6 +42,7 @@ import {
   buildFieldTranslations,
   expandFromEnglish,
   inferSourceLocale,
+  withDeferredProductTranslations,
   type ProductFieldTranslations,
 } from "./translation.service.js";
 import type { IProductTranslation, IProductTranslations } from "../models/product.model.js";
@@ -51,6 +54,7 @@ import {
 import { cbmFromBoxSize, cbmFromCm } from "../utils/cbm.js";
 import { calculateContainerCapacity } from "../utils/container.js";
 import { settingsService } from "./settings.service.js";
+import { assignVariantIdentifiers } from "../utils/variant-identifiers.js";
 
 const withProductDefaults = <T extends object>(product: T) => {
   const source = product as T & {
@@ -211,7 +215,7 @@ const applyChannelFields = async (
   );
   let itemCode = data.itemCode?.trim().toUpperCase() || existing?.itemCode;
   if (!itemCode) {
-    const categoryId = data.categoryId || data.category || String(existing?.category ?? "");
+    const categoryId = data.subCategoryId || data.subcategory || data.categoryId || data.category || String(existing?.subcategory ?? existing?.category ?? "");
     itemCode = await settingsService.nextItemCode(categoryId);
   }
   return {
@@ -235,6 +239,7 @@ const applyChannelFields = async (
     countryOfOrigin: data.countryOfOrigin?.trim() || existing?.countryOfOrigin || "Bangladesh",
   };
 };
+
 
 type ProductImageInput =
   | string
@@ -367,7 +372,7 @@ const buildAutoTranslations = async (
   const sourceLocale =
     data.sourceLanguage ??
     inferSourceLocale([titleInput, descriptionInput, seoTitleInput]);
-  const fields = await buildFieldTranslations({
+  const translationInput = {
     title: titleInput,
     description: descriptionInput,
     seoTitle: seoTitleInput,
@@ -380,7 +385,22 @@ const buildAutoTranslations = async (
       description: existing?.description,
       seoTitle: existing?.seoTitle,
     },
-  });
+  };
+  let fields: ProductFieldTranslations;
+  try {
+    fields = await buildFieldTranslations(translationInput);
+  } catch (error) {
+    logger.warn(`Product translation failed; using source text: ${error instanceof Error ? error.message : String(error)}`);
+    const sourceTitle = titleInput[sourceLocale] || data.name || existing?.title?.en || "";
+    const sourceDescription = descriptionInput[sourceLocale] || data.description || existing?.description?.en || "";
+    const sourceSeoTitle = seoTitleInput[sourceLocale] || sourceTitle;
+    const fallback = (source: string): LocaleMap => ({ ...emptyLocaleMap(), [sourceLocale]: source });
+    fields = {
+      title: fallback(sourceTitle),
+      description: fallback(sourceDescription),
+      seoTitle: fallback(sourceSeoTitle),
+    };
+  }
   return assembleTranslations(fields, data, existing);
 };
 
@@ -574,7 +594,7 @@ export class ProductService {
           isB2B: query.isB2B,
           isB2C: query.isB2C,
           language,
-        }, { skip, limit, sort: { createdAt: -1 } })
+        }, { skip, limit, sort: { createdAt: -1, _id: -1 } })
       : await this.productRepo.getProductsWithAggregation(
           {
             publicScope,
@@ -591,7 +611,7 @@ export class ProductService {
             isB2C: query.isB2C,
             language,
           },
-          { skip, limit, sort: { createdAt: -1 } },
+          { skip, limit, sort: { createdAt: -1, _id: -1 } },
         );
 
     return {
@@ -675,6 +695,12 @@ export class ProductService {
   }
 
   async createProduct(data: CreateProductInput, csvImportKey?: string) {
+    const product = await withDeferredProductTranslations(() => this.createProductWithDeferredTranslations(data, csvImportKey));
+    triggerProductTranslationJob();
+    return product;
+  }
+
+  private async createProductWithDeferredTranslations(data: CreateProductInput, csvImportKey?: string) {
     const translations = await buildAutoTranslations(data);
     const name = translations.title.en || data.name;
     const categoryId = data.categoryId || data.category;
@@ -700,7 +726,6 @@ export class ProductService {
       basePrice: data.basePrice,
       name,
     });
-    await this.validateVariantSkus(variants);
 
     const [specifications, manufacturer, materials, customization] = await Promise.all([
       expandFromEnglish(
@@ -734,6 +759,16 @@ export class ProductService {
     ]);
 
     const channel = await applyChannelFields(data, variants);
+    const identifiedVariants = assignVariantIdentifiers(variants, channel.itemCode);
+    identifiedVariants.forEach((variant, index) => {
+      if (variants[index]?.itemCode && variants[index]?.sku === variants[index]?.itemCode && variant.itemCode) {
+        variant.sku = variant.itemCode;
+      }
+    });
+    if (!data.variants?.length && /^[A-Z]{4}-[0-9]{3}$/.test(data.sku ?? "") && data.sku !== channel.itemCode) {
+      identifiedVariants[0]!.sku = channel.itemCode;
+    }
+    await this.validateVariantSkus(identifiedVariants);
     const duplicateCode = await this.productRepo.findOne({ itemCode: channel.itemCode });
     if (duplicateCode) {
       throw new ApiError(400, "Item code already exists");
@@ -741,15 +776,22 @@ export class ProductService {
 
     return this.productRepo.create({
       csvImportKey,
+      translationPending: true,
+      translationRetryAt: new Date(),
       name,
       ...(slug ? { slug } : {}),
       description: translations.description.en || data.description || "",
-      sku: data.sku || variants[0]?.sku,
+      sku: identifiedVariants[0]?.sku || data.sku,
       itemCode: channel.itemCode,
       isCustomizable: channel.isCustomizable,
       customizationTemplate: channel.customizationTemplate as IProduct["customizationTemplate"],
       unitType: channel.unitType,
       cbmPerUnit: channel.cbmPerUnit,
+      widthCm: data.widthCm,
+      heightCm: data.heightCm,
+      depthCm: data.depthCm,
+      weight: data.weight,
+      primaryMeasure: data.primaryMeasure,
       boxSize: channel.boxSize,
       unitsPerBox: channel.unitsPerBox,
       containerCapacity: channel.containerCapacity,
@@ -766,7 +808,7 @@ export class ProductService {
       basePrice: data.basePrice,
       discountPrice: data.discountPrice ?? undefined,
       stock: data.stock ?? variants.reduce((sum, item) => sum + item.stock, 0),
-      variants,
+      variants: identifiedVariants,
       images,
       colorGalleries: data.colorGalleries?.length
         ? await Promise.all(
@@ -818,6 +860,12 @@ export class ProductService {
   }
 
   async updateProduct(id: string, data: UpdateProductInput) {
+    const product = await withDeferredProductTranslations(() => this.updateProductWithDeferredTranslations(id, data));
+    if (product.translationPending) triggerProductTranslationJob();
+    return product;
+  }
+
+  private async updateProductWithDeferredTranslations(id: string, data: UpdateProductInput) {
     const existing = await this.productRepo.findById(id);
     if (!existing) {
       throw new ApiError(404, "Product not found");
@@ -912,6 +960,7 @@ export class ProductService {
       patch.customization = await mapCustomization(data.customization);
     }
     const channel = await applyChannelFields(data, data.variants as IProductVariant[] | undefined, existing);
+    if (patch.variants) patch.variants = assignVariantIdentifiers(patch.variants, channel.itemCode);
     if (channel.itemCode && channel.itemCode !== existing.itemCode) {
       const duplicateCode = await this.productRepo.findOne({
         itemCode: channel.itemCode,
@@ -926,6 +975,11 @@ export class ProductService {
     patch.customizationTemplate = channel.customizationTemplate as IProduct["customizationTemplate"];
     patch.unitType = channel.unitType;
     patch.cbmPerUnit = channel.cbmPerUnit;
+    if (data.widthCm !== undefined) patch.widthCm = data.widthCm;
+    if (data.heightCm !== undefined) patch.heightCm = data.heightCm;
+    if (data.depthCm !== undefined) patch.depthCm = data.depthCm;
+    if (data.weight !== undefined) patch.weight = data.weight;
+    if (data.primaryMeasure !== undefined) patch.primaryMeasure = data.primaryMeasure;
     patch.boxSize = channel.boxSize;
     patch.unitsPerBox = channel.unitsPerBox;
     patch.containerCapacity = channel.containerCapacity;
@@ -1063,6 +1117,11 @@ export class ProductService {
       }
     }
 
+    if (shouldTranslate || data.variants || data.images || data.colorGalleries || data.packagingNotes || data.careInstructions) {
+      patch.translationPending = true;
+      patch.translationRetryAt = new Date();
+      patch.translationLeaseUntil = undefined;
+    }
     const product = await this.productRepo.update(id, patch);
     if (!product) {
       throw new ApiError(404, "Product not found");
@@ -1292,6 +1351,8 @@ export class ProductService {
             stock: variant.stock,
             price: variant.price,
             sku: variant.sku,
+            itemCode: variant.itemCode,
+            slug: variant.slug,
             images: images.map((image) => ({
               ...image,
               color: image.color || colorEn,

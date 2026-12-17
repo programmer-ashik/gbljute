@@ -5,8 +5,12 @@ import type { SupportedLocale } from '../constants/locales.js';
 import { ApiError } from '../utils/api-error.js';
 
 export type QrTarget = 'catalogue' | 'category' | 'product' | 'pdf';
+export const cataloguePublicBase = () =>
+  /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/?$/i.test(env.APP_PUBLIC_URL)
+    ? 'https://gbltrade.es'
+    : env.APP_PUBLIC_URL.replace(/\/$/, '');
 export async function catalogueQrUrl(target:QrTarget, language:SupportedLocale, category?:string, sku?:string, code?:string){
-  const base=env.APP_PUBLIC_URL.replace(/\/$/,'');
+  const base=cataloguePublicBase();
   if (target==='category' || (target==='pdf'&&category)) {
     if(!category)throw new ApiError(400,'Category required');
     const result=await readCatalogue({category,sort:'name',page:1,limit:1},language);

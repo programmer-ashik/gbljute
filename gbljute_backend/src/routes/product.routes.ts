@@ -99,6 +99,13 @@ router.patch(
   validate(updateProductSchema),
   productController.updateProduct,
 );
+router.put(
+  "/:id",
+  authMiddleware,
+  authorize("admin"),
+  validate(updateProductSchema),
+  productController.updateProduct,
+);
 router.delete(
   "/:id",
   authMiddleware,

@@ -18,8 +18,8 @@ export class ProductRepository {
   async findById(id: string): Promise<IProduct | null> {
     return this.model
       .findById(id)
-      .populate("category", "name slug parentCategory")
-      .populate("subcategory", "name slug")
+      .populate("category", "name slug parentCategory translations")
+      .populate("subcategory", "name slug translations")
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -27,8 +27,8 @@ export class ProductRepository {
     const normalized = decodeURIComponent(slug).trim().toLowerCase();
     return this.model
       .findOne({ slug: normalized })
-      .populate("category", "name slug parentCategory")
-      .populate("subcategory", "name slug")
+      .populate("category", "name slug parentCategory translations")
+      .populate("subcategory", "name slug translations")
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -36,8 +36,8 @@ export class ProductRepository {
     const slug = decodeURIComponent(value).trim().toLowerCase();
     return this.model
       .findOne({ $or: [{ slug }, { slugPath: slug }, { previousPaths: slug }] })
-      .populate("category", "name slug parentCategory")
-      .populate("subcategory", "name slug")
+      .populate("category", "name slug parentCategory translations")
+      .populate("subcategory", "name slug translations")
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -45,8 +45,8 @@ export class ProductRepository {
     const normalized = decodeURIComponent(slugPath).replace(/^\/+|\/+$/g, "").toLowerCase();
     return this.model
       .findOne({ $or: [{ slugPath: normalized }, { previousPaths: normalized }] })
-      .populate("category", "name slug parentCategory")
-      .populate("subcategory", "name slug")
+      .populate("category", "name slug parentCategory translations")
+      .populate("subcategory", "name slug translations")
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -260,6 +260,9 @@ export class ProductRepository {
     }
 
     pipeline.push({ $match: match });
+    if (options.sort) {
+      pipeline.push({ $sort: options.sort });
+    }
 
     pipeline.push({
       $lookup: {
@@ -290,6 +293,7 @@ export class ProductRepository {
     pipeline.push({
       $project: {
         _id: 1,
+        createdAt: 1,
         lifecycle: 1,
         secondaryCategoryIds: 1,
         name: 1,
@@ -342,10 +346,6 @@ export class ProductRepository {
         },
       },
     });
-
-    if (options.sort) {
-      pipeline.push({ $sort: options.sort });
-    }
 
     const dataStages: PipelineStage.FacetPipelineStage[] = [];
     if (options.skip) {

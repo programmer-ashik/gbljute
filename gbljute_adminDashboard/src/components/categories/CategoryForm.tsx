@@ -7,7 +7,8 @@ import { slugify } from '@/utils';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput, FormTextarea } from '@/components/forms/FormInput';
 import { AnimatedSelect } from '@/components/ui/AnimatedSelect';
-import { ImageField } from '@/components/media/ImageField';
+import { useUploadCategoryImagesMutation } from '@/services/api/endpoints/uploadApi';
+import { toast } from 'react-toastify';
 
 const optionalLongText = (message: string) =>
   z.string().refine((value) => {
@@ -32,6 +33,7 @@ const categoryFormSchema = z
     sortOrder: z.coerce.number().int('Sort order must be a whole number').min(0, 'Sort order cannot be negative'),
     isActive: z.boolean(),
     image: z.string().optional(),
+    images: z.array(z.string()).max(12).optional(),
   })
   .superRefine((values, ctx) => {
     if (!values.parentCategory && !values.image?.trim()) {
@@ -87,6 +89,7 @@ export function CategoryForm({
       sortOrder: 0,
       isActive: true,
       image: '',
+      images: [],
       ...defaultValues,
     },
   });
@@ -96,6 +99,12 @@ export function CategoryForm({
   const slug = watch('slug');
   const selectedParent = watch('parentCategory');
   const image = watch('image');
+  const images = watch('images') ?? [];
+  const [uploadCategoryImages, { isLoading: isUploading }] = useUploadCategoryImagesMutation();
+  const setImages = (next: string[]) => {
+    setValue('images', next, { shouldValidate: true });
+    setValue('image', next[0] ?? '', { shouldValidate: true });
+  };
 
   useEffect(() => {
     if (!slug && nameEn) {
@@ -161,14 +170,28 @@ export function CategoryForm({
         />
       </FormField>
 
-      <ImageField
-        label="Image"
-        url={image ?? ''}
-        required={!selectedParent}
-        error={errors.image?.message}
-        tooltip="Required for main categories. Shown in the shop menu and on the categories page. Remove or replace also deletes the file from Cloudinary."
-        onChange={(next) => setValue('image', next, { shouldValidate: true })}
-      />
+      <FormField label="Category images" required={!selectedParent} error={errors.image?.message}>
+        <div className="flex flex-wrap gap-3">
+          {(images.length ? images : image ? [image] : []).map((url, index) => (
+            <div key={`${url}-${index}`} className="space-y-1">
+              <img src={url} alt={`Category image ${index + 1}`} className="h-20 w-20 rounded-lg object-cover" />
+              <button type="button" className="block text-sm text-red-600" onClick={() => setImages((images.length ? images : [image ?? '']).filter((_, i) => i !== index))}>Remove</button>
+            </div>
+          ))}
+        </div>
+        <label className="btn-secondary inline-flex cursor-pointer items-center">
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple className="sr-only" disabled={isUploading} onChange={async (event) => {
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = '';
+            if (!files.length) return;
+            try {
+              const result = await uploadCategoryImages(files).unwrap();
+              setImages([...(images.length ? images : image ? [image] : []), ...result.data.map((asset) => asset.url)]);
+            } catch { toast.error('Category image upload failed'); }
+          }} />
+          {isUploading ? 'Uploading…' : 'Add images (WebP)'}
+        </label>
+      </FormField>
 
       <FormField
         label="Parent Category"
@@ -255,6 +278,7 @@ export function categoryToFormValues(category: Category): CategoryFormValues {
     sortOrder: category.sortOrder,
     isActive: category.isActive,
     image: category.image ?? '',
+    images: category.images?.length ? category.images : category.image ? [category.image] : [],
   };
 }
 
@@ -277,6 +301,7 @@ export function formValuesToCreatePayload(values: CategoryFormValues): CreateCat
     sortOrder: values.sortOrder,
     isActive: values.isActive,
     image: values.image?.trim() ?? '',
+    images: values.images ?? (values.image ? [values.image] : []),
     translations: {
       en: {
         name: values.nameEn.trim(),

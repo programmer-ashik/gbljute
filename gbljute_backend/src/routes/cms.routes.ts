@@ -10,11 +10,13 @@ import {
   cmsIdParamsSchema,
   cmsLangQuerySchema,
   createBannerSchema,
+  createCatalogueRailSchema,
   createBlogSchema,
   createCertificateSchema,
   createNavSchema,
   createPartnerSchema,
   updateBannerSchema,
+  updateCatalogueRailSchema,
   updateBlogSchema,
   updateCertificateSchema,
   updateNavSchema,
@@ -37,6 +39,11 @@ router.get("/banners", ...adminRead, cmsController.listBanners);
 router.post("/banners", ...adminWrite, validate(createBannerSchema), cmsController.createBanner);
 router.patch("/banners/:id", ...adminWrite, validate(updateBannerSchema), cmsController.updateBanner);
 router.delete("/banners/:id", ...adminWrite, validate(cmsIdParamsSchema), cmsController.deleteBanner);
+
+router.get("/catalogue-rail", ...adminRead, cmsController.listCatalogueRail);
+router.post("/catalogue-rail", ...adminWrite, validate(createCatalogueRailSchema), cmsController.createCatalogueRail);
+router.patch("/catalogue-rail/:id", ...adminWrite, validate(updateCatalogueRailSchema), cmsController.updateCatalogueRail);
+router.delete("/catalogue-rail/:id", ...adminWrite, validate(cmsIdParamsSchema), cmsController.deleteCatalogueRail);
 
 router.get("/nav", ...adminRead, cmsController.listNav);
 router.post("/nav", ...adminWrite, validate(createNavSchema), cmsController.createNav);

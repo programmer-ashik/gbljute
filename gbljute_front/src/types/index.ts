@@ -125,7 +125,15 @@ export interface ProductDiscount {
   endDate?: string;
 }
 
-export type ProductRef = string | { _id: string; name?: string; slug?: string };
+export type ProductRef =
+  | string
+  | {
+      _id: string;
+      name?: string;
+      slug?: string;
+      localizedName?: string;
+      translations?: Category['translations'];
+    };
 
 export interface Product {
   _id: string;
@@ -138,6 +146,11 @@ export interface Product {
   isCustomizable?: boolean;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   containerCapacity?: { twentyFoot: number; fortyFoot: number };
@@ -422,6 +435,7 @@ export interface CmsNavItem {
 export interface CmsBanner {
   _id: string;
   image: string;
+  leftImage?: string;
   title: string;
   subtitle: string;
   kicker: string;
@@ -437,6 +451,14 @@ export interface CmsCertificate {
   title: string;
   issuer: string;
   description: string;
+}
+
+export interface CmsCatalogueRailItem {
+  _id: string;
+  image: string;
+  title: string;
+  subtitle: string;
+  href: string;
 }
 
 export interface CmsPartner {
@@ -468,7 +490,9 @@ export interface CmsPublicContent {
   activeLanguages?: Language[];
   contact: CmsContact;
   nav: CmsNavItem[];
+  socialLinks?: Array<{ platform: 'instagram' | 'youtube' | 'facebook' | 'linkedin'; url: string }>;
   banners: CmsBanner[];
+  catalogueRail: CmsCatalogueRailItem[];
   certificates: CmsCertificate[];
   partners: CmsPartner[];
   blogs: CmsBlog[];

@@ -18,11 +18,10 @@ import {
 } from "@/utils/product";
 import { getProductTitle } from "@/utils/productDisplay";
 import { quoteDraftFromProduct } from "@/utils/quoteDraft";
-import { t, dictTexts } from "@/i18n/dictionary";
-import { LocaleText } from "@/components/i18n/LocaleText";
+import { t } from "@/i18n/dictionary";
+import { safeImageSrc, useImageFallback } from "@/utils/image";
 import { useGetAppSettingsQuery } from "@/services/api";
 import {
-  productIsCustomizable,
   showDirectPurchase,
   showQuotation,
 } from "@/utils/commerce";
@@ -35,29 +34,22 @@ export function ProductCard({ product }: { product: Product }) {
   const router = useRouter();
   const { language, format } = useShopCurrency();
   const copy = t(language);
-  const { addToBag, buyNow, adding } = useProductActions();
+  const { addToBag, adding } = useProductActions();
   const { data: settingsData } = useGetAppSettingsQuery();
   const settings = settingsData?.data;
   const canBuy = showDirectPurchase(settings, product);
   const canQuote = showQuotation(settings, product);
   const title = getProductTitle(product, language);
-  const image = product.images[0];
+  const image = Array.isArray(product.images) ? product.images[0] : undefined;
   const src = productImageSrc(image);
   const alt = productImageAlt(image, language, title);
   const price = effectivePrice(product);
   const onSale = price < product.basePrice;
-  const isNew = Boolean(product.isNewArrival);
 
   const onAdd = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
     void addToBag(product);
-  };
-
-  const onBuy = (event: MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    void buyNow(product);
   };
 
   const onQuote = (event: MouseEvent) => {
@@ -75,22 +67,51 @@ export function ProductCard({ product }: { product: Product }) {
     router.push("/wholesale");
   };
 
+  const renderActionButtons = () => (
+    <>
+      {canBuy ? (
+        <button
+          type='button'
+          disabled={adding}
+          aria-label={copy.nav.cart}
+          title={copy.nav.cart}
+          onClick={onAdd}
+          className='flex h-10 w-10 items-center justify-center rounded-full bg-canvas/95 text-ink shadow-md backdrop-blur-sm transition hover:bg-white disabled:opacity-50'
+        >
+          <CartIcon />
+        </button>
+      ) : null}
+      {canQuote ? (
+        <button
+          type='button'
+          aria-label={copy.quote.add}
+          title={copy.quote.add}
+          onClick={onQuote}
+          className='flex h-10 w-10 items-center justify-center rounded-full bg-sage-dark text-white shadow-md transition hover:bg-sage'
+        >
+          <ShipIcon />
+        </button>
+      ) : null}
+    </>
+  );
+
   return (
     <motion.article
       initial='rest'
       whileHover='hover'
       className='group relative flex h-full flex-col rounded-xl border-1 border-line bg-canvas p-3 transition hover:shadow-lg'
     >
-      <div className='relative aspect-[4/5] overflow-hidden bg-sand shadow-sm shadow-[#c4a574] rounded-xl'>
+      <div className='relative aspect-[4/5] overflow-hidden bg-sand rounded-xl'>
         <Link
           href={productHref(product, language)}
           className='absolute inset-0'
         >
           {src ? (
             <img
-              src={src}
+              src={safeImageSrc(src)}
+              onError={useImageFallback}
               alt={alt}
-              className='h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]'
+              className='h-full w-full object-fill transition duration-700 group-hover:scale-[1.03]'
             />
           ) : (
             <div className='flex h-full items-center justify-center text-sm text-ink-muted'>
@@ -98,75 +119,31 @@ export function ProductCard({ product }: { product: Product }) {
             </div>
           )}
         </Link>
-        <div className='pointer-events-none absolute left-3 top-3 z-10 flex flex-col gap-1'>
-          {isNew ? (
-            <span className='bg-canvas px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink'>
-              {copy.catalog.new}
-            </span>
-          ) : null}
-          {onSale ? (
+        {onSale ? (
+          <div className='pointer-events-none absolute left-3 top-3 z-10'>
             <span className='bg-jute px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink'>
               {copy.catalog.sale}
             </span>
-          ) : null}
-          {productIsCustomizable(product) ? (
-            <span className='bg-canvas px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink'>
-              {copy.product.customizable}
-            </span>
-          ) : null}
-        </div>
-        <motion.div
-          variants={{
-            rest: { opacity: 0, y: 14, pointerEvents: "none" },
-            hover: { opacity: 1, y: 0, pointerEvents: "auto" },
-          }}
-          transition={{ duration: 0.28, ease }}
-          className='absolute inset-x-3 bottom-3 z-10 hidden flex-col gap-2 md:flex'
-        >
-          {canBuy ? (
-            <>
-              <button
-                type='button'
-                disabled={adding}
-                onClick={onAdd}
-                className='flex w-full items-center justify-center gap-2 rounded-full bg-canvas/95 px-3 py-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink shadow-[0_8px_24px_rgba(26,26,26,0.12)] backdrop-blur-sm hover:bg-canvas cursor-pointer disabled:opacity-50'
-              >
-                <BagIcon />
-                <LocaleText
-                  language={language}
-                  texts={dictTexts((d) => d.product.addToCart)}
-                />
-              </button>
-              <button
-                type='button'
-                disabled={adding}
-                onClick={onBuy}
-                className='flex w-full items-center justify-center gap-2 rounded-full bg-ink px-3 py-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-canvas hover:bg-ink/90 disabled:opacity-50 cursor-pointer'
-              >
-                <BoltIcon />
-                <LocaleText
-                  language={language}
-                  texts={dictTexts((d) => d.product.buyNow)}
-                />
-              </button>
-            </>
-          ) : null}
-          {canQuote ? (
-            <button
-              type='button'
-              onClick={onQuote}
-              className='flex w-full items-center justify-center rounded-full bg-sage-dark px-3 py-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white'
-            >
-              {copy.quote.add}
-            </button>
-          ) : null}
-        </motion.div>
+          </div>
+        ) : null}
+        {canBuy || canQuote ? (
+          <motion.div
+            variants={{
+              rest: { opacity: 0, y: 14, pointerEvents: "none" },
+              hover: { opacity: 1, y: 0, pointerEvents: "auto" },
+            }}
+            transition={{ duration: 0.28, ease }}
+            className='absolute inset-x-3 bottom-3 z-10 hidden flex-row justify-center gap-2 xl:flex'
+          >
+            {renderActionButtons()}
+          </motion.div>
+        ) : null}
       </div>
       <div className='mt-4 flex min-w-0 flex-1 flex-col space-y-1'>
         <Link href={productHref(product, language)} className='block'>
           <h3
             title={title}
-            className='line-clamp-2 h-[2.6rem] overflow-hidden font-display text-[15px] font-medium leading-snug text-ink'
+            className='line-clamp-2 h-[2.6rem] break-words overflow-hidden font-display text-[15px] leading-snug text-ink'
           >
             {title}
           </h3>
@@ -194,90 +171,64 @@ export function ProductCard({ product }: { product: Product }) {
             </>
           )}
         </p>
-        <div className='flex gap-2 pt-2 md:hidden'>
-          {canBuy ? (
-            <>
-              <button
-                type='button'
-                disabled={adding}
-                onClick={onAdd}
-                className='flex min-w-0 flex-1 items-center justify-center gap-1.5 border border-line py-2 text-[10px] font-semibold uppercase tracking-[0.12em]'
-              >
-                <BagIcon />
-                <LocaleText
-                  language={language}
-                  texts={dictTexts((d) => d.product.addToCart)}
-                />
-              </button>
-              <button
-                type='button'
-                disabled={adding}
-                onClick={onBuy}
-                className='flex min-w-0 flex-1 items-center justify-center gap-1.5 bg-ink py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-canvas'
-              >
-                <BoltIcon />
-                <LocaleText
-                  language={language}
-                  texts={dictTexts((d) => d.product.buyNow)}
-                />
-              </button>
-            </>
-          ) : null}
-          {canQuote ? (
-            <button
-              type='button'
-              onClick={onQuote}
-              className='flex min-w-0 flex-1 items-center justify-center bg-sage-dark py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white'
-            >
-              {copy.quote.add}
-            </button>
-          ) : null}
-        </div>
+        {canBuy || canQuote ? (
+          <div className='mt-3 flex justify-center gap-2 xl:hidden'>
+            {renderActionButtons()}
+          </div>
+        ) : null}
       </div>
     </motion.article>
   );
 }
 
-function BagIcon() {
+function CartIcon() {
   return (
     <svg
-      width='13'
-      height='13'
+      width='19'
+      height='19'
       viewBox='0 0 24 24'
       fill='none'
       aria-hidden
       className='shrink-0'
     >
       <path
-        d='M6 8h12l-1 13H7L6 8Z'
+        d='M3 4h2l2.2 10.1a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L20 8H6'
         stroke='currentColor'
         strokeWidth='1.6'
+        strokeLinecap='round'
         strokeLinejoin='round'
       />
       <path
-        d='M9 8V7a3 3 0 0 1 6 0v1'
+        d='M9 20h.01M17 20h.01'
         stroke='currentColor'
-        strokeWidth='1.6'
+        strokeWidth='2.4'
         strokeLinecap='round'
       />
     </svg>
   );
 }
 
-function BoltIcon() {
+function ShipIcon() {
   return (
     <svg
-      width='13'
-      height='13'
+      width='19'
+      height='19'
       viewBox='0 0 24 24'
       fill='none'
       aria-hidden
       className='shrink-0'
     >
       <path
-        d='M13 2 4 14h7l-1 8 10-14h-7l0-6Z'
+        d='M4 16h16l-2.2 4H6.2L4 16Z'
         stroke='currentColor'
         strokeWidth='1.6'
+        strokeLinejoin='round'
+      />
+      <path
+        d='M7 16V5h7v11M14 9h3l3 4v3M3 22c1.5-1 2.5-1 4 0s2.5 1 4 0 2.5-1 4 0 2.5 1 4 0 2.5-1 4 0'
+        stroke='currentColor'
+        strokeWidth='1.6'
+        strokeLinecap='round'
         strokeLinejoin='round'
       />
     </svg>

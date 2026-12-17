@@ -7,22 +7,37 @@ const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Select a valid category'
 const optionalUrlList = z.string().refine((value) => {
   if (!value.trim()) return true;
   return value.split(',').every((item) => {
-    try {
-      new URL(item.trim());
-      return true;
-    } catch {
-      return false;
-    }
+    return validSiteUrl(item.trim()) && Boolean(item.trim());
   });
 }, 'Use valid image URLs, separated by commas');
 
+const publicSiteOrigin = (): string => {
+  const configured = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.trim();
+  if (configured && !/localhost:5173|127\.0\.0\.1:5173/.test(configured)) return configured.replace(/\/$/, '');
+  if (typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
+    return window.location.origin;
+  }
+  return 'http://localhost:3000';
+};
+
+const validSiteUrl = (value: string): boolean => {
+  if (!value.trim()) return true;
+  if (value.startsWith('/') && !value.startsWith('//')) return true;
+  try { return /^https?:$/.test(new URL(value).protocol); } catch { return false; }
+};
+
+const absoluteSiteUrl = (value: string): string =>
+  value.startsWith('/') && !value.startsWith('//') ? new URL(value, publicSiteOrigin()).toString() : value;
+
 export const productImageRowSchema = z.object({
-  url: z.string().url('Enter a valid image URL'),
+  url: z.string().min(1, 'Add an image URL').refine(validSiteUrl, 'Enter an HTTPS URL or a site-relative path'),
   altEn: z.string().optional(),
   altEs: z.string().optional(),
 });
 
 export const productVariantRowSchema = z.object({
+  itemCode: z.string().optional(),
+  slug: z.string().optional(),
   size: z.enum(['S', 'M', 'L', 'XL', 'ONE']),
   color: z.string().min(1, 'Color is required'),
   colorEs: z.string().optional(),
@@ -82,6 +97,11 @@ export const productFormSchema = z
     price: z.coerce.number().positive('Price must be positive'),
     discountPrice: z.string().optional(),
     stock: z.coerce.number().int().min(0, 'Stock cannot be negative'),
+    productWidthCm: z.coerce.number().min(0),
+    productHeightCm: z.coerce.number().min(0),
+    productDepthCm: z.coerce.number().min(0),
+    productWeightGr: z.coerce.number().min(0),
+    productMeasure: z.enum(['size', 'weight']),
     categoryId: objectId,
     secondaryCategoryIds: z.array(objectId).optional(),
     subCategoryId: z.string().optional(),
@@ -92,7 +112,7 @@ export const productFormSchema = z
     metaDescriptionEn: z.string().optional(),
     metaDescriptionEs: z.string().optional(),
     keywords: z.string().optional(),
-    canonicalUrl: z.string().url('Enter a valid URL').optional().or(z.literal('')),
+    canonicalUrl: z.string().refine(validSiteUrl, 'Enter an HTTPS URL or a site-relative path').optional(),
     lifecycle: z.enum(["draft", "published", "archived"]).optional(),
     isActive: z.boolean(),
     isFeatured: z.boolean(),
@@ -140,17 +160,20 @@ export const productFormSchema = z
       }
     }
 
-    const skus = [
-      values.sku?.trim(),
-      ...values.variants.map((variant) => variant.sku.trim()),
-    ].filter(Boolean);
-    if (new Set(skus).size !== skus.length) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'SKU values must be unique',
-        path: values.variants.length > 0 ? ['variants', 0, 'sku'] : ['sku'],
-      });
-    }
+    const variantSkus = values.variants.map((variant) => variant.sku.trim().toUpperCase());
+    const seen = new Set<string>();
+    variantSkus.forEach((sku, index) => {
+      if (seen.has(sku)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'SKU values must be unique',
+          path: ['variants', index, 'sku'],
+        });
+      }
+      seen.add(sku);
+    });
+    // A saved product SKU may reference any existing variant, including a
+    // primary variant that is not the first row in the edit form.
   });
 
 export type ProductFormValues = z.infer<typeof productFormSchema>;
@@ -158,6 +181,8 @@ export type ProductFormValues = z.infer<typeof productFormSchema>;
 export const emptyImageRow = { url: '', altEn: '', altEs: '' };
 
 export const emptyVariantRow = {
+  itemCode: '',
+  slug: '',
   size: 'ONE' as ProductSize,
   color: 'Natural',
   colorEs: 'Natural',
@@ -214,6 +239,11 @@ export const defaultProductFormValues: ProductFormValues = {
   price: 0,
   discountPrice: '',
   stock: 0,
+  productWidthCm: 0,
+  productHeightCm: 0,
+  productDepthCm: 0,
+  productWeightGr: 0,
+  productMeasure: 'size',
   categoryId: '',
   subCategoryId: '',
   images: [{ ...emptyImageRow }],
@@ -248,11 +278,13 @@ const splitUrls = (value?: string): string[] =>
   (value ?? '')
     .split(',')
     .map((item) => item.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map(absoluteSiteUrl);
 
 export function productToFormValues(product: Product): ProductFormValues {
-  const images = product.images.length
-    ? product.images.map((image) => ({
+  const productImages = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
+  const images = productImages.length
+    ? productImages.map((image) => ({
         url: productImageSrc(image) ?? '',
         altEn: typeof image === 'string' ? '' : image.altText?.en ?? '',
         altEs: typeof image === 'string' ? '' : image.altText?.es ?? '',
@@ -275,17 +307,26 @@ export function productToFormValues(product: Product): ProductFormValues {
     materialsEn: product.materials?.en || product.translations?.en?.materials || '',
     materialsEs: product.materials?.es || product.translations?.es?.materials || '',
     slug: product.slug,
-    sku: product.sku ?? product.variants[0]?.sku ?? '',
+    sku: product.sku ?? product.variants?.[0]?.sku ?? '',
     itemCode: product.itemCode ?? '',
-    autoItemCode: !product.itemCode,
+    autoItemCode: false,
     price: product.basePrice,
     discountPrice: product.discountPrice ? String(product.discountPrice) : '',
     stock: product.stock ?? 0,
+    productWidthCm: product.widthCm ?? 0,
+    productHeightCm: product.heightCm ?? 0,
+    productDepthCm: product.depthCm ?? 0,
+    productWeightGr: product.weight ?? 0,
+    productMeasure: product.primaryMeasure ?? (product.weight && !product.widthCm ? 'weight' : 'size'),
     categoryId: refId(product.category),
-    secondaryCategoryIds: product.secondaryCategoryIds ?? [],
+    secondaryCategoryIds: Array.isArray(product.secondaryCategoryIds)
+      ? product.secondaryCategoryIds.map(refId).filter(Boolean)
+      : [],
     subCategoryId: refId(product.subcategory),
     images,
-    variants: (product.variants ?? []).map((variant, index) => ({
+    variants: (Array.isArray(product.variants) ? product.variants : []).filter(Boolean).map((variant, index) => ({
+      itemCode: variant.itemCode ?? '',
+      slug: variant.slug ?? '',
       size: variant.size,
       color: variant.colorName?.en || variant.color,
       colorEs: variant.colorName?.es || variant.color,
@@ -317,7 +358,7 @@ export function productToFormValues(product: Product): ProductFormValues {
     metaTitleEs: product.seo?.metaTitle?.es ?? '',
     metaDescriptionEn: product.seo?.metaDescription?.en ?? '',
     metaDescriptionEs: product.seo?.metaDescription?.es ?? '',
-    keywords: (product.seo?.keywords ?? []).join(', '),
+    keywords: (Array.isArray(product.seo?.keywords) ? product.seo.keywords : []).join(', '),
     canonicalUrl: product.seo?.canonicalUrl ?? '',
     lifecycle: product.lifecycle ?? (product.isActive ? "published" : "draft"),
     isActive: product.isActive,
@@ -355,7 +396,9 @@ export function productToFormValues(product: Product): ProductFormValues {
   };
 }
 
-export function formValuesToPayload(values: ProductFormValues): CreateProductRequest {
+export function formValuesToPayload(
+  values: ProductFormValues,
+): CreateProductRequest {
   const discount = values.discountPrice?.trim();
   const keywords = values.keywords
     ? values.keywords
@@ -366,46 +409,52 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
   const subCategoryId = /^[0-9a-fA-F]{24}$/.test(values.subCategoryId ?? '')
     ? values.subCategoryId
     : null;
-  const variants = values.variants.map((variant, index) => ({
-    size: variant.size,
-    color: variant.color.trim(),
-    colorName: {
-      en: variant.color.trim(),
-    },
-    colorHex: variant.colorHex.trim(),
-    stock: variant.stock,
-    price: variant.price,
-    sku: variant.sku.trim(),
-    weight: variant.weight || undefined,
-    widthCm: variant.widthCm || undefined,
-    heightCm: variant.heightCm || undefined,
-    depthCm: variant.depthCm || undefined,
-    dimensions: (() => {
-      const typed = variant.dimensions?.trim();
-      if (typed) return typed;
-      const parts = [variant.widthCm, variant.heightCm, variant.depthCm].filter(
-        (value) => value != null && Number(value) > 0,
-      );
-      return parts.length ? `D:${parts.join('x')}` : undefined;
-    })(),
-    isPrimary: Boolean(variant.isPrimary) || index === 0,
-    images: splitUrls(variant.imagesText),
-    title: {
-      en: variant.titleEn?.trim() || '',
-    },
-    description: {
-      en: variant.descriptionEn?.trim() || '',
-    },
-    specifications: {
-      en: variant.specificationsEn?.trim() || '',
-    },
-    manufacturer: {
-      en: variant.manufacturerEn?.trim() || '',
-    },
-    materials: {
-      en: variant.materialsEn?.trim() || '',
-    },
-  }));
+  const variants = values.variants.map((variant, index) => {
+    return {
+      itemCode: variant.itemCode?.trim() || undefined,
+      slug: variant.slug?.trim() || undefined,
+      size: variant.size,
+      color: variant.color.trim(),
+      colorName: {
+        en: variant.color.trim(),
+      },
+      colorHex: variant.colorHex.trim(),
+      stock: variant.stock,
+      price: variant.price,
+      sku: variant.sku.trim(),
+      weight: variant.weight || undefined,
+      widthCm: variant.widthCm || undefined,
+      heightCm: variant.heightCm || undefined,
+      depthCm: variant.depthCm || undefined,
+      dimensions: (() => {
+        const typed = variant.dimensions?.trim();
+        if (typed) return typed;
+        const parts = [variant.widthCm, variant.heightCm, variant.depthCm].filter(
+          (value) => value != null && Number(value) > 0,
+        );
+        return parts.length ? `D:${parts.join('x')}` : undefined;
+      })(),
+      isPrimary:
+        Boolean(variant.isPrimary)
+        || (index === 0 && !values.variants.some((item) => item.isPrimary)),
+      images: splitUrls(variant.imagesText),
+      title: {
+        en: variant.titleEn?.trim() || '',
+      },
+      description: {
+        en: variant.descriptionEn?.trim() || '',
+      },
+      specifications: {
+        en: variant.specificationsEn?.trim() || '',
+      },
+      manufacturer: {
+        en: variant.manufacturerEn?.trim() || '',
+      },
+      materials: {
+        en: variant.materialsEn?.trim() || '',
+      },
+    };
+  });
 
   return {
     name: values.titleEn.trim(),
@@ -434,15 +483,31 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
     basePrice: values.price,
     discountPrice: discount ? Number(discount) : null,
     stock: variants.length > 0 ? variants.reduce((sum, item) => sum + item.stock, 0) : values.stock,
+    widthCm: values.productWidthCm || undefined,
+    heightCm: values.productHeightCm || undefined,
+    depthCm: values.productDepthCm || undefined,
+    weight: values.productWeightGr || undefined,
+    primaryMeasure: values.productMeasure,
+    cbmPerUnit: values.productWidthCm > 0 && values.productHeightCm > 0 && values.productDepthCm > 0
+      ? Number(((values.productWidthCm * values.productHeightCm * values.productDepthCm) / 1_000_000).toFixed(6))
+      : undefined,
     variants: variants.length > 0 ? variants : undefined,
     images: values.images.map((image) => ({
-      url: image.url.trim(),
+      url: absoluteSiteUrl(image.url.trim()),
       altText: {
         en: image.altEn?.trim() || values.titleEn.trim(),
       },
     })),
-    title: { en: values.titleEn.trim() },
+    title: {
+      en: values.titleEn.trim(),
+    },
     translations: {
+      title: {
+        en: values.titleEn.trim(),
+      },
+      description: {
+        en: values.descriptionEn.trim(),
+      },
       en: {
         name: values.titleEn.trim(),
         description: values.descriptionEn.trim(),
@@ -468,7 +533,7 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
         en: values.metaDescriptionEn?.trim() || values.descriptionEn.trim(),
       },
       keywords,
-      canonicalUrl: values.canonicalUrl?.trim() || undefined,
+      canonicalUrl: values.canonicalUrl?.trim() ? absoluteSiteUrl(values.canonicalUrl.trim()) : undefined,
     },
     lifecycle: values.lifecycle ?? (values.isActive ? "published" : "draft"),
     isActive: values.lifecycle ? values.lifecycle === "published" : values.isActive,
@@ -487,11 +552,15 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
       enabled: values.customizationEnabled,
       moq: values.customizationMoq,
       brandedSurcharge: values.brandedSurcharge,
-      sides: values.customizationSides.map((side) => ({
-        key: side.key.trim().toLowerCase().replace(/\s+/g, '-'),
-        label: { en: side.labelEn.trim() },
-        extraPrice: side.extraPrice,
-      })),
+      sides: values.customizationSides.map((side) => {
+        return {
+          key: side.key.trim().toLowerCase().replace(/\s+/g, '-'),
+          label: {
+            en: side.labelEn.trim(),
+          },
+          extraPrice: side.extraPrice,
+        };
+      }),
     },
   } as CreateProductRequest;
 }

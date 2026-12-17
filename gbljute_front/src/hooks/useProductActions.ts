@@ -71,8 +71,8 @@ export function useProductActions() {
     });
     const image = productImageSrc(
       chosen.images?.[0] ??
-        product.colorGalleries?.find((gallery) => gallery.color === chosen.color)?.images[0] ??
-        product.images[0],
+        product.colorGalleries?.find((gallery) => gallery?.color === chosen.color)?.images?.[0] ??
+        product.images?.[0],
     );
 
     if (isAuthenticated) {

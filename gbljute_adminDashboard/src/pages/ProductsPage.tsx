@@ -465,6 +465,13 @@ export function ProductsPage() {
                             <button
                               type="button"
                               className="btn-secondary whitespace-nowrap px-3 py-1.5 text-xs"
+                              onClick={() => navigate(`/products/${product._id}/edit`)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary whitespace-nowrap px-3 py-1.5 text-xs"
                               onClick={() => setDiscountProduct(product)}
                             >
                               Set Discount

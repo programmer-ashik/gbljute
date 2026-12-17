@@ -3,14 +3,23 @@ import { SITE_URL } from '@/utils/constants';
 import { DEFAULT_LOCALE, productLocaleHref, type AppLocale } from '@/i18n/locales';
 
 export const productImageSrc = (
-  image: string | ProductImage | undefined,
+  image: string | ProductImage | null | undefined,
 ): string | undefined => {
   if (!image) return undefined;
-  return typeof image === 'string' ? image : image.url;
+  const src = typeof image === 'string' ? image : image.url;
+  if (typeof src !== 'string') return undefined;
+  const trimmed = src.trim();
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? trimmed : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 export const productImageAlt = (
-  image: string | ProductImage | undefined,
+  image: string | ProductImage | null | undefined,
   language: Language,
   fallback: string,
 ): string => {
@@ -25,14 +34,14 @@ export const localizedSeo = (
 ): string => text?.[language] || text?.en || fallback;
 
 export const productImages = (product: Product): Array<string | ProductImage> => {
-  if (product.images?.length) return product.images;
+  if (Array.isArray(product.images)) return product.images.filter((image) => Boolean(productImageSrc(image)));
   return [];
 };
 
-const colorToken = (value?: string | null) => (value ?? '').trim().toLowerCase();
+const colorToken = (value?: string | null) => typeof value === 'string' ? value.trim().toLowerCase() : '';
 
 const imageHasColor = (image: string | ProductImage) =>
-  typeof image !== 'string' && Boolean(image.color?.trim());
+  Boolean(image && typeof image === 'object' && typeof image.color === 'string' && image.color.trim());
 
 /**
  * Build the PDP gallery: color-specific photos first, then untagged catalog
@@ -46,15 +55,15 @@ export const collectProductGallery = (
   const collected: Array<string | ProductImage> = [];
   const push = (image: string | ProductImage | undefined) => {
     if (!image) return;
-    const key = typeof image === 'string' ? image : image.url;
+    const key = productImageSrc(image);
     if (!key || seen.has(key)) return;
     seen.add(key);
     collected.push(image);
   };
 
-  const catalog = product.images ?? [];
-  const variants = product.variants ?? [];
-  const galleries = product.colorGalleries ?? [];
+  const catalog = Array.isArray(product.images) ? product.images : [];
+  const variants = Array.isArray(product.variants) ? product.variants.filter(Boolean) : [];
+  const galleries = Array.isArray(product.colorGalleries) ? product.colorGalleries.filter(Boolean) : [];
   const selected = colorToken(selectedColor);
 
   const aliases = new Set<string>();
@@ -84,18 +93,18 @@ export const collectProductGallery = (
       .forEach(push);
     galleries
       .filter((gallery) => isSelectedColor(gallery.color))
-      .forEach((gallery) => (gallery.images ?? []).forEach(push));
+      .forEach((gallery) => (Array.isArray(gallery.images) ? gallery.images : []).forEach(push));
     variants
       .filter((variant) => isSelectedColor(variant.color))
-      .forEach((variant) => (variant.images ?? []).forEach(push));
+      .forEach((variant) => (Array.isArray(variant.images) ? variant.images : []).forEach(push));
   }
 
   catalog.filter((image) => !imageHasColor(image)).forEach(push);
 
   if (!collected.length) {
     catalog.forEach(push);
-    galleries.forEach((gallery) => (gallery.images ?? []).forEach(push));
-    variants.forEach((variant) => (variant.images ?? []).forEach(push));
+    galleries.forEach((gallery) => (Array.isArray(gallery.images) ? gallery.images : []).forEach(push));
+    variants.forEach((variant) => (Array.isArray(variant.images) ? variant.images : []).forEach(push));
   }
 
   return collected;

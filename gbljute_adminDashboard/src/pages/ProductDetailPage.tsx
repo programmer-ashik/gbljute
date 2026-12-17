@@ -32,7 +32,6 @@ export function ProductDetailPage() {
   );
   const [deleteProduct] = useDeleteProductMutation();
   const product = data?.data;
-  console.log(product);
   const handleDelete = () => {
     if (!product) return;
     toast.warning(
