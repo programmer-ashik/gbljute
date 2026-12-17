@@ -5,7 +5,7 @@ import { API_BASE_URL, getAccessToken } from '@/utils';
 type Config = {
   cover: { yearLabel:string; mainTitle:string; subtitle:string; heroImage:string; leftDecorImage:string; rightDecorImage:string; footerBrand:string; footerEmail:string; footerAddress:string };
   overview: { blocks: { titleHighlight:string; titleRest:string; description:string; image:string; bgVariant:'cream'|'sand' }[] };
-  reader: { collectionImage:string; overviewImage:string; backgroundImage:string; backgroundColor:string; pageColor:string; textColor:string; textSize:number; fontFamily:'serif'|'sans'|'mono'; header:string; footer:string; overlays:{page:string;text:string;x:number;y:number;size:number;bold:boolean}[] };
+  reader: { collectionImage:string; overviewImage:string; backgroundImage:string; backgroundColor:string; pageColor:string; textColor:string; textSize:number; fontFamily:'serif'|'sans'|'mono'; header:string; footer:string; overlays:{page:string;text:string;x:number;y:number;size:number;bold:boolean}[]; productsPerPage:1|2|4; groupVariants:boolean };
   contactPage: { title:string; subtitle:string; email:string; phone:string; website:string; address:string; secondaryInfo:string; bannerImage:string };
 };
 type Hero = { title:string; subtitle:string; description:string; imageUrl:string; enabled:boolean };
@@ -98,7 +98,7 @@ export function EditorialCatalogueSettings() {
   useEffect(() => {
     fetch(`${API_BASE_URL}/catalogue/config`,{headers:headers()}).then(r => r.json()).then(payload => setConfig({
       ...payload,
-      reader: { collectionImage:'', overviewImage:'', backgroundImage:'', backgroundColor:'#fbf9f5', pageColor:'#f4efe6', textColor:'#000000', textSize:12, fontFamily:'serif', header:'', footer:'', overlays:[], ...payload.reader },
+      reader: { collectionImage:'', overviewImage:'', backgroundImage:'', backgroundColor:'#fbf9f5', pageColor:'#f4efe6', textColor:'#000000', textSize:12, fontFamily:'serif', header:'', footer:'', overlays:[], productsPerPage:1, groupVariants:false, ...payload.reader },
     })).catch(() => toast.error('Could not load catalogue settings'));
     fetch(`${API_BASE_URL}/categories?limit=200&includeInactive=true`,{headers:headers()}).then(r => r.json()).then(payload => setCategories(payload.data?.data || [])).catch(() => toast.error('Could not load categories'));
   }, []);

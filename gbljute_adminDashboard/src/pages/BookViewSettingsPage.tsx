@@ -4,13 +4,13 @@ import { API_BASE_URL, getAccessToken } from '@/utils';
 import { TemplateImageField } from './EditorialCatalogueSettings';
 
 type Overlay = { page:string; text:string; x:number; y:number; size:number; bold:boolean };
-type Reader = { collectionImage:string; overviewImage:string; backgroundImage:string; backgroundColor:string; pageColor:string; textColor:string; textSize:number; fontFamily:'serif'|'sans'|'mono'; header:string; footer:string; overlays:Overlay[] };
+type Reader = { collectionImage:string; overviewImage:string; backgroundImage:string; backgroundColor:string; pageColor:string; textColor:string; textSize:number; fontFamily:'serif'|'sans'|'mono'; header:string; footer:string; overlays:Overlay[]; productsPerPage:1|2|4; groupVariants:boolean };
 type Config = { reader: Reader; [key:string]:unknown };
 type CategoryCover = { _id:string; slug:string; name:string; image:string; description:string; heroSection:{ title:string; subtitle:string; description:string; imageUrl:string; enabled:boolean } };
 type CategoryNode = CategoryCover & { children?:CategoryNode[] };
 const flattenCategories = (nodes:CategoryNode[], depth = 0): (CategoryCover & { depth:number })[] =>
   nodes.flatMap(node => [{...node, depth}, ...flattenCategories(node.children || [], depth + 1)]);
-const defaults: Reader = { collectionImage:'', overviewImage:'', backgroundImage:'', backgroundColor:'#fbf9f5', pageColor:'#f4efe6', textColor:'#000000', textSize:12, fontFamily:'serif', header:'', footer:'', overlays:[] };
+const defaults: Reader = { collectionImage:'', overviewImage:'', backgroundImage:'', backgroundColor:'#fbf9f5', pageColor:'#f4efe6', textColor:'#000000', textSize:12, fontFamily:'serif', header:'', footer:'', overlays:[], productsPerPage:1, groupVariants:false };
 const coverDefaults = (category:CategoryCover): CategoryCover['heroSection'] => ({
   title: '',
   subtitle: '',
@@ -137,6 +137,9 @@ export function BookViewSettingsPage() {
       <div className='grid gap-4 sm:grid-cols-2'>{color('Book page background colour','pageColor')}{color('Book page text colour','textColor')}</div>
       <TemplateImageField label='Book page background image' value={reader.collectionImage} onChange={value => update({collectionImage:value})} />
       <div className='grid gap-4 sm:grid-cols-2'><label className='text-sm'>Book page text size ({reader.textSize}px)<input type='range' min='10' max='24' className='mt-2 w-full' value={reader.textSize} onChange={event => update({textSize:Number(event.target.value)})} /></label><label className='text-sm'>Book page font<select className='mt-1 w-full rounded border p-2' value={reader.fontFamily} onChange={event => update({fontFamily:event.target.value as Reader['fontFamily']})}><option value='serif'>Serif</option><option value='sans'>Sans serif</option><option value='mono'>Monospace</option></select></label></div>
+    </fieldset>
+    <fieldset className='space-y-4 rounded-lg border border-slate-200 p-4'><legend className='px-1 font-semibold'>Product pages</legend><p className='text-sm text-slate-500'>Choose how many products each book page shows, and whether a product's variants share one page.</p>
+      <div className='grid gap-4 sm:grid-cols-2'><label className='text-sm'>Products per page<select className='mt-1 w-full rounded border p-2' value={reader.productsPerPage} onChange={event => update({productsPerPage:Number(event.target.value) as Reader['productsPerPage']})}><option value='1'>1 – large feature page</option><option value='2'>2 – stacked</option><option value='4'>4 – grid</option></select></label><label className='flex items-start gap-2 pt-6 text-sm'><input type='checkbox' className='mt-1' checked={reader.groupVariants} onChange={event => update({groupVariants:event.target.checked})} /><span>Group variants<span className='block text-xs text-slate-500'>One entry per product, with its variants (SKU, size, colour) listed in a table, in place of one entry per variant.</span></span></label></div>
     </fieldset>
     <fieldset className='space-y-4 rounded-lg border border-slate-200 p-4'><legend className='px-1 font-semibold'>Background around the book</legend>{color('Background colour','backgroundColor')}<TemplateImageField label='Background image' value={reader.backgroundImage} onChange={value => update({backgroundImage:value})} /></fieldset>
     <fieldset className='space-y-4 rounded-lg border border-slate-200 p-4'><legend className='px-1 font-semibold'>Overview page image</legend><p className='text-sm text-slate-500'>This image appears inside the overview page. It does not change the page or surrounding background.</p><TemplateImageField label='Overview image' value={reader.overviewImage} onChange={value => update({overviewImage:value})} /></fieldset>

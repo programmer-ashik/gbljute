@@ -49,6 +49,8 @@ const configSchema = z.object({
     header: textField,
     footer: textField,
     overlays: z.array(z.object({ page: z.string().min(1).max(120), text: textField, x: z.number().min(0).max(100), y: z.number().min(0).max(100), size: z.number().int().min(8).max(48), bold: z.boolean() }).strict()).max(100),
+    productsPerPage: z.union([z.literal(1), z.literal(2), z.literal(4)]).default(1),
+    groupVariants: z.boolean().default(false),
   }).strict(),
   contactPage: z.object({ title: textField, subtitle: textField, email: textField, phone: textField, website: textField, address: textField, secondaryInfo: textField, bannerImage: imageField }).strict(),
 }).strict();

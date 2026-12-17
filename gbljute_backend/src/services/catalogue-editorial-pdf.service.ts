@@ -8,7 +8,7 @@ import type { Response } from 'express';
 import { ApiError } from '../utils/api-error.js';
 import type { SupportedLocale } from '../constants/locales.js';
 import { readEditorialPages } from './catalogue-editorial.service.js';
-import { buildEditorialHtml } from './catalogue-editorial-html.service.js';
+import { buildEditorialHtml, editorialPlaceholderHtml } from './catalogue-editorial-html.service.js';
 import { loadPdfImage } from './catalogue-pdf-image.service.js';
 import { cataloguePublicBase, catalogueQrPng } from './family-catalogue-qr.service.js';
 import { readCatalogueTemplateImage } from './catalogue-template-image.service.js';
@@ -46,7 +46,7 @@ export async function resolveChromeExecutable(): Promise<string | undefined> {
   }
   return undefined;
 }
-export async function inlineImages(html: string): Promise<string> {
+export async function inlineImages(html: string, placeholder = '<div class="placeholder">GBL JUTE · NATURAL FIBER</div>'): Promise<string> {
   // Replace the complete generated image element. Replacing only its opening prefix
   // leaves visible `alt="...">` text in Chrome's printed PDF.
   const matches = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]*)"[^>]*>/g)];
@@ -58,7 +58,7 @@ export async function inlineImages(html: string): Promise<string> {
     const dataUrl = await cache.get(raw);
     const replacement = dataUrl
       ? match[0].replace(`src="${match[1]}"`, `src="${dataUrl}"`)
-      : '<div class="placeholder">GBL JUTE · NATURAL FIBER</div>';
+      : placeholder;
     html = html.replace(match[0], replacement);
   }
   return html;
@@ -73,11 +73,16 @@ export async function renderEditorialPdf(language: SupportedLocale, category?: s
     const url = new URL(`/catalogue/variants/${encodeURIComponent(sku)}`, siteUrl).toString();
     return [sku, `data:image/png;base64,${(await catalogueQrPng(url)).toString('base64')}`];
   })));
+  // Grouped products link to the product page, so they get a product QR code.
+  const qrByProduct = data.config.reader.groupVariants ? Object.fromEntries(await Promise.all(data.products.filter(product => product.variants.length > 1).map(async product => {
+    const url = new URL(`/products/${encodeURIComponent(product.id)}`, siteUrl).toString();
+    return [product.id, `data:image/png;base64,${(await catalogueQrPng(url)).toString('base64')}`];
+  }))) : {};
   const directory = await mkdtemp(join(tmpdir(), 'gbl-catalogue-'));
   try {
     const htmlFile = join(directory, 'catalogue.html');
     const pdfFile = join(directory, 'catalogue.pdf');
-    await writeFile(htmlFile, await inlineImages(buildEditorialHtml(data, { siteUrl, qrBySku, language })), 'utf8');
+    await writeFile(htmlFile, await inlineImages(buildEditorialHtml(data, { siteUrl, qrBySku, qrByProduct, language }), editorialPlaceholderHtml(data.config.cover.footerBrand, language)), 'utf8');
     await run(executable, ['--headless', '--disable-gpu', '--no-pdf-header-footer', ...(process.env.CHROME_NO_SANDBOX === 'true' ? ['--no-sandbox'] : []), `--print-to-pdf=${pdfFile}`, `file://${htmlFile}`], { timeout: 90000, maxBuffer: 1024 * 1024 });
     return await readFile(pdfFile);
   } finally { await rm(directory, { recursive: true, force: true }); }
