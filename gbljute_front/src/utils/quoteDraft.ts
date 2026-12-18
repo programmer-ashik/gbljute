@@ -53,6 +53,7 @@ export function calcLineFromQuoteAndProduct(
   return {
     ...line,
     unitType: line.unitType || product.unitType || 'piece',
+    minUnits: line.minUnits ?? product.minimumOrderQty,
     unitsPerCarton: Math.max(1, unitsPerBox ?? line.unitsPerCarton),
     lengthCm: box?.length ?? line.lengthCm,
     widthCm: box?.width ?? line.widthCm,

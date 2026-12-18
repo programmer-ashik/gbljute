@@ -113,12 +113,16 @@ export class SettingsService {
   async updateContainer(body: {
     twentyFoot?: { length: number; width: number; height: number };
     fortyFoot?: { length: number; width: number; height: number };
+    fortyHighCube?: { length: number; width: number; height: number };
     freeSpacePct?: number;
+    payloadKg?: { twentyFoot: number; fortyFoot: number; fortyHighCube: number };
   }) {
     const settings = await this.get();
     if (body.twentyFoot) settings.container.twentyFoot = body.twentyFoot;
     if (body.fortyFoot) settings.container.fortyFoot = body.fortyFoot;
+    if (body.fortyHighCube) settings.container.fortyHighCube = body.fortyHighCube;
     if (body.freeSpacePct !== undefined) settings.container.freeSpacePct = body.freeSpacePct;
+    if (body.payloadKg) settings.container.payloadKg = body.payloadKg;
     await settings.save();
     return settings;
   }
@@ -189,7 +193,9 @@ export class SettingsService {
     return {
       twentyFoot: settings.container.twentyFoot,
       fortyFoot: settings.container.fortyFoot,
+      fortyHighCube: settings.container.fortyHighCube ?? DEFAULT_CONTAINER_CONFIG.fortyHighCube,
       freeSpacePct: settings.container.freeSpacePct ?? DEFAULT_CONTAINER_CONFIG.freeSpacePct,
+      payloadKg: settings.container.payloadKg ?? DEFAULT_CONTAINER_CONFIG.payloadKg,
     };
   }
 

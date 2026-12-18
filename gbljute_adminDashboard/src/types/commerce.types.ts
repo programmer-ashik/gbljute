@@ -80,7 +80,11 @@ export interface AppSettings {
   container: {
     twentyFoot: BoxSize;
     fortyFoot: BoxSize;
+    /** 40′ high cube; older saved settings may not have it yet. */
+    fortyHighCube?: BoxSize;
     freeSpacePct: number;
+    /** Maximum cargo weight per container, kg. */
+    payloadKg?: { twentyFoot: number; fortyFoot: number; fortyHighCube: number };
   };
   quotation: {
     prefix: string;

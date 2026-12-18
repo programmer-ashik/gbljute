@@ -1,24 +1,75 @@
 import type { QuoteDraftItem, UnitType } from '@/types';
 
+const round4 = (value: number) => Math.round(value * 10000) / 10000;
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
 export type ContainerId = 'twentyFoot' | 'fortyFoot' | 'fortyHighCube';
 
 export interface ContainerSpec {
   id: ContainerId;
   label: string;
+  /** Inside volume, m³. */
   maxCbm: number;
+  /** Inside volume minus the admin's free-space allowance, m³. */
   usableCbm: number;
+  /** Maximum cargo weight, kg. */
   maxWeightKg: number;
-  freightFactor: number;
+  freeSpacePct: number;
 }
 
-export const CONTAINERS: ContainerSpec[] = [
-  { id: 'twentyFoot', label: '20ft', maxCbm: 33.2, usableCbm: 28, maxWeightKg: 28_000, freightFactor: 1 },
-  { id: 'fortyFoot', label: '40ft', maxCbm: 67.7, usableCbm: 58, maxWeightKg: 29_000, freightFactor: 1.65 },
-  { id: 'fortyHighCube', label: '40HC', maxCbm: 76.4, usableCbm: 68, maxWeightKg: 29_000, freightFactor: 1.8 },
-];
+type Dims = { length: number; width: number; height: number };
 
-const round4 = (value: number) => Math.round(value * 10000) / 10000;
-const round2 = (value: number) => Math.round(value * 100) / 100;
+/** Container settings as the admin saves them (Settings → Containers). */
+export interface ContainerSettings {
+  twentyFoot: Dims;
+  fortyFoot: Dims;
+  fortyHighCube?: Dims;
+  freeSpacePct: number;
+  payloadKg?: { twentyFoot: number; fortyFoot: number; fortyHighCube: number };
+}
+
+/** Same defaults as the server (gbljute_backend/src/utils/container.ts); used until settings load. */
+export const DEFAULT_CONTAINER_SETTINGS: Required<ContainerSettings> = {
+  twentyFoot: { length: 589, width: 235, height: 239 },
+  fortyFoot: { length: 1203, width: 235, height: 239 },
+  fortyHighCube: { length: 1203, width: 235, height: 269 },
+  freeSpacePct: 20,
+  payloadKg: { twentyFoot: 28200, fortyFoot: 26700, fortyHighCube: 26500 },
+};
+
+const CONTAINER_LABEL: Record<ContainerId, string> = {
+  twentyFoot: '20′ GP',
+  fortyFoot: '40′ GP',
+  fortyHighCube: '40′ HC',
+};
+
+const validDims = (dims?: Dims | null): dims is Dims =>
+  Boolean(dims && dims.length > 0 && dims.width > 0 && dims.height > 0);
+
+/** The three container types, sized from the admin's settings (falls back to the defaults). */
+export function containersFromSettings(settings?: Partial<ContainerSettings> | null): ContainerSpec[] {
+  const defaults = DEFAULT_CONTAINER_SETTINGS;
+  const free = Number.isFinite(settings?.freeSpacePct)
+    ? Math.min(90, Math.max(0, Number(settings?.freeSpacePct)))
+    : defaults.freeSpacePct;
+  return (['twentyFoot', 'fortyFoot', 'fortyHighCube'] as ContainerId[]).map((id) => {
+    const dims = validDims(settings?.[id]) ? settings![id]! : defaults[id];
+    const payload = Number(settings?.payloadKg?.[id]) > 0 ? Number(settings!.payloadKg![id]) : defaults.payloadKg[id];
+    const maxCbm = round2((dims.length * dims.width * dims.height) / 1_000_000);
+    return {
+      id,
+      label: CONTAINER_LABEL[id],
+      maxCbm,
+      usableCbm: round2(maxCbm * (1 - free / 100)),
+      maxWeightKg: payload,
+      freeSpacePct: free,
+    };
+  });
+}
+
+/** Default container list, for code that runs before settings are available. */
+export const CONTAINERS: ContainerSpec[] = containersFromSettings(null);
+
 
 export function cartonCbm(box?: { length: number; width: number; height: number } | null): number {
   if (!box) return 0;
@@ -62,13 +113,6 @@ export function cbmPerSoldUnit(item: QuoteDraftItem): number {
   return round4(native * factor);
 }
 
-export function pricePerSoldUnit(item: QuoteDraftItem): number {
-  const nativeUnit = item.nativeUnitType ?? item.unitType ?? 'piece';
-  const selected = item.unitType ?? nativeUnit;
-  const factor = unitToPieces(selected) / unitToPieces(nativeUnit);
-  return round2((Number(item.unitPrice) || 0) * factor);
-}
-
 export function lineQuantity(item: QuoteDraftItem): number {
   return Math.max(0, Math.round(Number(item.quantity) || 0));
 }
@@ -82,226 +126,26 @@ export function lineCartons(item: QuoteDraftItem): number {
   return Math.ceil(packedQty / perCarton);
 }
 
+/**
+ * CBM of one quotation line. With a carton size this is whole cartons × carton CBM
+ * (cartons = qty ÷ pieces per carton, rounded up), as CLAUDE.md specifies; part-filled
+ * cartons still take a full carton's space. Without carton data it falls back to the
+ * product's CBM per unit.
+ */
 export function lineCbm(item: QuoteDraftItem): number {
+  const carton = cartonCbm(item.boxSize);
+  if (carton > 0) return round4(lineCartons(item) * carton);
   return round4(cbmPerSoldUnit(item) * lineQuantity(item));
-}
-
-export function lineValue(item: QuoteDraftItem): number {
-  return round2(pricePerSoldUnit(item) * lineQuantity(item));
-}
-
-export interface CbmLineBreakdown {
-  productId: string;
-  name: string;
-  itemCode?: string;
-  unitType: UnitType;
-  quantity: number;
-  cartons: number;
-  cbmPerUnit: number;
-  lineCbm: number;
-  unitPrice: number;
-  lineValue: number;
-  valuePerCbm: number;
-}
-
-export function breakdownLines(items: QuoteDraftItem[]): CbmLineBreakdown[] {
-  return items.map((item) => {
-    const cbmUnit = cbmPerSoldUnit(item);
-    const volume = lineCbm(item);
-    const value = lineValue(item);
-    return {
-      productId: item.productId,
-      name: item.name,
-      itemCode: item.itemCode,
-      unitType: item.unitType,
-      quantity: lineQuantity(item),
-      cartons: lineCartons(item),
-      cbmPerUnit: cbmUnit,
-      lineCbm: volume,
-      unitPrice: pricePerSoldUnit(item),
-      lineValue: value,
-      valuePerCbm: volume > 0 ? round2(value / volume) : 0,
-    };
-  });
-}
-
-export interface ContainerFit {
-  container: ContainerSpec;
-  totalCbm: number;
-  fillPct: number;
-  remainingCbm: number;
-  fits: boolean;
-  score: number;
-}
-
-export function fitContainer(totalCbm: number, container: ContainerSpec): ContainerFit {
-  const fillPct = container.usableCbm > 0 ? (totalCbm / container.usableCbm) * 100 : 0;
-  const remainingCbm = round4(container.usableCbm - totalCbm);
-  const fits = totalCbm <= container.usableCbm + 0.0001;
-  const fillScore = fits ? Math.min(fillPct, 100) : 0;
-  const overflowPenalty = fits ? 0 : (totalCbm - container.usableCbm) * 8;
-  const score = fillScore - overflowPenalty;
-  return {
-    container,
-    totalCbm: round4(totalCbm),
-    fillPct: round2(fillPct),
-    remainingCbm,
-    fits,
-    score,
-  };
-}
-
-export function recommendContainer(totalCbm: number): ContainerFit {
-  const fits = CONTAINERS.map((container) => fitContainer(totalCbm, container)).filter(
-    (item) => item.fits,
-  );
-  if (fits.length) {
-    return [...fits].sort((a, b) => {
-      const aBand = a.fillPct >= 55 && a.fillPct <= 96 ? 1 : 0;
-      const bBand = b.fillPct >= 55 && b.fillPct <= 96 ? 1 : 0;
-      if (aBand !== bBand) return bBand - aBand;
-      return a.container.usableCbm - b.container.usableCbm;
-    })[0]!;
-  }
-  return fitContainer(totalCbm, CONTAINERS[CONTAINERS.length - 1]!);
-}
-
-export interface OptimizedLine {
-  productId: string;
-  quantity: number;
-}
-
-export interface OptimizedPlan {
-  container: ContainerSpec;
-  quantities: OptimizedLine[];
-  totalCbm: number;
-  totalValue: number;
-  fillPct: number;
-  remainingCbm: number;
-  profitScore: number;
-}
-
-function itemById(items: QuoteDraftItem[], productId: string): QuoteDraftItem | undefined {
-  return items.find((item) => item.productId === productId);
-}
-
-function cloneWithQty(item: QuoteDraftItem, quantity: number): QuoteDraftItem {
-  return { ...item, quantity };
-}
-
-export function optimizeContainerLoad(
-  items: QuoteDraftItem[],
-  container: ContainerSpec,
-): OptimizedPlan {
-  const usable = container.usableCbm;
-  const qty: Record<string, number> = {};
-  for (const item of items) {
-    qty[item.productId] = 0;
-  }
-
-  const densityRank = [...items].sort((a, b) => {
-    const aCbm = cbmPerSoldUnit(a);
-    const bCbm = cbmPerSoldUnit(b);
-    const aDen = aCbm > 0 ? pricePerSoldUnit(a) / aCbm : 0;
-    const bDen = bCbm > 0 ? pricePerSoldUnit(b) / bCbm : 0;
-    return bDen - aDen;
-  });
-
-  const usedCbm = () =>
-    items.reduce((sum, item) => sum + cbmPerSoldUnit(item) * (qty[item.productId] ?? 0), 0);
-
-  for (const item of densityRank) {
-    const minQty = Math.max(1, item.minimumOrderQty ?? 1);
-    const unitCbm = cbmPerSoldUnit(item);
-    if (unitCbm <= 0) continue;
-    if (usedCbm() + unitCbm * minQty <= usable) {
-      qty[item.productId] = minQty;
-    }
-  }
-
-  const stepFor = (item: QuoteDraftItem) => packingUnitsPerCarton(item);
-
-  let guard = 0;
-  while (guard < 20_000) {
-    guard += 1;
-    let added = false;
-    for (const item of densityRank) {
-      const unitCbm = cbmPerSoldUnit(item);
-      if (unitCbm <= 0) continue;
-      const step = stepFor(item);
-      if (usedCbm() + unitCbm * step <= usable) {
-        qty[item.productId] = (qty[item.productId] ?? 0) + step;
-        added = true;
-        break;
-      }
-    }
-    if (added) continue;
-    for (const item of densityRank) {
-      const unitCbm = cbmPerSoldUnit(item);
-      if (unitCbm <= 0) continue;
-      if (usedCbm() + unitCbm <= usable) {
-        qty[item.productId] = (qty[item.productId] ?? 0) + 1;
-        added = true;
-        break;
-      }
-    }
-    if (!added) break;
-  }
-
-  const planned = items
-    .map((item) => cloneWithQty(item, qty[item.productId] ?? 0))
-    .filter((item) => item.quantity > 0);
-  const totalCbm = round4(planned.reduce((sum, item) => sum + lineCbm(item), 0));
-  const totalValue = round2(planned.reduce((sum, item) => sum + lineValue(item), 0));
-  const fillPct = round2((totalCbm / usable) * 100);
-  const remainingCbm = round4(usable - totalCbm);
-  const profitScore = round2(totalValue / container.freightFactor);
-
-  return {
-    container,
-    quantities: planned.map((item) => ({ productId: item.productId, quantity: item.quantity })),
-    totalCbm,
-    totalValue,
-    fillPct,
-    remainingCbm,
-    profitScore,
-  };
-}
-
-export function bestProfitPlan(items: QuoteDraftItem[]): OptimizedPlan | null {
-  if (!items.length) return null;
-  const plans = CONTAINERS.map((container) => optimizeContainerLoad(items, container));
-  return [...plans].sort((a, b) => {
-    if (b.profitScore !== a.profitScore) return b.profitScore - a.profitScore;
-    return b.fillPct - a.fillPct;
-  })[0] ?? null;
-}
-
-export function applyQuantities(
-  items: QuoteDraftItem[],
-  quantities: OptimizedLine[],
-): QuoteDraftItem[] {
-  return quantities
-    .map((row) => {
-      const item = itemById(items, row.productId);
-      if (!item) return null;
-      return { ...item, quantity: Math.max(1, row.quantity) };
-    })
-    .filter((item): item is QuoteDraftItem => Boolean(item));
-}
-
-export function loadTotals(items: QuoteDraftItem[]) {
-  const lines = breakdownLines(items);
-  const totalCbm = round4(lines.reduce((sum, line) => sum + line.lineCbm, 0));
-  const totalValue = round2(lines.reduce((sum, line) => sum + line.lineValue, 0));
-  const cartons = lines.reduce((sum, line) => sum + line.cartons, 0);
-  return { lines, totalCbm, totalValue, cartons };
 }
 
 export type QtyMode = 'units' | 'cartons';
 
 export interface WholesaleCalcLine {
   id: string;
+  /** Set when the row comes from a product in the quotation; rows typed by hand have none. */
+  productId?: string;
+  /** Minimum order quantity in units, if the product has one. */
+  minUnits?: number;
   name: string;
   unitType: UnitType;
   unitsPerCarton: number;
@@ -428,9 +272,10 @@ export function currentWholesaleLoad(
  * Ranking key = value density (carton FOB / carton CBM). Weight is a hard
  * payload cap, so a dense-but-heavy SKU is skipped once kg is exhausted.
  *
- * Pass 1 honours the user's desired carton counts (highest density first).
- * Pass 2 spends leftover CBM/kg on more cartons of the best remaining SKUs
- * so the box is filled for maximum FOB.
+ * Pass 1 honours the user's desired carton counts (highest density first),
+ * raised to each product's minimum order.
+ * Pass 2 scales all requested lines up by the same factor to fill the spare
+ * CBM/kg, then tops up one carton at a time, taking turns between lines.
  */
 export function optimizeWholesaleLoad(
   lines: WholesaleCalcLine[],
@@ -453,8 +298,24 @@ export function optimizeWholesaleLoad(
     remainingKg = round2(remainingKg - metrics.cartonWeightKg);
   };
 
+  const fits = (counts: Record<string, number>) => {
+    let cbm = 0;
+    let kg = 0;
+    for (const { line, metrics } of usable) {
+      const count = counts[line.id] ?? 0;
+      cbm += count * metrics.cartonCbm;
+      kg += count * metrics.cartonWeightKg;
+    }
+    return cbm <= container.usableCbm + 1e-9 && kg <= container.maxWeightKg + 1e-9;
+  };
+
+  // Pass 1: the buyer's own order, raised to the minimum order where there is one.
+  // Highest FOB per CBM goes in first, so if space runs out the most valuable lines are kept.
+  const wanted: Record<string, number> = {};
   for (const { line, metrics } of usable) {
-    const target = Math.max(metrics.desiredCartons, metrics.desiredCartons > 0 ? metrics.desiredCartons : 0);
+    const minCartons = line.minUnits ? Math.ceil(line.minUnits / metrics.unitsPerCarton) : 0;
+    const target = Math.max(metrics.desiredCartons, metrics.desiredCartons > 0 ? minCartons : 0);
+    wanted[line.id] = target;
     let placed = 0;
     while (placed < target && fitsCarton(metrics, remainingCbm, remainingKg)) {
       addCarton(line.id, metrics);
@@ -462,14 +323,44 @@ export function optimizeWholesaleLoad(
     }
   }
 
-  let guard = 0;
-  while (guard < 50_000) {
-    guard += 1;
-    const next = usable.find(({ line, metrics }) =>
-      fitsCarton(metrics, remainingCbm, remainingKg) && (cartons[line.id] ?? 0) >= 0,
-    );
-    if (!next) break;
-    addCarton(next.line.id, next.metrics);
+  // Pass 2: fill the spare space while keeping the buyer's ratio between products.
+  // Only lines the buyer asked for are scaled; one product never takes all the space.
+  const base = { ...cartons };
+  const scaled = (factor: number) => {
+    const next: Record<string, number> = {};
+    for (const { line } of usable) {
+      next[line.id] = Math.max(base[line.id] ?? 0, Math.floor((wanted[line.id] ?? 0) * factor));
+    }
+    return next;
+  };
+  if (usable.some(({ line }) => (wanted[line.id] ?? 0) > 0) && fits(base)) {
+    let low = 1;
+    let high = 2;
+    while (high < 1e6 && fits(scaled(high))) high *= 2;
+    for (let step = 0; step < 40; step += 1) {
+      const mid = (low + high) / 2;
+      if (fits(scaled(mid))) low = mid;
+      else high = mid;
+    }
+    Object.assign(cartons, scaled(low));
+    remainingCbm = container.usableCbm;
+    remainingKg = container.maxWeightKg;
+    for (const { line, metrics } of usable) {
+      remainingCbm = round4(remainingCbm - (cartons[line.id] ?? 0) * metrics.cartonCbm);
+      remainingKg = round2(remainingKg - (cartons[line.id] ?? 0) * metrics.cartonWeightKg);
+    }
+    // Top up with single cartons, taking turns between the requested lines.
+    let added = true;
+    while (added) {
+      added = false;
+      for (const { line, metrics } of usable) {
+        if ((wanted[line.id] ?? 0) <= 0) continue;
+        if (fitsCarton(metrics, remainingCbm, remainingKg)) {
+          addCarton(line.id, metrics);
+          added = true;
+        }
+      }
+    }
   }
 
   const planned: OptimizedWholesaleLine[] = usable
@@ -526,6 +417,8 @@ export function emptyCalcLine(): WholesaleCalcLine {
 export function quoteItemToCalcLine(item: QuoteDraftItem): WholesaleCalcLine {
   return {
     id: item.productId || emptyCalcLine().id,
+    productId: item.productId || undefined,
+    minUnits: item.minimumOrderQty,
     name: item.name,
     unitType: item.unitType ?? 'piece',
     unitsPerCarton: Math.max(1, item.unitsPerBox ?? 1),

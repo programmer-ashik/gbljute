@@ -37,7 +37,15 @@ export const updateContainerSettingsSchema = z.object({
   body: z.object({
     twentyFoot: dimsSchema.optional(),
     fortyFoot: dimsSchema.optional(),
+    fortyHighCube: dimsSchema.optional(),
     freeSpacePct: z.number().min(0).max(90).optional(),
+    payloadKg: z
+      .object({
+        twentyFoot: z.number().positive().max(40000),
+        fortyFoot: z.number().positive().max(40000),
+        fortyHighCube: z.number().positive().max(40000),
+      })
+      .optional(),
   }),
 });
 

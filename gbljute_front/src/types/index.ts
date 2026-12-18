@@ -521,7 +521,10 @@ export interface AppSettings {
   container: {
     twentyFoot: { length: number; width: number; height: number };
     fortyFoot: { length: number; width: number; height: number };
+    fortyHighCube?: { length: number; width: number; height: number };
     freeSpacePct: number;
+    /** Maximum cargo weight per container, kg. */
+    payloadKg?: { twentyFoot: number; fortyFoot: number; fortyHighCube: number };
   };
   quotation: { prefix: string; autoGenerate: boolean; validDays: number };
   importConfig?: {

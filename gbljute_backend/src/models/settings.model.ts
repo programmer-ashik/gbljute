@@ -15,7 +15,9 @@ export interface IQuotationConfig {
 export interface IContainerSettings {
   twentyFoot: ContainerDims;
   fortyFoot: ContainerDims;
+  fortyHighCube?: ContainerDims;
   freeSpacePct: number;
+  payloadKg?: { twentyFoot: number; fortyFoot: number; fortyHighCube: number };
 }
 
 export interface IImportLiteConfig {
@@ -153,7 +155,13 @@ const settingsSchema = new Schema<IAppSettings>(
       fortyFoot: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.fortyFoot }) },
       freeSpacePct: { type: Number, default: 20, min: 0, max: 90 },
     },
+      fortyHighCube: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.fortyHighCube }) },
     quotation: {
+      payloadKg: {
+        twentyFoot: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.twentyFoot },
+        fortyFoot: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.fortyFoot },
+        fortyHighCube: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.fortyHighCube },
+      },
       prefix: { type: String, default: "QT", trim: true },
       autoGenerate: { type: Boolean, default: true },
       validDays: { type: Number, default: 30, min: 1 },
@@ -290,7 +298,9 @@ export const defaultAppSettings = () => ({
   },
   quotation: { prefix: "QT", autoGenerate: true, validDays: 30 },
   importConfig: {
+    fortyHighCube: { ...DEFAULT_CONTAINER_CONFIG.fortyHighCube },
     defaultShippingMethod: "sea" as const,
+    payloadKg: { ...DEFAULT_CONTAINER_CONFIG.payloadKg },
     defaultContainer: "twentyFoot" as const,
     currency: "EUR" as const,
   },

@@ -452,14 +452,22 @@ function CurrencyCard({ settings }: { settings: AppSettings }) {
   );
 }
 
+// Same defaults as the server (gbljute_backend/src/utils/container.ts), for settings saved before 40′ HC and payloads existed.
+const DEFAULT_HIGH_CUBE = { length: 1203, width: 235, height: 269 };
+const DEFAULT_PAYLOAD_KG = { twentyFoot: 28200, fortyFoot: 26700, fortyHighCube: 26500 };
+
 function ContainerCard({ settings }: { settings: AppSettings }) {
   const [update, { isLoading }] = useUpdateContainerSettingsMutation();
-  const draft = useDraft(
-    { twentyFoot: settings.container.twentyFoot, fortyFoot: settings.container.fortyFoot, freeSpacePct: settings.container.freeSpacePct },
-    { twentyFoot: settings.container.twentyFoot, fortyFoot: settings.container.fortyFoot, freeSpacePct: settings.container.freeSpacePct },
-  );
-  const { freeSpacePct } = draft.value;
-  type Size = 'twentyFoot' | 'fortyFoot';
+  const initial = {
+    twentyFoot: settings.container.twentyFoot,
+    fortyFoot: settings.container.fortyFoot,
+    fortyHighCube: settings.container.fortyHighCube ?? DEFAULT_HIGH_CUBE,
+    freeSpacePct: settings.container.freeSpacePct,
+    payloadKg: settings.container.payloadKg ?? DEFAULT_PAYLOAD_KG,
+  };
+  const draft = useDraft(initial, initial);
+  const { freeSpacePct, payloadKg } = draft.value;
+  type Size = 'twentyFoot' | 'fortyFoot' | 'fortyHighCube';
   type Dim = 'length' | 'width' | 'height';
   const dimLabel: Record<Dim, string> = { length: 'Length', width: 'Width', height: 'Height' };
 
@@ -469,11 +477,14 @@ function ContainerCard({ settings }: { settings: AppSettings }) {
   const cbm = (size: Size) => (dimsValid(size) ? (dims(size).length * dims(size).width * dims(size).height) / 1_000_000 : Number.NaN);
   const usable = (size: Size) => cbm(size) * (1 - Math.min(90, Math.max(0, freeSpacePct)) / 100);
   const freeInvalid = !Number.isFinite(freeSpacePct) || freeSpacePct < 0 || freeSpacePct > 90;
-  const invalid = !dimsValid('twentyFoot') || !dimsValid('fortyFoot')
+  const payloadInvalid = (size: Size) => !Number.isFinite(payloadKg[size]) || payloadKg[size] <= 0 || payloadKg[size] > 40000;
+  const invalid = !dimsValid('twentyFoot') || !dimsValid('fortyFoot') || !dimsValid('fortyHighCube')
     ? 'Every dimension must be above 0'
     : freeInvalid
       ? 'Free space must be between 0 and 90%'
-      : undefined;
+      : payloadInvalid('twentyFoot') || payloadInvalid('fortyFoot') || payloadInvalid('fortyHighCube')
+        ? 'Each payload must be between 1 and 40,000 kg'
+        : undefined;
 
   const setDim = (size: Size, dim: Dim, raw: string) =>
     draft.setValue({ ...draft.value, [size]: { ...dims(size), [dim]: numberValue(raw) } });
@@ -489,7 +500,7 @@ function ContainerCard({ settings }: { settings: AppSettings }) {
   };
 
   const row = (size: Size, label: string) => (
-    <fieldset className="grid items-end gap-3 sm:grid-cols-[7rem_repeat(3,minmax(0,1fr))_9rem]">
+    <fieldset className="grid items-end gap-3 sm:grid-cols-[7rem_repeat(4,minmax(0,1fr))_9rem]">
       <legend className="sr-only">{label} inside dimensions</legend>
       <span className="pb-2 text-sm font-medium text-heading" aria-hidden="true">{label}</span>
       {(['length', 'width', 'height'] as Dim[]).map((dim) => (
@@ -505,6 +516,20 @@ function ContainerCard({ settings }: { settings: AppSettings }) {
           />
         </FormField>
       ))}
+      <FormField label="Max payload (kg)" htmlFor={`c-${size}-payload`}>
+        <FormInput
+          id={`c-${size}-payload`}
+          type="number"
+          min={1}
+          max={40000}
+          inputMode="numeric"
+          value={Number.isFinite(payloadKg[size]) ? payloadKg[size] : ''}
+          aria-invalid={payloadInvalid(size) || undefined}
+          onChange={(event) =>
+            draft.setValue({ ...draft.value, payloadKg: { ...payloadKg, [size]: numberValue(event.target.value) } })
+          }
+        />
+      </FormField>
       <div className="pb-2 text-sm">
         <span className="block tabular-nums text-heading">{fmt(cbm(size))} m³</span>
         <span className="block text-xs tabular-nums text-muted-text">{fmt(usable(size))} m³ usable</span>
@@ -517,11 +542,15 @@ function ContainerCard({ settings }: { settings: AppSettings }) {
       <CardHeader
         headingLevel={2}
         title="Containers"
-        description="Inside dimensions used to estimate how many cartons fit. Buyers always see the result as an estimate."
+        description="Inside dimensions and maximum cargo weight, used by the website's CBM and container calculator. Buyers always see the result as an estimate."
       />
       <CardBody className="space-y-5">
-        {row('twentyFoot', "20′ container")}
-        {row('fortyFoot', "40′ container")}
+        {row('twentyFoot', "20′ GP")}
+        {row('fortyFoot', "40′ GP")}
+        {row('fortyHighCube', "40′ HC")}
+        <p className="text-xs text-muted-text">
+          Payloads start from typical published figures. Shipping lines differ, so check them with your forwarder.
+        </p>
         <div className="max-w-xs">
           <FormField
             label="Free space allowance (%)"
