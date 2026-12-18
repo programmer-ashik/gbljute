@@ -3,6 +3,7 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { quotationService } from "../services/quotation.service.js";
 import { param } from "../utils/params.js";
 import { ApiError } from "../utils/api-error.js";
+import { canSeePrices } from "../utils/price-access.js";
 
 const canOverride = (req: Request) => req.user?.role === "admin" || req.user?.role === "super_admin";
 
@@ -79,6 +80,9 @@ export class QuotationController {
   });
 
   preview = asyncHandler(async (req: Request, res: Response) => {
+    if (!(await canSeePrices(req.user))) {
+      throw new ApiError(403, "Prices are shown once your trade account is approved.", "BUYER_NOT_APPROVED");
+    }
     const buffer = await quotationService.previewPdf(req.body, canOverride(req));
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Type", "application/pdf");
@@ -88,6 +92,10 @@ export class QuotationController {
 
   pdf = asyncHandler(async (req: Request, res: Response) => {
     const { buffer, quotation } = await quotationService.pdfBuffer(param(req, "id"), req.user);
+    // Until the admin has priced and sent it, the PDF holds system prices: approved buyers only.
+    if (!["sent", "approved"].includes(quotation.status) && !(await canSeePrices(req.user))) {
+      throw new ApiError(403, "Your quotation PDF is available once we have sent you our prices.", "BUYER_NOT_APPROVED");
+    }
     const inline = req.query.inline === "1" || req.query.preview === "1";
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Type", "application/pdf");

@@ -7,6 +7,7 @@ import { writeLimiter } from "../middlewares/rate-limit.middleware.js";
 import {
   nextItemCodeQuerySchema,
   updateBusinessModeSchema,
+  updatePricingSchema,
   updateCataloguePdfTemplateSchema,
   updateContainerSettingsSchema,
   updateEmailConfigSchema,
@@ -27,6 +28,12 @@ router.get(
   ...adminRead,
   validate(nextItemCodeQuerySchema),
   settingsController.nextItemCode,
+);
+router.patch(
+  "/pricing",
+  ...adminWrite,
+  validate(updatePricingSchema),
+  settingsController.updatePricing,
 );
 router.patch(
   "/business",

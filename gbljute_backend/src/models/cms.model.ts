@@ -78,6 +78,8 @@ export interface IHeroBanner extends Document {
 
 export interface ICatalogueRailItem extends Document {
   image: string;
+  /** Optional phone-sized image (under 640px wide); falls back to image. */
+  mobileImage?: string;
   title: ILocalizedText;
   subtitle: ILocalizedText;
   href: string;
@@ -226,6 +228,7 @@ const heroBannerSchema = new Schema<IHeroBanner>(
 const catalogueRailItemSchema = new Schema<ICatalogueRailItem>(
   {
     image: { type: String, required: true },
+    mobileImage: { type: String, default: "" },
     title: { type: localizedTextSchema, default: emptyLocalizedText },
     subtitle: { type: localizedTextSchema, default: emptyLocalizedText },
     href: { type: String, required: true },

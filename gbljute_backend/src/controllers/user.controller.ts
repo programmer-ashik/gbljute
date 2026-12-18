@@ -3,6 +3,7 @@ import { UserService } from "../services/user.service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { ApiError } from "../utils/api-error.js";
 import { param } from "../utils/params.js";
+import { assertCanManageUser } from "../utils/user-guard.js";
 import { setAuthCookies, clearAuthCookies } from "../utils/cookie.util.js";
 import { env } from "../config/env.js";
 import {
@@ -12,6 +13,7 @@ import {
   updateMeSchema,
   updateUserSchema,
   getUsersQuerySchema,
+  buyerStatusSchema,
 } from "../validations/user.validation.js";
 
 export class UserController {
@@ -87,11 +89,25 @@ export class UserController {
       params: req.params,
       body: req.body,
     }).body;
+    await assertCanManageUser(req.user, param(req, "id"), {
+      kind: "update",
+      role: validated.role,
+      isActive: validated.isActive,
+    });
     const user = await this.userService.updateUser(param(req, "id"), validated);
     res.status(200).json({ success: true, data: user });
   });
 
+  setBuyerStatus = asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new ApiError(401, "Unauthorized");
+    const validated = buyerStatusSchema.parse({ params: req.params, body: req.body }).body;
+    await assertCanManageUser(req.user, param(req, "id"), { kind: "update" });
+    const user = await this.userService.setBuyerStatus(param(req, "id"), validated, req.user.id);
+    res.status(200).json({ success: true, data: user });
+  });
+
   deleteUser = asyncHandler(async (req: Request, res: Response) => {
+    await assertCanManageUser(req.user, param(req, "id"), { kind: "delete" });
     await this.userService.deleteUser(param(req, "id"));
     res.status(204).json({ success: true });
   });

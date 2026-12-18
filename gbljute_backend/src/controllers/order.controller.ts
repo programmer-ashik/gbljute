@@ -4,6 +4,7 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { ApiError } from "../utils/api-error.js";
 import { param } from "../utils/params.js";
 import { createOrderSchema } from "../validations/order.validation.js";
+import { canSeePrices } from "../utils/price-access.js";
 
 export class OrderController {
   constructor(private orderService: OrderService) {}
@@ -42,6 +43,13 @@ export class OrderController {
   createOrder = asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) {
       throw new ApiError(401, "Unauthorized");
+    }
+    if (!(await canSeePrices(req.user))) {
+      throw new ApiError(
+        403,
+        "Your trade account is waiting for approval. You can request a quotation in the meantime.",
+        "BUYER_NOT_APPROVED",
+      );
     }
     const validated = createOrderSchema.parse({ body: req.body }).body;
     const order = await this.orderService.createOrder(

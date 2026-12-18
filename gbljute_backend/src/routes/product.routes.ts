@@ -29,6 +29,11 @@ router.post("/import-csv", writeLimiter, authMiddleware, authorize("admin"),
   validate(z.object({ body: z.object({ csv: z.string().min(1).max(400000), apply: z.boolean().default(false) }) })),
   productController.importCsv);
 router.get("/", validate(getProductsQuerySchema), productController.getAllProducts);
+router.get(
+  "/prices",
+  validate(z.object({ query: z.object({ ids: z.string().regex(/^[a-f0-9]{24}(,[a-f0-9]{24}){0,59}$/i, "Up to 60 product ids") }) })),
+  productController.getPrices,
+);
 router.get("/search", validate(searchProductsQuerySchema), productController.searchProducts);
 router.get(
   "/best-sellers",

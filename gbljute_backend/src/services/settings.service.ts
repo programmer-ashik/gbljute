@@ -73,6 +73,14 @@ export class SettingsService {
     return settings;
   }
 
+  async updatePricing(body: { visibility: "approved" | "public" }) {
+    const settings = await this.get();
+    settings.pricing = { visibility: body.visibility };
+    settings.markModified("pricing");
+    await settings.save();
+    return settings;
+  }
+
   async updateBusiness(body: { b2b: boolean; b2c: boolean }) {
     const settings = await this.get();
     settings.businessMode = { b2b: body.b2b, b2c: body.b2c };

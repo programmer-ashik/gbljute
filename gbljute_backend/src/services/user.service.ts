@@ -10,6 +10,7 @@ import {
   DateFormat,
   CurrencyCode,
 } from "../models/user.model.js";
+import { emailService } from "./email.service.js";
 
 const toPlainUser = (user: IUser): Record<string, unknown> => {
   if (
@@ -43,6 +44,10 @@ export class UserService {
     email: string;
     password: string;
     phone?: string;
+    companyName?: string;
+    country?: string;
+    vatNumber?: string;
+    eoriNumber?: string;
   }) {
     const existing = await this.userRepo.exists({ email: data.email });
     if (existing) {
@@ -51,8 +56,24 @@ export class UserService {
 
     const user = await this.userRepo.create({
       ...data,
+      vatNumber: data.vatNumber || undefined,
+      eoriNumber: data.eoriNumber || undefined,
       role: "customer",
+      // New trade buyers see prices only after an admin approves them.
+      buyerStatus: "pending",
     });
+
+    void emailService
+      .sendBuyerRegistrationToAdmin({
+        name: user.name,
+        email: user.email,
+        companyName: user.companyName,
+        country: user.country,
+        vatNumber: user.vatNumber,
+        eoriNumber: user.eoriNumber,
+        phone: user.phone,
+      })
+      .catch(() => undefined);
 
     return omitPassword(user);
   }
@@ -120,6 +141,7 @@ export class UserService {
     search?: string;
     role?: UserRole;
     isActive?: boolean;
+    buyerStatus?: "pending" | "approved" | "rejected";
   } = {}) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
@@ -127,9 +149,16 @@ export class UserService {
     const filter: FilterQuery<IUser> = {};
     if (query.role) filter.role = query.role;
     if (query.isActive !== undefined) filter.isActive = query.isActive;
+    if (query.buyerStatus === "approved") {
+      // Accounts from before the price lock have no status and count as approved.
+      filter.role = query.role ?? "customer";
+      filter.buyerStatus = { $in: ["approved", null] };
+    } else if (query.buyerStatus) {
+      filter.buyerStatus = query.buyerStatus;
+    }
     if (query.search?.trim()) {
       const regex = new RegExp(query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-      filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
+      filter.$or = [{ name: regex }, { email: regex }, { phone: regex }, { companyName: regex }, { vatNumber: regex }];
     }
     const [users, total] = await Promise.all([
       this.userRepo.findAll(filter, { skip, limit, sort: { createdAt: -1 } }),
@@ -162,6 +191,32 @@ export class UserService {
     if (!user) {
       throw new ApiError(404, "User not found");
     }
+    return omitPassword(user);
+  }
+
+  async setBuyerStatus(
+    id: string,
+    body: { status: "approved" | "rejected"; note?: string },
+    reviewerId: string,
+  ) {
+    const user = await this.userRepo.update(id, {
+      buyerStatus: body.status,
+      buyerReviewNote: body.note || undefined,
+      buyerReviewedAt: new Date(),
+      buyerReviewedBy: reviewerId as unknown as IUser["buyerReviewedBy"],
+    });
+    if (!user) {
+      throw new ApiError(404, "User not found");
+    }
+    void emailService
+      .sendBuyerDecision({
+        to: user.email,
+        name: user.name,
+        status: body.status,
+        note: body.note,
+        language: user.preferredLanguage,
+      })
+      .catch(() => undefined);
     return omitPassword(user);
   }
 

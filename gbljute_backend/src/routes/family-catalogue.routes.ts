@@ -13,7 +13,10 @@ import { readCatalogue } from "../services/family-catalogue.service.js";
 import { readCatalogueTemplate } from "../services/catalogue-template.service.js";
 
 import { readEditorialConfig, readEditorialPages, updateEditorialConfig } from "../services/catalogue-editorial.service.js";
-import { streamEditorialPdf } from "../services/catalogue-editorial-pdf.service.js";
+import { buildDesignPreviewHtml, renderDesignPdf, streamDesignPdf } from "../services/catalogue-design-pdf.service.js";
+import { readCatalogueDesignAdmin, restoreCatalogueDesign, saveCatalogueDesign } from "../services/catalogue-design.service.js";
+import { catalogueDesignSchema } from "../validations/catalogue-design.validation.js";
+import { SUPPORTED_LOCALES } from "../constants/locales.js";
 import { writeLimiter } from "../middlewares/rate-limit.middleware.js";
 import { handleCatalogueTemplateImageUpload } from "../middlewares/catalogue-template-image-upload.middleware.js";
 import {
@@ -51,6 +54,8 @@ const configSchema = z.object({
     overlays: z.array(z.object({ page: z.string().min(1).max(120), text: textField, x: z.number().min(0).max(100), y: z.number().min(0).max(100), size: z.number().int().min(8).max(48), bold: z.boolean() }).strict()).max(100),
     productsPerPage: z.union([z.literal(1), z.literal(2), z.literal(4)]).default(1),
     groupVariants: z.boolean().default(false),
+    showAddToQuote: z.boolean().default(false),
+    logoImage: imageField.default(""),
   }).strict(),
   contactPage: z.object({ title: textField, subtitle: textField, email: textField, phone: textField, website: textField, address: textField, secondaryInfo: textField, bannerImage: imageField }).strict(),
 }).strict();
@@ -155,8 +160,41 @@ router.get("/pages", validate(z.object({ query: z.object({ category: z.string().
   res.json(await readEditorialPages(req.language ?? "en", req.query.category as string | undefined));
 }));
 router.get("/export-pdf", validate(z.object({ query: z.object({ category: z.string().max(200).optional() }).strict() })), asyncHandler(async (req, res) => {
-  await streamEditorialPdf(res, req.language ?? "en", req.query.category as string | undefined);
+  await streamDesignPdf(res, req.language ?? "en", req.query.category as string | undefined);
 }));
+
+/* PDF template designer (admin) */
+const designRequest = z.object({
+  design: catalogueDesignSchema,
+  language: z.enum(SUPPORTED_LOCALES).default("en"),
+  category: z.string().trim().max(200).optional(),
+}).strict();
+router.get("/design", authMiddleware, authorize("admin"), asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: await readCatalogueDesignAdmin() });
+}));
+router.put("/design", writeLimiter, authMiddleware, authorize("admin"),
+  validate(z.object({ body: z.object({ design: catalogueDesignSchema }).strict() })),
+  asyncHandler(async (req, res) => {
+    const { design } = z.object({ design: catalogueDesignSchema }).parse(req.body);
+    res.json({ success: true, data: await saveCatalogueDesign(design, req.user?.id) });
+  }));
+router.post("/design/restore/:index", writeLimiter, authMiddleware, authorize("admin"),
+  validate(z.object({ params: z.object({ index: z.coerce.number().int().min(0).max(9) }).strict() })),
+  asyncHandler(async (req, res) => {
+    res.json({ success: true, data: await restoreCatalogueDesign(Number(req.params.index), req.user?.id) });
+  }));
+router.post("/design/preview", authMiddleware, authorize("admin"), validate(z.object({ body: designRequest })),
+  asyncHandler(async (req, res) => {
+    const { design, language, category } = designRequest.parse(req.body);
+    res.type("html").send(await buildDesignPreviewHtml(design, language, category || undefined));
+  }));
+router.post("/design/test-pdf", writeLimiter, authMiddleware, authorize("admin"), validate(z.object({ body: designRequest })),
+  asyncHandler(async (req, res) => {
+    const { design, language, category } = designRequest.parse(req.body);
+    const bytes = await renderDesignPdf(design, language, category || undefined);
+    res.set({ "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="catalogue-test.pdf"', "Cache-Control": "private, no-store" });
+    res.send(bytes);
+  }));
 router.get("/template", asyncHandler(async (_req, res) => {
   res.json(await readCatalogueTemplate());
 }));

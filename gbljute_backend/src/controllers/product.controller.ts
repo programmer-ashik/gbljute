@@ -94,6 +94,12 @@ export class ProductController {
     res.status(200).json({ success: true, data: products });
   });
 
+  getPrices = asyncHandler(async (req: Request, res: Response) => {
+    const ids = String(req.query.ids ?? "").split(",").filter(Boolean);
+    const data = await this.productService.getPricesByIds(ids);
+    res.status(200).json({ success: true, data });
+  });
+
   getProductById = asyncHandler(async (req: Request, res: Response) => {
     const product = await this.productService.getProductById(
       param(req, "id"),

@@ -3,7 +3,7 @@ import { userController } from "../container.js";
 import { authMiddleware } from "../middlewares/auth.middleware.js";
 import { authorize } from "../middlewares/authorize.middleware.js";
 import { validate } from "../middlewares/validate.middleware.js";
-import { authLimiter } from "../middlewares/rate-limit.middleware.js";
+import { authLimiter, loginAccountLimiter } from "../middlewares/rate-limit.middleware.js";
 import {
   registerSchema,
   loginSchema,
@@ -12,6 +12,7 @@ import {
   userParamsSchema,
   getUsersQuerySchema,
   updateUserSchema,
+  buyerStatusSchema,
 } from "../validations/user.validation.js";
 
 const router = Router();
@@ -22,7 +23,7 @@ router.post(
   validate(registerSchema),
   userController.register,
 );
-router.post("/login", authLimiter, validate(loginSchema), userController.login);
+router.post("/login", authLimiter, loginAccountLimiter, validate(loginSchema), userController.login);
 router.post(
   "/refresh",
   authLimiter,
@@ -59,6 +60,13 @@ router.patch(
   authorize("admin"),
   validate(updateUserSchema),
   userController.updateUser,
+);
+router.patch(
+  "/:id/buyer-status",
+  authMiddleware,
+  authorize("admin"),
+  validate(buyerStatusSchema),
+  userController.setBuyerStatus,
 );
 router.delete(
   "/:id",

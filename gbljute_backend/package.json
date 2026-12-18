@@ -20,6 +20,8 @@
     "seed:categories": "tsx src/seed/seed.ts --categories",
     "item-code:prefixes": "tsx src/seed/item-code-prefixes.ts",
     "seed:catalogue-preview": "tsx src/seed/catalogue-preview.ts",
+    "db:pull-live": "tsx src/seed/pull-live-db.ts",
+    "reviews:resync": "tsx src/seed/resync-review-counts.ts",
     "test:catalogue-preview": "npm run build && node --test tests/catalogue-preview.integration.mjs",
     "preview:catalogue": "tsx src/seed/catalogue-preview-server.ts"
   },

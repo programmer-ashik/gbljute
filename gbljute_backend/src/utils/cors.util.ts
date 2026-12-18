@@ -23,10 +23,14 @@ const isAllowedDevLanOrigin = (origin: string): boolean => {
   }
 };
 
+/** True for origins listed in CORS_ORIGIN, plus private-network dev origins outside production. */
+export const isAllowedOrigin = (origin: string): boolean =>
+  configuredOrigins.includes(origin) || isAllowedDevLanOrigin(origin);
+
 export const corsOptions: CorsOptions = {
   credentials: true,
   origin: (origin, callback) => {
-    if (!origin || configuredOrigins.includes(origin) || isAllowedDevLanOrigin(origin)) {
+    if (!origin || isAllowedOrigin(origin)) {
       callback(null, true);
       return;
     }

@@ -6,6 +6,11 @@ export type UserRole = "customer" | "admin" | "vendor" | "super_admin";
 export type PreferredLanguage = SupportedLocale;
 export type DateFormat = "dd/mm/yyyy" | "mm/dd/yyyy" | "yyyy-mm-dd";
 export type CurrencyCode = "EUR" | "USD" | "GBP";
+/**
+ * Trade-buyer review. Accounts created before the price lock have no status and count as
+ * approved; new registrations start as "pending" until an admin decides.
+ */
+export type BuyerStatus = "pending" | "approved" | "rejected";
 
 export interface IUserAddress {
   label: string;
@@ -31,6 +36,16 @@ export interface IUser extends Document {
   dateFormat: DateFormat;
   currency: CurrencyCode;
   taxId?: string;
+  companyName?: string;
+  /** ISO 3166-1 alpha-2 country code of the company. */
+  country?: string;
+  vatNumber?: string;
+  eoriNumber?: string;
+  buyerStatus?: BuyerStatus;
+  buyerReviewedAt?: Date;
+  buyerReviewedBy?: mongoose.Types.ObjectId;
+  /** Shown to the buyer in the decision email. */
+  buyerReviewNote?: string;
   isActive: boolean;
   marketingEmailsEnabled: boolean;
   tokenVersion: number;
@@ -93,6 +108,15 @@ const userSchema = new Schema<IUser>(
       trim: true,
       match: /^[0-9A-Z]{8,9}[A-Z]$/,
     },
+    companyName: { type: String, trim: true, maxlength: 160 },
+    country: { type: String, trim: true, uppercase: true, match: /^[A-Z]{2}$/ },
+    vatNumber: { type: String, trim: true, uppercase: true, maxlength: 20 },
+    eoriNumber: { type: String, trim: true, uppercase: true, maxlength: 20 },
+    // No default on purpose: a missing status means "registered before the price lock".
+    buyerStatus: { type: String, enum: ["pending", "approved", "rejected"] },
+    buyerReviewedAt: { type: Date },
+    buyerReviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    buyerReviewNote: { type: String, trim: true, maxlength: 1000 },
     isActive: { type: Boolean, default: true },
     marketingEmailsEnabled: { type: Boolean, default: true },
     tokenVersion: { type: Number, default: 0 },
@@ -102,6 +126,7 @@ const userSchema = new Schema<IUser>(
 
 userSchema.index({ role: 1, isActive: 1 });
 userSchema.index({ preferredLanguage: 1 });
+userSchema.index({ buyerStatus: 1, createdAt: -1 });
 
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) {

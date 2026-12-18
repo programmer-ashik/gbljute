@@ -451,6 +451,33 @@ export class ProductService {
       $or: [{ subcategory: null }, { subcategory: { $in: active } }] };
   }
 
+  /**
+   * Price fields only, for products a signed-in buyer already has on screen.
+   * Pages are rendered anonymously (without prices); the browser fills them in.
+   * The price-lock middleware strips these again for viewers without access.
+   */
+  async getPricesByIds(ids: string[]) {
+    const rows = await this.productRepo.findAll(
+      { _id: { $in: ids }, ...await this.publicScope() },
+      { limit: ids.length },
+    );
+    return rows.map((row) => ({
+      _id: row._id,
+      basePrice: row.basePrice,
+      discountPrice: row.discountPrice,
+      discount: row.discount,
+      volumeTiers: row.volumeTiers,
+      boxPricing: row.boxPricing,
+      variants: (row.variants ?? []).map((variant) => ({ sku: variant.sku, price: variant.price })),
+      customization: row.customization
+        ? {
+            brandedSurcharge: row.customization.brandedSurcharge,
+            sides: (row.customization.sides ?? []).map((side) => ({ key: side.key, extraPrice: side.extraPrice })),
+          }
+        : undefined,
+    }));
+  }
+
   async maskPrivateAttributes(rows: unknown[]) {
     const taxonomy = await catalogueTaxonomy();
     const hidden = new Map(taxonomy.map(e => [String(e.row._id), new Set(e.fields.filter(f => !f.buyerVisible).map(f => f.key))]));

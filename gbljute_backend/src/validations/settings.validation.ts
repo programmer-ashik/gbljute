@@ -18,6 +18,12 @@ export const updateFxRatesSchema = z.object({
   }),
 });
 
+export const updatePricingSchema = z.object({
+  body: z.object({
+    visibility: z.enum(["approved", "public"]),
+  }),
+});
+
 export const updateBusinessModeSchema = z.object({
   body: z.object({
     b2b: z.boolean(),

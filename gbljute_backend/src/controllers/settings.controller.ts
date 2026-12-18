@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import { settingsService } from "../services/settings.service.js";
 import { quotationService } from "../services/quotation.service.js";
+import { clearPriceVisibilityCache } from "../utils/price-access.js";
 
 export class SettingsController {
   get = asyncHandler(async (_req: Request, res: Response) => {
@@ -11,6 +12,12 @@ export class SettingsController {
 
   updateCataloguePdfTemplate = asyncHandler(async (req: Request, res: Response) => {
     const data = await settingsService.updateCataloguePdfTemplate(req.body);
+    res.status(200).json({ success: true, data });
+  });
+
+  updatePricing = asyncHandler(async (req: Request, res: Response) => {
+    const data = await settingsService.updatePricing(req.body);
+    clearPriceVisibilityCache();
     res.status(200).json({ success: true, data });
   });
 

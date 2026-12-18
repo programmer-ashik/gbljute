@@ -9,6 +9,19 @@ const localizedTextSchema = z.object({
   ar: z.string().optional().default(""),
 });
 
+/**
+ * Links typed by staff and rendered on the public site. Allows site paths (/contact)
+ * and web addresses; rejects javascript:, data:, vbscript: and protocol-relative (//) links.
+ */
+const SITE_OR_WEB_LINK = /^(\/(?!\/)\S*|https?:\/\/\S+)$/i;
+const CONTACT_LINK = /^(tel:|mailto:|https?:\/\/)\S+$/i;
+const siteOrWebLink = z
+  .string()
+  .trim()
+  .max(400)
+  .refine((value) => SITE_OR_WEB_LINK.test(value), "Use a site path starting with / or a full https:// address");
+const optionalSiteOrWebLink = z.union([siteOrWebLink, z.literal("")]);
+
 export const cmsLangQuerySchema = z.object({
   query: z.object({
     lang: languageSchema,
@@ -40,7 +53,12 @@ export const blogListQuerySchema = z.object({
 const phoneSchema = z.object({
   label: localizedTextSchema.optional(),
   number: z.string().min(3).max(80),
-  href: z.string().max(200).optional().or(z.literal("")),
+  href: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((value) => value === "" || CONTACT_LINK.test(value), "Use a tel:, mailto: or https:// link")
+    .optional(),
 });
 
 const emailSchema = z.object({
@@ -82,9 +100,9 @@ const bannerBody = z.object({
   subtitle: localizedTextSchema.optional(),
   kicker: localizedTextSchema.optional(),
   ctaLabel: localizedTextSchema.optional(),
-  ctaHref: z.string().min(1).max(400).optional(),
+  ctaHref: siteOrWebLink.optional(),
   secondaryCtaLabel: localizedTextSchema.optional(),
-  secondaryCtaHref: z.string().max(400).optional().or(z.literal("")),
+  secondaryCtaHref: optionalSiteOrWebLink.optional(),
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
 });
@@ -97,6 +115,9 @@ export const updateBannerSchema = z.object({
 
 const catalogueRailBody = z.object({
   image: z.string().url().refine((value) => value.startsWith("https://"), "Use an HTTPS image URL"),
+  mobileImage: z
+    .union([z.string().url().refine((value) => value.startsWith("https://"), "Use an HTTPS image URL"), z.literal("")])
+    .optional(),
   title: localizedTextSchema.refine((value) => Boolean(value.en?.trim()), "English title is required"),
   subtitle: localizedTextSchema.optional(),
   href: z.string().min(2).max(400).refine((value) => /^\/(?!\/)[A-Za-z0-9/?#&=%._~-]*$/.test(value), "Use an internal page path"),
@@ -108,7 +129,7 @@ export const updateCatalogueRailSchema = z.object({ params: z.object({ id: idSch
 
 const navBody = z.object({
   label: localizedTextSchema,
-  href: z.string().min(1).max(400),
+  href: siteOrWebLink,
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
   openInNewTab: z.boolean().optional(),
@@ -138,7 +159,7 @@ export const updateCertificateSchema = z.object({
 const partnerBody = z.object({
   image: z.string().url(),
   name: localizedTextSchema,
-  href: z.string().max(400).optional().or(z.literal("")),
+  href: optionalSiteOrWebLink.optional(),
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
 });
