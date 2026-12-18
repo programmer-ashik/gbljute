@@ -15,6 +15,8 @@ export interface UserAddress {
   isDefault?: boolean;
 }
 
+export type BuyerStatus = 'pending' | 'approved' | 'rejected';
+
 export interface User {
   _id: string;
   name: string;
@@ -27,6 +29,14 @@ export interface User {
   dateFormat: DateFormat;
   currency: CurrencyCode;
   taxId?: string;
+  companyName?: string;
+  country?: string;
+  vatNumber?: string;
+  eoriNumber?: string;
+  /** Missing on accounts created before the price lock: those count as approved. */
+  buyerStatus?: BuyerStatus;
+  buyerReviewedAt?: string;
+  buyerReviewNote?: string;
   isActive: boolean;
   marketingEmailsEnabled: boolean;
   createdAt: string;
@@ -58,4 +68,5 @@ export interface UsersQueryParams {
   search?: string;
   role?: UserRole;
   isActive?: boolean;
+  buyerStatus?: BuyerStatus;
 }

@@ -116,9 +116,24 @@ export function paymentMethodLabel(method: PaymentMethod): string {
   }
 }
 
+/** Escapes text for safe use inside generated HTML (print views, .xls export). */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * CSV cell. Text that starts with = + - @ (or tab / CR) is prefixed with an
+ * apostrophe so spreadsheet apps do not run it as a formula (CSV injection).
+ */
 export function csvEscape(value: string | number): string {
-  const text = String(value);
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value);
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 
@@ -169,9 +184,12 @@ export function ordersToCsv(orders: Order[]): string {
 }
 
 export function printDocuments(title: string, html: string) {
-  const frame = window.open('', '_blank', 'noopener,noreferrer,width=900,height=700');
-  if (!frame) return;
-  frame.document.write(`<!doctype html><html><head><title>${title}</title>
+  // No "noopener" here: with it the browser returns null and nothing could be printed.
+  // The window is about:blank on our origin; we cut the opener link right after.
+  const frame = window.open('', '_blank', 'width=900,height=700');
+  if (!frame) return false;
+  frame.opener = null;
+  frame.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
     <style>
       body { font-family: ui-sans-serif, system-ui, sans-serif; padding: 24px; color: #0f172a; }
       h1 { font-size: 20px; margin: 0 0 8px; }
@@ -183,19 +201,20 @@ export function printDocuments(title: string, html: string) {
       @media print { button { display: none; } }
     </style></head><body>${html}<script>window.onload=()=>window.print()</script></body></html>`);
   frame.document.close();
+  return true;
 }
 
 export function invoiceHtml(order: Order): string {
   const rows = order.items
     .map(
       (item) =>
-        `<tr><td>${item.name}<div class="muted">${item.variant.sku} · ${item.variant.size} · ${item.variant.color}</div></td><td>${item.quantity}</td><td>€${item.price.toFixed(2)}</td><td>€${(item.price * item.quantity).toFixed(2)}</td></tr>`,
+        `<tr><td>${escapeHtml(item.name)}<div class="muted">${escapeHtml(item.variant.sku)} · ${escapeHtml(item.variant.size)} · ${escapeHtml(item.variant.color)}</div></td><td>${item.quantity}</td><td>€${item.price.toFixed(2)}</td><td>€${(item.price * item.quantity).toFixed(2)}</td></tr>`,
     )
     .join('');
   return `<div class="card">
-    <h1>Invoice ${order.orderNumber}</h1>
+    <h1>Invoice ${escapeHtml(order.orderNumber)}</h1>
     <p class="muted">${new Date(order.createdAt).toLocaleString()}</p>
-    <p><strong>Bill to</strong><br/>${formatAddress(order.billingAddress ?? order.shippingAddress)}</p>
+    <p><strong>Bill to</strong><br/>${escapeHtml(formatAddress(order.billingAddress ?? order.shippingAddress))}</p>
     <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
     <p>Subtotal €${order.subtotal.toFixed(2)} · Discount €${(order.discount ?? 0).toFixed(2)} · Tax €${(order.tax ?? 0).toFixed(2)} · Shipping €${order.shippingCost.toFixed(2)}</p>
     <h2>Total €${order.total.toFixed(2)}</h2>
@@ -206,12 +225,12 @@ export function packingSlipHtml(order: Order): string {
   const rows = order.items
     .map(
       (item) =>
-        `<tr><td>${item.name}</td><td>${item.variant.sku}</td><td>${item.variant.size} / ${item.variant.color}</td><td>${item.quantity}</td></tr>`,
+        `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.variant.sku)}</td><td>${escapeHtml(item.variant.size)} / ${escapeHtml(item.variant.color)}</td><td>${item.quantity}</td></tr>`,
     )
     .join('');
   return `<div class="card">
-    <h1>Packing slip ${order.orderNumber}</h1>
-    <p><strong>Ship to</strong><br/>${order.shippingAddress.fullName}<br/>${formatAddress(order.shippingAddress)}<br/>${order.shippingAddress.phone}</p>
+    <h1>Packing slip ${escapeHtml(order.orderNumber)}</h1>
+    <p><strong>Ship to</strong><br/>${escapeHtml(order.shippingAddress.fullName)}<br/>${escapeHtml(formatAddress(order.shippingAddress))}<br/>${escapeHtml(order.shippingAddress.phone)}</p>
     <table><thead><tr><th>Item</th><th>SKU</th><th>Variant</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table>
   </div>`;
 }
@@ -219,8 +238,8 @@ export function packingSlipHtml(order: Order): string {
 export function shippingLabelHtml(order: Order): string {
   return `<div class="card">
     <h1>Shipping label</h1>
-    <p class="muted">${order.orderNumber}${order.carrier ? ` · ${order.carrier}` : ''}${order.trackingNumber ? ` · ${order.trackingNumber}` : ''}</p>
-    <h2>${order.shippingAddress.fullName}</h2>
-    <p>${formatAddress(order.shippingAddress)}<br/>${order.shippingAddress.phone}</p>
+    <p class="muted">${escapeHtml(order.orderNumber)}${order.carrier ? ` · ${escapeHtml(order.carrier)}` : ''}${order.trackingNumber ? ` · ${escapeHtml(order.trackingNumber)}` : ''}</p>
+    <h2>${escapeHtml(order.shippingAddress.fullName)}</h2>
+    <p>${escapeHtml(formatAddress(order.shippingAddress))}<br/>${escapeHtml(order.shippingAddress.phone)}</p>
   </div>`;
 }

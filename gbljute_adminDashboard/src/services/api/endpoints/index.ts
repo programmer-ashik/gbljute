@@ -19,6 +19,7 @@ export {
   useGetUsersQuery,
   useGetUserByIdQuery,
   useUpdateUserMutation,
+  useSetBuyerStatusMutation,
   useDeleteUserMutation,
 } from './usersApi';
 
@@ -127,6 +128,7 @@ export {
   useGetAppSettingsQuery,
   useLazyGetNextItemCodeQuery,
   useUpdateBusinessModeMutation,
+  useUpdatePricingMutation,
   useUpdateContainerSettingsMutation,
   useUpdateQuotationSettingsMutation,
   useUpdateImportLiteSettingsMutation,

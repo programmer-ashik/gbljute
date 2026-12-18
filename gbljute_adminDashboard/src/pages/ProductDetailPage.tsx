@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
@@ -12,16 +13,35 @@ import {
   productDisplayName,
   productImageSrc,
 } from "@/utils/product";
-import { DeleteConfirmToast } from "@/components/categories/DeleteConfirmToast";
 import { ProductStockPanel } from "@/components/products/ProductStockPanel";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  Icon,
+  LoadingRegion,
+  PageHeader,
+  Skeleton,
+  buttonClass,
+  useConfirm,
+} from "@/components/ui";
+import { publicSiteUrl } from "@/config/navigation";
 
-const confirmToastOptions = {
-  autoClose: false as const,
-  closeOnClick: false,
-  draggable: false,
-  closeButton: false,
-  className: "!w-[22rem] !max-w-[90vw]",
-};
+const LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "es", label: "Spanish" },
+  { code: "nl", label: "Dutch" },
+  { code: "de", label: "German" },
+  { code: "ar", label: "Arabic" },
+] as const;
+type LanguageCode = (typeof LANGUAGES)[number]["code"];
+
+const pick = (value: unknown, code: LanguageCode): string | undefined =>
+  value && typeof value === "object" ? ((value as Record<string, string | undefined>)[code] ?? undefined) : undefined;
 
 export function ProductDetailPage() {
   const { id = "" } = useParams();
@@ -30,248 +50,237 @@ export function ProductDetailPage() {
     { id },
     { skip: !id },
   );
-  const [deleteProduct] = useDeleteProductMutation();
+  const [deleteProduct, { isLoading: isDeleting }] = useDeleteProductMutation();
+  const confirm = useConfirm();
+  const [language, setLanguage] = useState<LanguageCode>("en");
   const product = data?.data;
-  const handleDelete = () => {
+
+  const handleDelete = async () => {
     if (!product) return;
-    toast.warning(
-      ({ closeToast }) => (
-        <DeleteConfirmToast
-          title={`Delete “${productDisplayName(product)}”?`}
-          message='This permanently removes the product from the catalog.'
-          onConfirm={async () => {
-            try {
-              await deleteProduct(product._id).unwrap();
-              toast.success("Product deleted successfully");
-              closeToast?.();
-              navigate("/products");
-            } catch (error) {
-              toast.error(getErrorMessage(error, "Failed to delete product"));
-            }
-          }}
-          onCancel={() => closeToast?.()}
-        />
-      ),
-      { ...confirmToastOptions, toastId: `delete-product-${product._id}` },
-    );
+    const ok = await confirm({
+      title: `Delete “${productDisplayName(product)}”?`,
+      message: "This permanently removes the product from the catalogue. To hide it instead, deactivate it.",
+      confirmLabel: "Delete product",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteProduct(product._id).unwrap();
+      toast.success("Product deleted");
+      navigate("/products");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Failed to delete product"));
+    }
   };
 
   if (isLoading) {
-    return <p className='text-secondaryText'>Loading product...</p>;
+    return (
+      <LoadingRegion label="Loading product…">
+        <div className="space-y-6">
+          <Skeleton className="h-8 w-64" />
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="surface-card h-80 p-6"><Skeleton className="h-full w-full" /></div>
+            <div className="surface-card space-y-3 p-6">
+              {[0, 1, 2, 3].map((index) => <Skeleton key={index} className="h-4 w-full" />)}
+            </div>
+          </div>
+        </div>
+      </LoadingRegion>
+    );
   }
 
   if (isError || !product) {
     return (
-      <div className='rounded-xl border border-red-200 bg-red-50 p-4 text-error'>
-        Product not found.
-      </div>
+      <Alert
+        tone="danger"
+        title="Product not found"
+        action={<Link to="/products" className={buttonClass("secondary", "sm")}>Back to products</Link>}
+      >
+        It may have been deleted, or the link is wrong.
+      </Alert>
     );
   }
 
   const images = product.images ?? [];
+  const name = productDisplayName(product);
+  const translation = product.translations?.[language];
+  const contentName = translation?.name || (language === "en" ? product.name : undefined);
+  const contentDescription = translation?.description || (language === "en" ? product.description : undefined);
+  const missingLanguages = LANGUAGES.filter(({ code }) => !product.translations?.[code]?.name?.trim());
+  const sku = product.sku || product.variants?.[0]?.sku;
+  const previewUrl =
+    publicSiteUrl && product.isActive && product.lifecycle !== "draft" && product.lifecycle !== "archived" && product.variants?.[0]?.sku
+      ? `${publicSiteUrl}/catalogue/variants/${encodeURIComponent(product.variants[0].sku)}`
+      : null;
+  const variants = product.variants ?? [];
 
   return (
-    <div className='space-y-6'>
-      <div className='flex flex-wrap items-start justify-between gap-4'>
-        <div>
-          <h2 className='text-page-title'>{productDisplayName(product)}</h2>
-          <p className='text-page-subtitle'>
-            {product.sku || "No SKU"} · {product.slug}
-          </p>
-        </div>
-        <div className='flex flex-wrap gap-2'>
-          <Link to='/products' className='btn-secondary'>
-            Back
-          </Link>
-          <Link to={`/products/${product._id}/edit`} className='btn-secondary'>
-            Edit
-          </Link>
-          <button
-            type='button'
-            className='btn-secondary text-error'
-            onClick={handleDelete}
-          >
-            Delete
-          </button>
-        </div>
-      </div>
-
-      <div className='flex flex-wrap gap-2'>
-        <span
-          className={`rounded-full px-2 py-1 text-xs font-medium ${product.isActive ? "bg-accent-muted text-accent" : "bg-surface-foreground text-mutedText"}`}
-        >
-          {product.isActive ? "Active" : "Inactive"}
-        </span>
-        {product.isFeatured && (
-          <span className='rounded-full bg-surface-foreground px-2 py-1 text-xs font-medium text-heading'>
-            Featured
-          </span>
-        )}
-        <span className='rounded-full bg-surface-foreground px-2 py-1 text-xs text-secondaryText'>
-          Rating {product.averageRating.toFixed(1)} ({product.totalReviews}{" "}
-          reviews)
-        </span>
-      </div>
-
-      <section className='surface-card grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4'>
-        <DetailItem label='Category' value={productCategoryLabel(product)} />
-        <DetailItem label='Base price' value={formatPrice(product.basePrice)} />
-        <DetailItem
-          label='Discount'
-          value={
-            product.discountPrice ? formatPrice(product.discountPrice) : "None"
-          }
-        />
-        <DetailItem label='Stock' value={String(product.stock ?? 0)} />
-      </section>
-
-      <section className='surface-card grid gap-4 p-6 sm:grid-cols-2'>
-        <div>
-          <h3 className='mb-2 font-semibold text-heading'>English</h3>
-          <p className='font-medium text-heading'>
-            {product.translations?.en?.name || product.name}
-          </p>
-          <p className='mt-2 text-sm text-secondaryText'>
-            {product.translations?.en?.description ||
-              product.description ||
-              "—"}
-          </p>
-        </div>
-        <div>
-          <h3 className='mb-2 font-semibold text-heading'>Spanish</h3>
-          <p className='font-medium text-heading'>
-            {product.translations?.es?.name || "—"}
-          </p>
-          <p className='mt-2 text-sm text-secondaryText'>
-            {product.translations?.es?.description || "—"}
-          </p>
-        </div>
-      </section>
-
-      <section className='surface-card space-y-3 p-6'>
-        <h3 className='font-semibold text-heading'>Images</h3>
-        {images.length === 0 ? (
-          <p className='text-sm text-secondaryText'>No images</p>
-        ) : (
-          <div className='grid gap-4 sm:grid-cols-3'>
-            {images.map((image, index) => {
-              const src = productImageSrc(image);
-              const alt =
-                typeof image === "string"
-                  ? productDisplayName(product)
-                  : (image as ProductImage).altText?.en ||
-                    productDisplayName(product);
-              return (
-                <div
-                  key={`${src}-${index}`}
-                  className='overflow-hidden rounded-lg border border-borderDefault'
-                >
-                  {src ? (
-                    <img
-                      src={src}
-                      alt={alt}
-                      className='h-40 w-full object-cover'
-                    />
-                  ) : (
-                    <div className='flex h-40 items-center justify-center text-sm text-mutedText'>
-                      No URL
-                    </div>
-                  )}
-                  <p className='truncate px-3 py-2 text-xs text-mutedText'>
-                    {src}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className='surface-card space-y-3 p-6'>
-        <h3 className='font-semibold text-heading'>Variants</h3>
-        <div className='overflow-x-auto'>
-          <table className='min-w-full text-sm'>
-            <thead className='bg-surface-foreground text-left text-secondaryText'>
-              <tr>
-                <th className='px-3 py-2 font-medium'>SKU</th>
-                <th className='px-3 py-2 font-medium'>Size</th>
-                <th className='px-3 py-2 font-medium'>Color</th>
-                <th className='px-3 py-2 font-medium'>Price</th>
-                <th className='px-3 py-2 font-medium'>Stock</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(product.variants ?? []).length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={5}
-                    className='px-3 py-6 text-center text-secondaryText'
-                  >
-                    No variants
-                  </td>
-                </tr>
-              ) : (
-                product.variants.map((variant) => (
-                  <tr
-                    key={variant.sku}
-                    className='border-t border-borderDefault'
-                  >
-                    <td className='px-3 py-2'>{variant.sku}</td>
-                    <td className='px-3 py-2'>{variant.size}</td>
-                    <td className='px-3 py-2'>{variant.color}</td>
-                    <td className='px-3 py-2'>{formatPrice(variant.price)}</td>
-                    <td className='px-3 py-2'>{variant.stock}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className='surface-card space-y-3 p-6'>
-        <h3 className='font-semibold text-heading'>SEO</h3>
-        <div className='grid gap-4 sm:grid-cols-2'>
-          <DetailItem
-            label='Meta title EN'
-            value={product.seo?.metaTitle?.en || "—"}
-          />
-          <DetailItem
-            label='Meta title ES'
-            value={product.seo?.metaTitle?.es || "—"}
-          />
-          <DetailItem
-            label='Meta description EN'
-            value={product.seo?.metaDescription?.en || "—"}
-          />
-          <DetailItem
-            label='Meta description ES'
-            value={product.seo?.metaDescription?.es || "—"}
-          />
-          <DetailItem
-            label='Keywords'
-            value={(product.seo?.keywords ?? []).join(", ") || "—"}
-          />
-          <DetailItem
-            label='Canonical URL'
-            value={product.seo?.canonicalUrl || "—"}
-          />
-        </div>
-      </section>
-
-      <ProductStockPanel
-        key={`${product._id}-${product.updatedAt}`}
-        product={product}
+    <div className="space-y-6">
+      <PageHeader
+        title={name}
+        description={[product.itemCode, sku, product.slug].filter(Boolean).join(" · ")}
+        actions={
+          <>
+            {previewUrl && (
+              <a href={previewUrl} target="_blank" rel="noopener noreferrer" className={buttonClass("ghost")}>
+                <Icon name="externalLink" size={16} /> View on website
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            )}
+            <Button variant="secondary" icon="trash" loading={isDeleting} onClick={() => void handleDelete()} className="!text-error">
+              Delete
+            </Button>
+            <Link to={`/products/${product._id}/edit`} className={buttonClass("primary")}>
+              <Icon name="pencil" size={16} /> Edit product
+            </Link>
+          </>
+        }
       />
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        {/* Main column */}
+        <div className="space-y-6">
+          <Card flush>
+            <CardHeader title="Images" description={`${images.length} ${images.length === 1 ? "image" : "images"}`} headingLevel={2} />
+            {images.length === 0 ? (
+              <EmptyState compact icon="image" title="No images yet" description="Add 4:5 portrait images when editing the product." />
+            ) : (
+              <ul className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-4">
+                {images.map((image, index) => {
+                  const src = productImageSrc(image);
+                  const alt = typeof image === "string" ? name : (image as ProductImage).altText?.en || name;
+                  return (
+                    <li key={`${src}-${index}`} className="relative overflow-hidden rounded-lg border border-border-default bg-surface-foreground">
+                      {src ? (
+                        <img src={src} alt={alt} loading="lazy" className="aspect-[4/5] w-full object-cover" />
+                      ) : (
+                        <div className="flex aspect-[4/5] items-center justify-center text-xs text-muted-text">No URL</div>
+                      )}
+                      {index === 0 && (
+                        <span className="absolute left-2 top-2">
+                          <Badge tone="brand">Main</Badge>
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card flush>
+            <CardHeader
+              title="Content"
+              headingLevel={2}
+              description={
+                missingLanguages.length
+                  ? `Missing: ${missingLanguages.map((item) => item.label).join(", ")}`
+                  : "Translated into all five languages"
+              }
+            />
+            <div role="tablist" aria-label="Language" className="flex gap-1 overflow-x-auto border-b border-border-default px-5">
+              {LANGUAGES.map(({ code, label }) => {
+                const active = code === language;
+                const missing = !product.translations?.[code]?.name?.trim();
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setLanguage(code)}
+                    className={`-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium ${
+                      active ? "border-accent text-heading" : "border-transparent text-secondary-text hover:text-heading"
+                    }`}
+                  >
+                    {label}
+                    {missing && <span aria-label="(missing)" className="h-1.5 w-1.5 rounded-full bg-warning" />}
+                  </button>
+                );
+              })}
+            </div>
+            <CardBody>
+              <div dir={language === "ar" ? "rtl" : "ltr"} lang={language} className="space-y-2">
+                <p className="font-medium text-heading">{contentName || <span className="text-muted-text">No name in this language yet</span>}</p>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-secondary-text">{contentDescription || "—"}</p>
+              </div>
+              <dl className="mt-5 grid gap-4 border-t border-border-default pt-4 sm:grid-cols-2">
+                <DetailItem label="Meta title" value={pick(product.seo?.metaTitle, language) || "—"} />
+                <DetailItem label="Meta description" value={pick(product.seo?.metaDescription, language) || "—"} />
+                <DetailItem label="Keywords" value={(product.seo?.keywords ?? []).join(", ") || "—"} />
+                <DetailItem label="Canonical URL" value={product.seo?.canonicalUrl || "—"} />
+              </dl>
+            </CardBody>
+          </Card>
+
+          <Card flush>
+            <CardHeader title="Variants" description={`${variants.length} ${variants.length === 1 ? "variant" : "variants"}`} headingLevel={2} />
+            {variants.length === 0 ? (
+              <EmptyState compact icon="layers" title="No variants" />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="table-base">
+                  <thead>
+                    <tr>
+                      <th scope="col">SKU</th>
+                      <th scope="col">Size</th>
+                      <th scope="col">Colour</th>
+                      <th scope="col" className="text-right">Price</th>
+                      <th scope="col" className="text-right">Stock</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {variants.map((variant) => (
+                      <tr key={variant.sku}>
+                        <td className="font-mono text-xs">{variant.sku}</td>
+                        <td>{variant.size || "—"}</td>
+                        <td>{variant.color || "—"}</td>
+                        <td className="text-right tabular-nums">{formatPrice(variant.price)}</td>
+                        <td className={`text-right tabular-nums ${variant.stock === 0 ? "font-medium text-error" : ""}`}>{variant.stock}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+
+        {/* Side column */}
+        <div className="space-y-6 lg:sticky lg:top-6">
+          <Card>
+            <CardHeader title="Summary" headingLevel={2} />
+            <CardBody className="space-y-4">
+              <div className="flex flex-wrap gap-1.5">
+                <Badge tone={product.isActive ? "success" : "neutral"} dot>{product.isActive ? "Active" : "Inactive"}</Badge>
+                {product.lifecycle && <Badge tone={product.lifecycle === "published" ? "brand" : "warning"} className="capitalize">{product.lifecycle}</Badge>}
+                {product.isFeatured && <Badge tone="jute" icon="star">Featured</Badge>}
+              </div>
+              <dl className="grid grid-cols-2 gap-4">
+                <DetailItem label="Category" value={productCategoryLabel(product)} />
+                <DetailItem label="Stock" value={product.stock === 0 ? "Out of stock" : String(product.stock ?? 0)} />
+                <DetailItem label="Base price" value={formatPrice(product.basePrice)} />
+                <DetailItem label="Discount price" value={product.discountPrice ? formatPrice(product.discountPrice) : "None"} />
+                <DetailItem
+                  label="Rating"
+                  value={product.totalReviews > 0 ? `★ ${product.averageRating.toFixed(1)} (${product.totalReviews})` : "No reviews"}
+                />
+                <DetailItem label="HS code" value={product.hsCode || "—"} />
+              </dl>
+            </CardBody>
+          </Card>
+          <ProductStockPanel key={`${product._id}-${product.updatedAt}`} product={product} />
+        </div>
+      </div>
     </div>
   );
 }
 
 function DetailItem({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <p className='text-xs text-mutedText'>{label}</p>
-      <p className='mt-1 text-sm text-primaryText'>{value}</p>
+    <div className="min-w-0">
+      <dt className="text-xs text-muted-text">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm text-heading">{value}</dd>
     </div>
   );
 }

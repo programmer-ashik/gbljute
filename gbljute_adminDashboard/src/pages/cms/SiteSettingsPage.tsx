@@ -1,62 +1,95 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'react-toastify';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput } from '@/components/forms/FormInput';
+import {
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  IconButton,
+  SkeletonText,
+  TabPanel,
+  Tabs,
+} from '@/components/ui';
 import { getErrorMessage } from '@/utils';
 import { useGetSiteSettingsQuery, useUpdateSiteSettingsMutation } from '@/services/api';
 import type { SiteAddress, SiteEmail, SitePhone } from '@/types/cms.types';
-import { BilingualInput, CmsPageHeader, ImageField, emptyText } from './cmsForm';
+import { BilingualInput, CmsPageHeader, ImageField } from './cmsForm';
+import { emptyText } from './cmsUtils';
 
 const LANGUAGE_OPTIONS = [
-  { code: 'en' as const, label: 'English', required: true },
-  { code: 'es' as const, label: 'Español (Spanish)', required: false },
-  { code: 'nl' as const, label: 'Nederlands (Dutch)', required: false },
-  { code: 'de' as const, label: 'Deutsch (German)', required: false },
-  { code: 'ar' as const, label: 'العربية (Arabic)', required: false },
+  { code: 'en' as const, label: 'English', native: 'English', required: true },
+  { code: 'es' as const, label: 'Spanish', native: 'Español', required: false },
+  { code: 'nl' as const, label: 'Dutch', native: 'Nederlands', required: false },
+  { code: 'de' as const, label: 'German', native: 'Deutsch', required: false },
+  { code: 'ar' as const, label: 'Arabic', native: 'العربية', required: false },
 ];
 
 type ActiveLanguage = (typeof LANGUAGE_OPTIONS)[number]['code'];
+const ALL_LANGUAGES: ActiveLanguage[] = ['en', 'es', 'nl', 'de', 'ar'];
+
+/** Links shown on the public site must be phone, WhatsApp or web links, never script URLs. */
+const SAFE_CONTACT_LINK = /^(tel:|mailto:|https?:\/\/)/i;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function SiteSettingsPage() {
-  const { data, isLoading } = useGetSiteSettingsQuery();
+  const { data, isLoading, isError, refetch } = useGetSiteSettingsQuery();
   const [updateSettings, { isLoading: saving }] = useUpdateSiteSettingsMutation();
   const settings = data?.data;
   const [logoUrl, setLogoUrl] = useState('');
   const [logoAlt, setLogoAlt] = useState(emptyText());
-  const [activeLanguages, setActiveLanguages] = useState<ActiveLanguage[]>([
-    'en',
-    'es',
-    'nl',
-    'de',
-    'ar',
-  ]);
+  const [activeLanguages, setActiveLanguages] = useState<ActiveLanguage[]>(ALL_LANGUAGES);
   const [phones, setPhones] = useState<SitePhone[]>([]);
   const [emails, setEmails] = useState<SiteEmail[]>([]);
   const [addresses, setAddresses] = useState<SiteAddress[]>([]);
+  const [savedSnapshot, setSavedSnapshot] = useState('');
+  const [tab, setTab] = useState<'brand' | 'phones' | 'emails' | 'addresses'>('brand');
+
+  const snapshot = useMemo(
+    () => JSON.stringify({ logoUrl, logoAlt, activeLanguages, phones, emails, addresses }),
+    [logoUrl, logoAlt, activeLanguages, phones, emails, addresses],
+  );
 
   useEffect(() => {
     if (!settings) return;
-    setLogoUrl(settings.logoUrl || '');
-    setLogoAlt(settings.logoAlt || emptyText());
-    const langs = (settings.activeLanguages?.length
-      ? settings.activeLanguages
-      : ['en', 'es', 'nl', 'de', 'ar']) as ActiveLanguage[];
-    setActiveLanguages(langs.includes('en') ? langs : ['en', ...langs]);
-    setPhones(settings.contact?.phones?.length ? settings.contact.phones : []);
-    setEmails(settings.contact?.emails?.length ? settings.contact.emails : []);
-    setAddresses(settings.contact?.addresses?.length ? settings.contact.addresses : []);
+    const langs = (settings.activeLanguages?.length ? settings.activeLanguages : ALL_LANGUAGES) as ActiveLanguage[];
+    const next = {
+      logoUrl: settings.logoUrl || '',
+      logoAlt: settings.logoAlt || emptyText(),
+      activeLanguages: langs.includes('en') ? langs : (['en', ...langs] as ActiveLanguage[]),
+      phones: settings.contact?.phones ?? [],
+      emails: settings.contact?.emails ?? [],
+      addresses: settings.contact?.addresses ?? [],
+    };
+    setLogoUrl(next.logoUrl);
+    setLogoAlt(next.logoAlt);
+    setActiveLanguages(next.activeLanguages);
+    setPhones(next.phones);
+    setEmails(next.emails);
+    setAddresses(next.addresses);
+    setSavedSnapshot(JSON.stringify(next));
   }, [settings]);
+
+  const dirty = Boolean(settings) && snapshot !== savedSnapshot;
+  const badPhoneLinks = phones.filter((p) => p.href && !SAFE_CONTACT_LINK.test(p.href.trim())).length;
+  const badEmails = emails.filter((e) => e.address && !EMAIL.test(e.address.trim())).length;
+  const invalid = badPhoneLinks > 0 || badEmails > 0;
 
   const toggleLanguage = (code: ActiveLanguage) => {
     if (code === 'en') return;
     setActiveLanguages((current) =>
-      current.includes(code)
-        ? current.filter((item) => item !== code)
-        : [...current, code],
+      current.includes(code) ? current.filter((item) => item !== code) : [...current, code],
     );
   };
 
   const onSave = async () => {
+    if (invalid) {
+      toast.error('Fix the highlighted contact details first');
+      return;
+    }
     try {
       const languages = activeLanguages.includes('en')
         ? activeLanguages
@@ -67,210 +100,273 @@ export function SiteSettingsPage() {
         activeLanguages: languages,
         contact: { phones, emails, addresses },
       }).unwrap();
+      setSavedSnapshot(snapshot);
       toast.success('Site settings saved');
     } catch (error) {
       toast.error(getErrorMessage(error, 'Could not save settings'));
     }
   };
 
-  if (isLoading) return <p className="text-sm text-slate-500">Loading…</p>;
+  const header = (
+    <CmsPageHeader
+      title="Logo & contact"
+      hint="The storefront logo, the languages in the language switcher, and the contact details shown on the website."
+      action={
+        <Button
+          disabled={!settings || saving || !dirty}
+          loading={saving}
+          loadingText="Saving…"
+          onClick={() => void onSave()}
+        >
+          {dirty || !settings ? 'Save changes' : 'Saved'}
+        </Button>
+      }
+    />
+  );
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <Card><CardBody><SkeletonText lines={8} /></CardBody></Card>
+      </div>
+    );
+  }
+
+  if (isError || !settings) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <Alert
+          tone="danger"
+          title="Could not load the site settings"
+          action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Try again</Button>}
+        >
+          Editing is turned off until the saved settings load, so nothing is overwritten.
+        </Alert>
+      </div>
+    );
+  }
+
+  const updateRow = <T,>(setter: (fn: (rows: T[]) => T[]) => void, index: number, patch: Partial<T>) =>
+    setter((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
   return (
     <div className="space-y-6">
-      <CmsPageHeader
-        title="Logo & contact"
-        hint="Upload the storefront logo, choose which languages appear in the storefront switcher, and edit bilingual contact details."
-        action={
-          <button type="button" className="btn-primary" disabled={saving} onClick={() => void onSave()}>
-            {saving ? 'Saving…' : 'Save changes'}
-          </button>
-        }
+      {header}
+
+      <Tabs
+        label="Site settings sections"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'brand', label: 'Logo & languages' },
+          { id: 'phones', label: 'Phone numbers', count: phones.length, error: badPhoneLinks > 0 },
+          { id: 'emails', label: 'Email addresses', count: emails.length, error: badEmails > 0 },
+          { id: 'addresses', label: 'Addresses', count: addresses.length },
+        ]}
       />
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 className="mb-2 text-lg font-semibold">Active storefront languages</h3>
-        <p className="mb-4 text-sm text-slate-500">
-          Only enabled languages appear in the frontend language dropdown. English is always
-          available.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {LANGUAGE_OPTIONS.map((option) => {
-            const checked = activeLanguages.includes(option.code);
-            return (
-              <label
-                key={option.code}
-                className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 text-sm ${
-                  checked ? 'border-slate-900 bg-slate-50' : 'border-slate-200'
-                } ${option.required ? 'opacity-90' : ''}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={option.required}
-                  onChange={() => toggleLanguage(option.code)}
-                  className="h-4 w-4 rounded border-slate-300"
-                />
-                <span>
-                  <span className="font-medium text-slate-900">{option.label}</span>
-                  {option.required ? (
-                    <span className="mt-0.5 block text-xs text-slate-500">Always on</span>
-                  ) : null}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </section>
+      <TabPanel id="brand" active={tab === 'brand'} className="space-y-6">
+      <Card>
+        <CardHeader
+          headingLevel={2}
+          title="Storefront languages"
+          description="Only the languages switched on here appear in the website's language menu. English is always on."
+        />
+        <CardBody>
+          <fieldset>
+            <legend className="sr-only">Active storefront languages</legend>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {LANGUAGE_OPTIONS.map((option) => {
+                const checked = activeLanguages.includes(option.code);
+                return (
+                  <label
+                    key={option.code}
+                    className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                      checked ? 'border-primary-300 bg-primary-50' : 'border-border-default hover:border-primary-200'
+                    } ${option.required ? 'cursor-default' : 'cursor-pointer'}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={option.required}
+                      onChange={() => toggleLanguage(option.code)}
+                      className="h-4 w-4"
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-medium text-heading">{option.label}</span>
+                      <span className="block text-xs text-muted-text" lang={option.code}>
+                        {option.required ? 'Always on' : option.native}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        </CardBody>
+      </Card>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 className="mb-4 text-lg font-semibold">Logo</h3>
-        <ImageField label="Storefront logo" url={logoUrl} onChange={setLogoUrl} />
-        <div className="mt-4">
-          <BilingualInput label="Logo alt text" value={logoAlt} onChange={setLogoAlt} />
-        </div>
-      </section>
+      <Card>
+        <CardHeader headingLevel={2} title="Logo" description="Shown in the website header." />
+        <CardBody className="grid gap-5 lg:grid-cols-2">
+          <ImageField label="Storefront logo" guide="siteLogo" url={logoUrl} onChange={setLogoUrl} />
+          <BilingualInput
+            label="Logo alt text"
+            value={logoAlt}
+            onChange={setLogoAlt}
+            hint="Read out by screen readers, e.g. “GBL Jute”."
+          />
+        </CardBody>
+      </Card>
+      </TabPanel>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold">Call us</h3>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => setPhones((items) => [...items, { label: emptyText(), number: '', href: '' }])}
-          >
-            Add phone
-          </button>
-        </div>
-        <div className="space-y-6">
-          {phones.map((item, index) => (
-            <div key={`phone-${index}`} className="space-y-3 rounded-lg border border-slate-100 p-4">
-              <BilingualInput
-                label="Label"
-                value={item.label}
-                onChange={(label) =>
-                  setPhones((items) => items.map((row, i) => (i === index ? { ...row, label } : row)))
-                }
-              />
+      <TabPanel id="phones" active={tab === 'phones'}>
+      <RepeatCard
+        title="Phone numbers"
+        description="Shown under “Call us”."
+        addLabel="Add phone"
+        onAdd={() => setPhones((items) => [...items, { label: emptyText(), number: '', href: '' }])}
+        emptyText="No phone numbers yet."
+      >
+        {phones.map((item, index) => {
+          const badLink = Boolean(item.href) && !SAFE_CONTACT_LINK.test((item.href ?? '').trim());
+          return (
+            <RepeatRow key={`phone-${index}`} label={`Phone ${index + 1}`} onRemove={() => setPhones((items) => items.filter((_, i) => i !== index))}>
+              <BilingualInput label="Label" value={item.label} onChange={(label) => updateRow(setPhones, index, { label })} hint="e.g. Sales, WhatsApp" />
               <div className="grid gap-3 sm:grid-cols-2">
-                <FormField label="Number">
+                <FormField label="Number" htmlFor={`phone-number-${index}`}>
                   <FormInput
+                    id={`phone-number-${index}`}
+                    type="tel"
                     value={item.number}
-                    onChange={(event) =>
-                      setPhones((items) =>
-                        items.map((row, i) => (i === index ? { ...row, number: event.target.value } : row)),
-                      )
-                    }
+                    onChange={(event) => updateRow(setPhones, index, { number: event.target.value })}
                   />
                 </FormField>
-                <FormField label="Link (tel: or WhatsApp URL)">
+                <FormField
+                  label="Link"
+                  htmlFor={`phone-href-${index}`}
+                  hint="tel:+… or a WhatsApp link (https://wa.me/…)"
+                  error={badLink ? 'Use a link starting with tel: or https://' : undefined}
+                >
                   <FormInput
+                    id={`phone-href-${index}`}
                     value={item.href ?? ''}
-                    onChange={(event) =>
-                      setPhones((items) =>
-                        items.map((row, i) => (i === index ? { ...row, href: event.target.value } : row)),
-                      )
-                    }
+                    aria-invalid={badLink || undefined}
+                    onChange={(event) => updateRow(setPhones, index, { href: event.target.value })}
                   />
                 </FormField>
               </div>
-              <button
-                type="button"
-                className="text-sm text-red-600"
-                onClick={() => setPhones((items) => items.filter((_, i) => i !== index))}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
+            </RepeatRow>
+          );
+        })}
+      </RepeatCard>
+      </TabPanel>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold">Email</h3>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => setEmails((items) => [...items, { label: emptyText(), address: '' }])}
-          >
-            Add email
-          </button>
-        </div>
-        <div className="space-y-6">
-          {emails.map((item, index) => (
-            <div key={`email-${index}`} className="space-y-3 rounded-lg border border-slate-100 p-4">
-              <BilingualInput
-                label="Label"
-                value={item.label}
-                onChange={(label) =>
-                  setEmails((items) => items.map((row, i) => (i === index ? { ...row, label } : row)))
-                }
-              />
-              <FormField label="Address">
-                <FormInput
-                  type="email"
-                  value={item.address}
-                  onChange={(event) =>
-                    setEmails((items) =>
-                      items.map((row, i) => (i === index ? { ...row, address: event.target.value } : row)),
-                    )
-                  }
-                />
-              </FormField>
-              <button
-                type="button"
-                className="text-sm text-red-600"
-                onClick={() => setEmails((items) => items.filter((_, i) => i !== index))}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
+      <TabPanel id="emails" active={tab === 'emails'}>
+      <RepeatCard
+        title="Email addresses"
+        description="Shown under “Email”."
+        addLabel="Add email"
+        onAdd={() => setEmails((items) => [...items, { label: emptyText(), address: '' }])}
+        emptyText="No email addresses yet."
+      >
+        {emails.map((item, index) => {
+          const badEmail = Boolean(item.address) && !EMAIL.test(item.address.trim());
+          return (
+            <RepeatRow key={`email-${index}`} label={`Email ${index + 1}`} onRemove={() => setEmails((items) => items.filter((_, i) => i !== index))}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <BilingualInput label="Label" value={item.label} onChange={(label) => updateRow(setEmails, index, { label })} hint="e.g. Sales enquiries" />
+                <FormField label="Address" htmlFor={`email-address-${index}`} error={badEmail ? 'Enter a valid email address' : undefined}>
+                  <FormInput
+                    id={`email-address-${index}`}
+                    type="email"
+                    value={item.address}
+                    aria-invalid={badEmail || undefined}
+                    onChange={(event) => updateRow(setEmails, index, { address: event.target.value })}
+                  />
+                </FormField>
+              </div>
+            </RepeatRow>
+          );
+        })}
+      </RepeatCard>
+      </TabPanel>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold">Visit us</h3>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() =>
-              setAddresses((items) => [...items, { title: emptyText(), lines: emptyText() }])
-            }
-          >
-            Add address
-          </button>
+      <TabPanel id="addresses" active={tab === 'addresses'}>
+      <RepeatCard
+        title="Addresses"
+        description="Shown under “Visit us”."
+        addLabel="Add address"
+        onAdd={() => setAddresses((items) => [...items, { title: emptyText(), lines: emptyText() }])}
+        emptyText="No addresses yet."
+      >
+        {addresses.map((item, index) => (
+          <RepeatRow key={`address-${index}`} label={`Address ${index + 1}`} onRemove={() => setAddresses((items) => items.filter((_, i) => i !== index))}>
+            <BilingualInput label="Title" value={item.title} onChange={(title) => updateRow(setAddresses, index, { title })} hint="e.g. Head office, Factory" />
+            <BilingualInput label="Address" textarea value={item.lines} onChange={(lines) => updateRow(setAddresses, index, { lines })} />
+          </RepeatRow>
+        ))}
+      </RepeatCard>
+      </TabPanel>
+
+      {dirty && (
+        <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 rounded-xl border border-border-default bg-surface-card/95 px-5 py-3 shadow-popover backdrop-blur">
+          <span className="mr-auto text-sm text-secondary-text" aria-live="polite">
+            {invalid ? 'Fix the highlighted fields before saving' : 'Unsaved changes'}
+          </span>
+          <Button disabled={saving || invalid} loading={saving} loadingText="Saving…" onClick={() => void onSave()}>
+            Save changes
+          </Button>
         </div>
-        <div className="space-y-6">
-          {addresses.map((item, index) => (
-            <div key={`address-${index}`} className="space-y-3 rounded-lg border border-slate-100 p-4">
-              <BilingualInput
-                label="Title"
-                value={item.title}
-                onChange={(title) =>
-                  setAddresses((items) => items.map((row, i) => (i === index ? { ...row, title } : row)))
-                }
-              />
-              <BilingualInput
-                label="Address"
-                textarea
-                value={item.lines}
-                onChange={(lines) =>
-                  setAddresses((items) => items.map((row, i) => (i === index ? { ...row, lines } : row)))
-                }
-              />
-              <button
-                type="button"
-                className="text-sm text-red-600"
-                onClick={() => setAddresses((items) => items.filter((_, i) => i !== index))}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
+      )}
+    </div>
+  );
+}
+
+function RepeatCard({
+  title,
+  description,
+  addLabel,
+  onAdd,
+  emptyText: emptyLabel,
+  children,
+}: {
+  title: string;
+  description: string;
+  addLabel: string;
+  onAdd: () => void;
+  emptyText: string;
+  children: ReactNode[];
+}) {
+  return (
+    <Card>
+      <CardHeader
+        headingLevel={2}
+        title={title}
+        description={description}
+        actions={<Button size="sm" variant="secondary" icon="plus" onClick={onAdd}>{addLabel}</Button>}
+      />
+      <CardBody>
+        {children.length === 0 ? (
+          <EmptyState compact title={emptyLabel} />
+        ) : (
+          <div className="space-y-4">{children}</div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function RepeatRow({ label, onRemove, children }: { label: string; onRemove: () => void; children: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-border-default bg-muted/40 p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <span className="text-eyebrow">{label}</span>
+        <IconButton icon="trash" label={`Remove ${label.toLowerCase()}`} variant="ghost" size="sm" onClick={onRemove} />
+      </div>
+      <div className="space-y-3">{children}</div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Alert, LoadingRegion, Skeleton, buttonClass } from '@/components/ui';
 import { toast } from 'react-toastify';
 import { useGetProductByIdQuery, useUpdateProductMutation } from '@/services/api';
 import { getErrorMessage } from '@/utils';
@@ -29,27 +30,48 @@ export function EditProductPage() {
   };
 
   if (!id) {
-    return <p className="text-error">Missing product id</p>;
+    return <Alert tone="danger" title="No product selected" />;
   }
 
   if (isLoading) {
-    return <p className="text-secondaryText">Loading product...</p>;
+    return (
+      <LoadingRegion label="Loading product…">
+        <div className="mx-auto max-w-5xl space-y-6">
+          <Skeleton className="h-8 w-48" />
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="surface-card space-y-4 p-6">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          ))}
+        </div>
+      </LoadingRegion>
+    );
   }
 
   if (isError || !product) {
     return (
-      <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-error">
-        {getErrorMessage(loadError, 'Product could not be loaded. Check your session and try again.')}
-      </div>
+      <Alert
+        tone="danger"
+        title="Product could not be loaded"
+        action={
+          <Link to="/products" className={buttonClass('secondary', 'sm')}>
+            Back to products
+          </Link>
+        }
+      >
+        {getErrorMessage(loadError, 'Check your session and try again.')}
+      </Alert>
     );
   }
 
   return (
     <ProductForm
       key={product._id}
-      title="Edit Product"
-      subtitle="PATCH /products/:id — update bilingual content, variants, images, SEO, and status"
-      submitLabel="Update Product"
+      title="Edit product"
+      subtitle="Changes to the English text are translated into the other four languages after saving."
+      submitLabel="Save changes"
       defaultValues={productToFormValues(product)}
       product={product}
       isSubmitting={isSaving}

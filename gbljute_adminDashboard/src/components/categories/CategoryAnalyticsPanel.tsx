@@ -9,6 +9,7 @@ import {
 } from 'recharts';
 import { useGetCategoryAnalyticsQuery, useGetDashboardStatsQuery } from '@/services/api';
 import { StatCard } from '@/components/dashboard/StatCard';
+import { Card, CardBody, CardHeader, EmptyState, StatSkeleton } from '@/components/ui';
 
 export function CategoryAnalyticsPanel() {
   const { data: statsData, isLoading: statsLoading } = useGetDashboardStatsQuery();
@@ -22,38 +23,44 @@ export function CategoryAnalyticsPanel() {
   }));
 
   if (statsLoading || analyticsLoading) {
-    return <p className="text-secondaryText">Loading analytics...</p>;
+    return <StatSkeleton count={6} />;
   }
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard title="Total Categories" value={stats?.total ?? 0} />
-        <StatCard title="Active" value={stats?.active ?? 0} />
-        <StatCard title="Inactive" value={stats?.inactive ?? 0} />
-        <StatCard title="Deleted" value={stats?.deleted ?? 0} />
-        <StatCard title="Main Categories" value={stats?.parentCategories ?? 0} />
-        <StatCard title="Subcategories" value={stats?.subCategories ?? 0} />
+        <StatCard icon="tag" title="All categories" value={stats?.total ?? 0} />
+        <StatCard icon="checkCircle" title="Active" value={stats?.active ?? 0} />
+        <StatCard icon="eye" title="Inactive" value={stats?.inactive ?? 0} />
+        <StatCard icon="trash" title="Deleted" value={stats?.deleted ?? 0} subtitle="Can be restored" />
+        <StatCard icon="layers" title="Main categories" value={stats?.parentCategories ?? 0} />
+        <StatCard icon="panelLeft" title="Subcategories" value={stats?.subCategories ?? 0} />
       </div>
 
-      <div className="surface-card p-5">
-        <h3 className="mb-4 font-semibold text-heading">Products by Category</h3>
+      <Card flush>
+        <CardHeader title="Products per category" description="Top 12 categories by number of products" />
+        <CardBody>
         <div className="h-72">
           {chartData.length === 0 ? (
-            <p className="text-secondaryText">No analytics data yet.</p>
+            <EmptyState compact icon="package" title="No products in any category yet" />
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
-                <Tooltip />
-                <Bar dataKey="products" fill="#16a34a" radius={[6, 6, 0, 0]} />
+                <CartesianGrid vertical={false} stroke="var(--border-default)" />
+                <XAxis dataKey="name" tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} axisLine={false} tickLine={false} interval={0} angle={-20} textAnchor="end" height={56} />
+                <YAxis tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} axisLine={false} tickLine={false} allowDecimals={false} width={32} />
+                <Tooltip
+                  cursor={{ fill: 'var(--surface-foreground)' }}
+                  contentStyle={{ borderRadius: 8, border: '1px solid var(--border-default)', fontSize: 13 }}
+                  formatter={(value) => [value, 'Products']}
+                />
+                <Bar dataKey="products" name="Products" fill="var(--brand-sage-dark)" radius={[4, 4, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
           )}
         </div>
-      </div>
+        </CardBody>
+      </Card>
     </div>
   );
 }

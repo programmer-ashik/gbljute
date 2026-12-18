@@ -29,6 +29,8 @@ import {
   withIsolatedVariantFields,
 } from "@/hooks/useIsolatedVariantFields";
 import type { Category, CategoryTreeNode, CreateProductRequest, Product } from "@/types";
+import { ImageGuideNote } from '@/components/media/ImageGuideNote';
+import { Alert, Button, PageHeader, Spinner, TabPanel, Tabs } from '@/components/ui';
 
 const SIZE_OPTIONS = [
   { value: "S", label: "S", description: "Internal code only — storefront shows dimensions" },
@@ -90,6 +92,21 @@ const firstValidationError = (value: unknown): string | null => {
   }
   return null;
 };
+
+type ProductTab = 'basics' | 'pricing' | 'images' | 'variants' | 'customization' | 'seo';
+
+/** Which tab each top-level form field lives on, so a failed save can open the right tab. */
+const TAB_FIELDS: Record<ProductTab, readonly string[]> = {
+  basics: ['titleEn', 'descriptionEn', 'manufacturerEn', 'materialsEn', 'specificationsEn', 'categoryId', 'subCategoryId', 'secondaryCategoryIds'],
+  pricing: ['autoItemCode', 'itemCode', 'sku', 'slug', 'price', 'discountPrice', 'stock', 'lifecycle', 'isFeatured', 'isB2B', 'isB2C', 'productMeasure', 'productWeightGr', 'productWidthCm', 'productHeightCm', 'productDepthCm'],
+  images: ['images'],
+  variants: ['variants'],
+  customization: ['customizationEnabled', 'customizationMoq', 'customizationSides', 'brandedSurcharge', 'minimumOrderQty', 'unitType', 'boxUnits', 'boxLength', 'boxWidth', 'boxHeight', 'boxExtraDiscount', 'hsCode', 'countryOfOrigin'],
+  seo: ['metaTitleEn', 'metaDescriptionEn', 'keywords', 'canonicalUrl'],
+};
+
+const tabOfField = (field: string): ProductTab | undefined =>
+  (Object.keys(TAB_FIELDS) as ProductTab[]).find((tab) => TAB_FIELDS[tab].includes(field));
 
 export function ProductForm({
   defaultValues,
@@ -169,6 +186,8 @@ export function ProductForm({
     : '0';
   const [fetchItemCode] = useLazyGetNextItemCodeQuery();
   const [showPreview, setShowPreview] = useState(false);
+  const [tab, setTab] = useState<ProductTab>('basics');
+  const tabHasError = (id: ProductTab) => Object.keys(errors).some((field) => TAB_FIELDS[id].includes(field));
   const [validationError, setValidationError] = useState<string | null>(null);
   const variantIds = useMemo(
     () => variantFields.fields.map((item) => item.id),
@@ -289,6 +308,7 @@ export function ProductForm({
     if (!values.autoItemCode && values.itemCode?.trim() && (!product || values.itemCode?.toUpperCase() !== product.itemCode?.toUpperCase()) &&
       !/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/.test(values.itemCode?.toUpperCase() ?? '')) {
       setError('itemCode', { message: 'Use AAAA-001 or AAAA-001-AA (maximum 11 characters)' });
+      setTab('pricing');
       return;
     }
     const payload = formValuesToPayload(values);
@@ -302,25 +322,46 @@ export function ProductForm({
     );
   }, (invalid) => {
     setValidationError(firstValidationError(invalid) ?? 'Please check the required product fields.');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const firstTab = Object.keys(invalid).map(tabOfField).find(Boolean);
+    if (firstTab) setTab(firstTab);
+    document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   return (
-    <div className='mx-auto max-w-5xl space-y-6'>
-      <div>
-        <h2 className='text-page-title'>{title}</h2>
-        {subtitle && <p className='text-page-subtitle'>{subtitle}</p>}
-      </div>
+    <div className='mx-auto max-w-5xl'>
+      <PageHeader
+        title={title}
+        description={subtitle}
+        actions={
+          <Button variant='secondary' icon='eye' onClick={() => setShowPreview(true)}>
+            Preview
+          </Button>
+        }
+      />
 
       {(validationError || submitError) && (
-        <div role='alert' className='rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-error'>
-          {validationError ? `Cannot save product: ${validationError}` : `Update failed: ${submitError}`}
-        </div>
+        <Alert tone='danger' title={validationError ? 'The product could not be saved' : 'Update failed'} className='mb-6'>
+          {validationError ?? submitError}
+        </Alert>
       )}
 
-      <form onSubmit={submit} className='surface-card space-y-8 p-6'>
-        <section className='space-y-4'>
-          <h3 className='font-semibold text-heading'>Product content</h3>
+      <form onSubmit={submit} className='space-y-6'>
+        <Tabs
+          label='Product form sections'
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: 'basics', label: 'Content & category', error: tabHasError('basics') },
+            { id: 'pricing', label: 'Identity & pricing', error: tabHasError('pricing') },
+            { id: 'images', label: 'Images', count: imageFields.fields.length, error: tabHasError('images') },
+            { id: 'variants', label: 'Variants', count: variantFields.fields.length, error: tabHasError('variants') },
+            { id: 'customization', label: 'Customization & shipping', error: tabHasError('customization') },
+            { id: 'seo', label: 'SEO', error: tabHasError('seo') },
+          ]}
+        />
+        <TabPanel id='basics' active={tab === 'basics'} className='space-y-6'>
+        <section className='surface-card space-y-4 p-6'>
+          <h2 className='border-b border-border-default pb-3 text-base font-semibold text-heading'>Product content</h2>
           <p className='text-sm text-slate-500'>
             Enter English content. Spanish, Dutch, German, and Arabic translations are queued after save and may take a short time to appear.
           </p>
@@ -379,8 +420,8 @@ export function ProductForm({
           </div>
         </section>
 
-        <section className='space-y-4'>
-          <h3 className='font-semibold text-heading'>Category</h3>
+        <section className='surface-card space-y-4 p-6'>
+          <h2 className='border-b border-border-default pb-3 text-base font-semibold text-heading'>Category</h2>
           {categoryLoadError && <p role="alert" className="text-sm text-red-600">Categories could not be loaded. Retry before saving this product.</p>}
           <div className='grid gap-4 sm:grid-cols-2'>
             <FormField
@@ -443,8 +484,10 @@ export function ProductForm({
             </FormField>
           </div>
         </section>
+        </TabPanel>
 
-        <section className='space-y-4'>
+        <TabPanel id='pricing' active={tab === 'pricing'} className='space-y-6'>
+        <section className='surface-card space-y-4 p-6'>
           <FormField label="Additional catalogue categories" error={errors.secondaryCategoryIds?.message}>
             <Controller
               name="secondaryCategoryIds"
@@ -463,7 +506,7 @@ export function ProductForm({
               )}
             />
           </FormField>
-          <h3 className='font-semibold text-heading'>Identity & pricing</h3>
+          <h2 className='border-b border-border-default pb-3 text-base font-semibold text-heading'>Identity & pricing</h2>
           <div className='grid gap-4 sm:grid-cols-2'>
             <FormField
               label='Slug'
@@ -608,10 +651,12 @@ export function ProductForm({
             </label>
           </div>
         </section>
+        </TabPanel>
 
-        <section className='space-y-4'>
+        <TabPanel id='images' active={tab === 'images'} className='space-y-6'>
+        <section className='surface-card space-y-4 p-6'>
           <div className='flex items-center justify-between gap-3'>
-            <h3 className='font-semibold text-heading'>Images</h3>
+            <h2 className='border-b border-border-default pb-3 text-base font-semibold text-heading'>Images</h2>
             <div className='flex gap-2'>
               <ProductImageSource
                 onUploaded={(urls) => {
@@ -628,6 +673,7 @@ export function ProductForm({
               />
             </div>
           </div>
+          <ImageGuideNote guide='product' />
           {errors.images?.root?.message && (
             <p className='text-sm text-red-600'>{errors.images.root.message}</p>
           )}
@@ -680,11 +726,13 @@ export function ProductForm({
             ))}
           </div>
         </section>
+        </TabPanel>
 
-        <section className='space-y-4'>
+        <TabPanel id='variants' active={tab === 'variants'} className='space-y-6'>
+        <section className='surface-card space-y-4 p-6'>
           <div className='flex items-center justify-between gap-3'>
             <div>
-              <h3 className='font-semibold text-heading'>Variant builder</h3>
+              <h2 className='border-b border-border-default pb-3 text-base font-semibold text-heading'>Variant builder</h2>
               <p className='text-xs text-mutedText'>
                 Add rows for each color / size / weight combination. Upload a distinct
                 image set per color so the storefront gallery can filter by swatch.
@@ -861,6 +909,7 @@ export function ProductForm({
                     Remove
                   </button>
                 </div>
+                <ImageGuideNote guide='product' />
                 <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
                   <FormField label='Width (cm)'>
                     <FormInput type='number' min='0' step='0.1' {...register(`variants.${index}.widthCm`)} />
@@ -915,9 +964,11 @@ export function ProductForm({
             ))}
           </div>
         </section>
+        </TabPanel>
 
-        <section className='space-y-4'>
-          <h3 className='font-semibold text-heading'>Customization & volume pricing</h3>
+        <TabPanel id='customization' active={tab === 'customization'} className='space-y-6'>
+        <section className='surface-card space-y-4 p-6'>
+          <h2 className='border-b border-border-default pb-3 text-base font-semibold text-heading'>Customization & volume pricing</h2>
           <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
             <label className='flex items-center gap-2 text-sm text-primaryText'>
               <input type='checkbox' className='h-4 w-4' {...register('customizationEnabled')} />
@@ -1072,9 +1123,11 @@ export function ProductForm({
             ))}
           </div>
         </section>
+        </TabPanel>
 
-        <details className='rounded-lg border border-borderDefault p-4'>
-          <summary className='cursor-pointer font-semibold text-heading'>SEO (optional)</summary>
+        <TabPanel id='seo' active={tab === 'seo'} className='space-y-6'>
+        <section className='surface-card p-6'>
+          <h2 className='border-b border-border-default pb-3 text-base font-semibold text-heading'>SEO (optional)</h2>
           <div className='mt-4 space-y-4'>
           <p className='text-xs text-mutedText'>Leave these blank to use the product name and description.</p>
           <div className='grid gap-4 sm:grid-cols-2'>
@@ -1107,21 +1160,28 @@ export function ProductForm({
             </FormField>
           </div>
           </div>
-        </details>
+        </section>
+        </TabPanel>
 
-        <div className='flex gap-3 pt-2'>
-          <button type='button' onClick={() => setShowPreview(true)} className='btn-secondary'>Preview product</button>
-          <button
-            type='submit'
-            disabled={isSubmitting}
-            className='btn-primary disabled:opacity-60'
-          >
-            {isSubmitting ? (submitProgress ?? "Saving...") : submitLabel}
-          </button>
-          {submitProgress && <span role='status' aria-live='polite' className='text-sm text-slate-500'>{submitProgress}</span>}
-          <button type='button' onClick={onCancel} className='btn-secondary'>
-            Cancel
-          </button>
+        <div className='sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center gap-3 rounded-xl border border-border-default bg-surface-card/95 px-5 py-3 shadow-popover backdrop-blur'>
+          {submitProgress ? (
+            <span role='status' aria-live='polite' className='flex items-center gap-2 text-sm text-secondary-text'>
+              <Spinner size={14} /> {submitProgress}
+            </span>
+          ) : (
+            <span className='hidden text-sm text-muted-text sm:inline'>Fields marked * are required.</span>
+          )}
+          <div className='ml-auto flex items-center gap-2'>
+            <Button variant='ghost' onClick={onCancel}>
+              Cancel
+            </Button>
+            <Button variant='secondary' icon='eye' onClick={() => setShowPreview(true)}>
+              Preview
+            </Button>
+            <Button type='submit' loading={isSubmitting} loadingText='Saving…'>
+              {submitLabel}
+            </Button>
+          </div>
         </div>
       </form>
       {showPreview && (

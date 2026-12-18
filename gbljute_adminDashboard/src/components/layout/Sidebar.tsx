@@ -1,131 +1,120 @@
-import { useEffect, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
-
-const navGroups = [
-  {
-    label: "Overview",
-    items: [{ to: "/", label: "Dashboard", end: true }],
-  },
-  {
-    label: "Catalogue",
-    items: [
-      { to: "/categories", label: "Categories" },
-      { to: "/products", label: "Products" },
-      { to: "/templates", label: "Templates" },
-      { to: "/front-templates", label: "Front templates" },
-      { to: "/book-view", label: "Book view editor" },
-    ],
-  },
-  {
-    label: "Sales",
-    items: [
-      { to: "/quotations", label: "Quotations", end: true },
-      { to: "/quotations/template", label: "Quote PDF template" },
-      { to: "/import-cost", label: "Import cost" },
-      { to: "/orders", label: "Orders" },
-    ],
-  },
-  {
-    label: "Customers",
-    items: [
-      { to: "/users", label: "Customers" },
-      { to: "/carts", label: "Carts" },
-      { to: "/reviews", label: "Reviews" },
-    ],
-  },
-  {
-    label: "Website",
-    items: [
-      { to: "/website", label: "Logo & contact", end: true },
-      { to: "/website/nav", label: "Navigation" },
-      { to: "/website/social", label: "Social links" },
-      { to: "/website/banners", label: "Banners" },
-      { to: "/website/catalogue-rail", label: "Catalogue rail" },
-      { to: "/website/blog", label: "Blog" },
-      { to: "/website/certificates", label: "Certificates" },
-      { to: "/website/partners", label: "Partners" },
-    ],
-  },
-  {
-    label: "Settings",
-    items: [{ to: "/settings", label: "Settings" }],
-  },
-] as const;
-
-const matchesPath = (pathname: string, to: string, end = false) =>
-  pathname === to || (!end && to !== "/" && pathname.startsWith(`${to}/`));
+import { NavLink } from 'react-router-dom';
+import { Icon } from '@/components/ui/Icon';
+import { navGroups, publicSiteUrl } from '@/config/navigation';
+import { BrandMark } from './BrandMark';
 
 interface SidebarProps {
   collapsed: boolean;
+  /** Called after a link is chosen (closes the mobile drawer). */
   onNavigate?: () => void;
+  /** Desktop only: shows the collapse button in the footer. */
+  onToggleCollapse?: () => void;
 }
 
-export function Sidebar({ collapsed, onNavigate }: SidebarProps) {
-  const { pathname } = useLocation();
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(navGroups.map((group) => [
-      group.label,
-      group.items.some((item) => matchesPath(pathname, item.to, "end" in item ? item.end : false)),
-    ])),
-  );
-
-  useEffect(() => {
-    const active = navGroups.find((group) =>
-      group.items.some((item) => matchesPath(pathname, item.to, "end" in item ? item.end : false)),
-    );
-    if (active) setOpenGroups((current) => ({ ...current, [active.label]: true }));
-  }, [pathname]);
-
+export function Sidebar({ collapsed, onNavigate, onToggleCollapse }: SidebarProps) {
   return (
-    <aside className={`flex h-full min-h-0 flex-col bg-sidebar text-white transition-all duration-300 ${collapsed ? "w-20" : "w-64"}`}>
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-white/10 px-4">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-lg font-bold">G</div>
-        {!collapsed && <div><p className="text-sm font-semibold">GBL Jute</p><p className="text-xs text-slate-400">Admin Panel</p></div>}
+    <aside
+      className={`flex h-full min-h-0 flex-col bg-sidebar text-sidebar-text transition-[width] duration-200 ${collapsed ? 'w-[4.5rem]' : 'w-64'}`}
+    >
+      {/* Brand */}
+      <div className={`flex h-16 shrink-0 items-center gap-3 border-b border-white/10 ${collapsed ? 'justify-center px-2' : 'px-5'}`}>
+        <BrandMark size={32} className="ring-1 ring-white/10 rounded-[7px]" />
+        {!collapsed && (
+          <div className="min-w-0 leading-tight">
+            <p className="font-display text-[15px] font-semibold text-white">GBL Jute</p>
+            <p className="text-xs text-sidebar-text/80">Admin</p>
+          </div>
+        )}
       </div>
 
-      <nav aria-label="Dashboard navigation" className="sidebar-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3">
-        {navGroups.map((group) => {
-          const open = Boolean(openGroups[group.label]);
-          const active = group.items.some((item) => matchesPath(pathname, item.to, "end" in item ? item.end : false));
-          const panelId = `sidebar-${group.label.toLowerCase()}`;
-          return (
-            <section key={group.label}>
-              <button
-                type="button"
-                aria-label={collapsed ? group.label : undefined}
-                aria-expanded={open}
-                aria-controls={panelId}
-                title={collapsed ? group.label : undefined}
-                onClick={() => setOpenGroups((current) => ({ ...current, [group.label]: !open }))}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-sidebar-hover ${active ? "text-white" : "text-slate-300"}`}
-              >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white/10 text-xs">{group.label.charAt(0)}</span>
-                {!collapsed && <><span className="flex-1">{group.label}</span><span aria-hidden="true" className={`transition-transform ${open ? "rotate-180" : ""}`}>⌄</span></>}
-              </button>
-              {open && (
-                <div id={panelId} className="mt-1 space-y-1">
-                  {group.items.map(({ to, label, ...rest }) => (
+      {/* Menu */}
+      <nav aria-label="Main" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+        <ul className="space-y-5">
+          {navGroups.map((group, groupIndex) => (
+            <li key={group.label}>
+              {collapsed ? (
+                groupIndex > 0 && <div aria-hidden="true" className="mx-3 mb-3 border-t border-white/10" />
+              ) : (
+                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-sidebar-text/60">
+                  {group.label}
+                </p>
+              )}
+              <ul className="space-y-0.5" aria-label={collapsed ? group.label : undefined}>
+                {group.items.map((item) => (
+                  <li key={item.to}>
                     <NavLink
-                      key={to}
-                      to={to}
-                      end={"end" in rest ? rest.end : false}
+                      to={item.to}
+                      end={item.end}
                       onClick={onNavigate}
-                      title={collapsed ? label : undefined}
-                      aria-label={collapsed ? label : undefined}
+                      title={collapsed ? item.label : undefined}
+                      aria-label={collapsed ? item.label : undefined}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${collapsed ? "justify-center" : "pl-7"} ${isActive ? "bg-primary-600 text-white" : "text-slate-300 hover:bg-sidebar-hover hover:text-white"}`
+                        [
+                          'group relative flex items-center gap-3 rounded-lg text-sm font-medium transition-colors',
+                          'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-jute',
+                          collapsed ? 'h-10 justify-center' : 'h-9 px-3',
+                          isActive
+                            ? 'bg-sidebar-active text-white'
+                            : 'text-sidebar-text hover:bg-sidebar-hover hover:text-white',
+                        ].join(' ')
                       }
                     >
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white/10 text-xs font-semibold">{label.charAt(0)}</span>
-                      {!collapsed && <span>{label}</span>}
+                      {({ isActive }) => (
+                        <>
+                          {isActive && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-jute"
+                            />
+                          )}
+                          <Icon
+                            name={item.icon}
+                            size={18}
+                            className={isActive ? 'text-jute' : 'text-sidebar-text/80 group-hover:text-white'}
+                          />
+                          {!collapsed && <span className="truncate">{item.label}</span>}
+                        </>
+                      )}
                     </NavLink>
-                  ))}
-                </div>
-              )}
-            </section>
-          );
-        })}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
       </nav>
+
+      {/* Footer */}
+      <div className="shrink-0 space-y-0.5 border-t border-white/10 p-3">
+        {publicSiteUrl && (
+          <a
+            href={publicSiteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={collapsed ? 'View website (opens in a new tab)' : undefined}
+            className={`flex items-center gap-3 rounded-lg text-sm font-medium text-sidebar-text transition-colors hover:bg-sidebar-hover hover:text-white focus-visible:outline-jute ${collapsed ? 'h-10 justify-center' : 'h-9 px-3'}`}
+          >
+            <Icon name="externalLink" size={18} />
+            {collapsed ? <span className="sr-only">View website (opens in a new tab)</span> : (
+              <span>
+                View website<span className="sr-only"> (opens in a new tab)</span>
+              </span>
+            )}
+          </a>
+        )}
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : undefined}
+            className={`flex w-full items-center gap-3 rounded-lg text-sm font-medium text-sidebar-text transition-colors hover:bg-sidebar-hover hover:text-white focus-visible:outline-jute ${collapsed ? 'h-10 justify-center' : 'h-9 px-3'}`}
+          >
+            <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={18} />
+            {!collapsed && <span>Collapse</span>}
+          </button>
+        )}
+      </div>
     </aside>
   );
 }

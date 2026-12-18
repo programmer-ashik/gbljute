@@ -7,6 +7,7 @@ export type {
 export type {
   User,
   UserRole,
+  BuyerStatus,
   UserAddress,
   AuthResponse,
   LoginRequest,

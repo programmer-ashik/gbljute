@@ -28,6 +28,7 @@ import {
   ImportCostPage,
   FrontTemplatesPage,
   BookViewSettingsPage,
+  PdfTemplatePage,
 } from '@/pages';
 
 function App() {
@@ -46,6 +47,7 @@ function App() {
           <Route path="templates" element={<TemplatesPage />} />
           <Route path="front-templates" element={<FrontTemplatesPage />} />
           <Route path="book-view" element={<BookViewSettingsPage />} />
+          <Route path="pdf-template" element={<PdfTemplatePage />} />
           <Route path="quotations" element={<QuotationsPage />} />
           <Route path="quotations/template" element={<QuotationTemplatePage />} />
           <Route path="import-cost" element={<ImportCostPage />} />

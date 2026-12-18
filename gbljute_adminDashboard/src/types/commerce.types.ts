@@ -75,6 +75,8 @@ export interface AppSettings {
   _id: string;
   cataloguePdfTemplate?: { coverTitle: string; coverSubtitle: string; introduction: string; serviceTitle: string; serviceText: string; backTitle: string; backText: string; backContactLine: string; backLinkLabel: string; selectedCategories: string[]; accentColor: string };
   businessMode: { b2b: boolean; b2c: boolean };
+  /** Who can see prices: approved trade buyers only, or everyone. */
+  pricing?: { visibility: 'approved' | 'public' };
   container: {
     twentyFoot: BoxSize;
     fortyFoot: BoxSize;

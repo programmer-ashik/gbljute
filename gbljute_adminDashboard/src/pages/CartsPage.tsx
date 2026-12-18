@@ -10,8 +10,21 @@ import {
 import type { Cart } from '@/types';
 import { getErrorMessage } from '@/utils';
 import { formatPrice } from '@/utils/product';
-import { ActionDropdown } from '@/components/ui/ActionDropdown';
-import { Pagination } from '@/components/ui/Pagination';
+import {
+  ActionDropdown,
+  Alert,
+  Badge,
+  Button,
+  EmptyState,
+  Icon,
+  IconButton,
+  PageHeader,
+  Pagination,
+  TableContainer,
+  TableSkeleton,
+  useConfirm,
+} from '@/components/ui';
+import { StatCard } from '@/components/dashboard/StatCard';
 import { FormInput } from '@/components/forms/FormInput';
 import { CustomerDrawer } from '@/components/customers/CustomerDrawer';
 import {
@@ -22,7 +35,9 @@ import {
   personName,
 } from '@/components/customers/customerDisplay';
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
+const dateTime = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dateOnly = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 type CartTab = 'all' | 'active' | 'abandoned' | 'followup' | 'wishlists';
 
@@ -32,6 +47,7 @@ export function CartsPage() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState<string | null>(null);
+  const confirm = useConfirm();
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -56,7 +72,7 @@ export function CartsPage() {
     { skip: tab !== 'wishlists', refetchOnMountOrArgChange: true },
   );
   const [remindCart] = useRemindCartMutation();
-  const [processAbandoned] = useProcessAbandonedCartsMutation();
+  const [processAbandoned, { isLoading: processing }] = useProcessAbandonedCartsMutation();
 
   const stats = statsData?.data;
   const carts = cartsQuery.data?.data.data ?? [];
@@ -64,6 +80,8 @@ export function CartsPage() {
   const total = tab === 'wishlists' ? (wishlistsQuery.data?.data.total ?? 0) : (cartsQuery.data?.data.total ?? 0);
   const isLoading = tab === 'wishlists' ? wishlistsQuery.isLoading : cartsQuery.isLoading;
   const isError = tab === 'wishlists' ? wishlistsQuery.isError : cartsQuery.isError;
+  const isFetching = tab === 'wishlists' ? wishlistsQuery.isFetching : cartsQuery.isFetching;
+  const refetch = tab === 'wishlists' ? wishlistsQuery.refetch : cartsQuery.refetch;
 
   useEffect(() => {
     const totalPages = Math.ceil(total / PAGE_SIZE) || 1;
@@ -71,213 +89,260 @@ export function CartsPage() {
   }, [page, total]);
 
   const sendReminder = async (cart: Cart, reminder: 1 | 2) => {
+    const alreadySent = (cart.abandonedRemindersSent ?? 0) >= reminder;
+    const ok = await confirm({
+      title: `Send ${reminder === 1 ? 'first' : 'second'} follow-up to ${personName(cart.user)}?`,
+      message: alreadySent
+        ? 'This follow-up was already sent once. The customer will get it again.'
+        : `An email about the ${cart.items.length} ${cart.items.length === 1 ? 'item' : 'items'} in their cart goes to ${personEmail(cart.user)}.`,
+      confirmLabel: alreadySent ? 'Send again' : 'Send email',
+    });
+    if (!ok) return;
     try {
       await remindCart({ id: cart._id, reminder }).unwrap();
-      toast.success(`Follow-up ${reminder} sent to ${personName(cart.user)}`);
+      toast.success(`Follow-up sent to ${personName(cart.user)}`);
     } catch (error) {
       toast.error(getErrorMessage(error, 'Failed to send follow-up'));
     }
   };
 
+  const runProcess = async () => {
+    const ok = await confirm({
+      title: 'Email all abandoned carts?',
+      message:
+        'Every customer whose cart has had no activity for 6 hours or more gets a reminder email, and those carts are marked abandoned. Customers who opted out of marketing emails are skipped.',
+      confirmLabel: 'Send reminders',
+    });
+    if (!ok) return;
+    try {
+      const result = await processAbandoned({ hours: 6 }).unwrap();
+      toast.success(`${result.data.processed} ${result.data.processed === 1 ? 'cart' : 'carts'} processed`);
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to process carts'));
+    }
+  };
+
+  const tabs = [
+    { id: 'followup', label: 'Needs follow-up', count: stats?.followup },
+    { id: 'abandoned', label: 'Abandoned', count: stats?.abandoned },
+    { id: 'active', label: 'Active' },
+    { id: 'all', label: 'All with items', count: stats?.withItems },
+    { id: 'wishlists', label: 'Wishlists' },
+  ] as const;
+
+  const toolbar = (
+    <div className="flex w-full flex-col gap-3 lg:flex-row lg:items-center">
+      <div role="tablist" aria-label="Views" className="flex gap-1 overflow-x-auto">
+        {tabs.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setTab(item.id);
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                active ? 'bg-forest text-white' : 'text-secondary-text hover:bg-surface-foreground hover:text-heading'
+              }`}
+            >
+              {item.label}
+              {'count' in item && typeof item.count === 'number' && (
+                <span className={`rounded-full px-1.5 text-xs tabular-nums ${active ? 'bg-white/20' : 'bg-surface-foreground'}`}>{item.count}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="relative min-w-0 flex-1 lg:ml-auto lg:max-w-xs">
+        <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-text" />
+        <FormInput
+          type="search"
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          placeholder="Customer name, email or phone"
+          aria-label="Search carts"
+          className="pl-9"
+        />
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-page-title">Carts & wishlists</h2>
-          <p className="text-page-subtitle">
-            Track items customers added but did not check out, then send a follow-up. Wishlists show purchase intent.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={() => {
-            void processAbandoned({ hours: 6 })
-              .unwrap()
-              .then((result) => toast.success(`Processed ${result.data.processed} abandoned carts`))
-              .catch((error) => toast.error(getErrorMessage(error, 'Failed to process carts')));
-          }}
-        >
-          Process abandoned carts
-        </button>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi title="Carts with items" value={stats?.withItems ?? 0} />
-        <Kpi title="Needs follow-up" value={stats?.followup ?? 0} />
-        <Kpi title="Abandoned" value={stats?.abandoned ?? 0} />
-        <Kpi title="All carts" value={stats?.total ?? 0} />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            { id: 'followup', label: 'Needs follow-up' },
-            { id: 'abandoned', label: 'Abandoned' },
-            { id: 'active', label: 'Active carts' },
-            { id: 'all', label: 'All with items' },
-            { id: 'wishlists', label: 'Wishlists' },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={tab === item.id ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => {
-              setTab(item.id);
-              setPage(1);
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      <FormInput
-        value={searchInput}
-        onChange={(event) => setSearchInput(event.target.value)}
-        placeholder="Search customer name, email, or phone"
-        aria-label="Search carts"
+      <PageHeader
+        title="Carts & wishlists"
+        description="Items customers added but did not order yet. Follow up by email; wishlists show what they are interested in."
+        actions={
+          <Button icon="mail" loading={processing} loadingText="Sending…" onClick={() => void runProcess()}>
+            Email abandoned carts
+          </Button>
+        }
       />
 
-      {isLoading && <p className="text-slate-500">Loading...</p>}
-      {isError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">Failed to load data.</div>
-      )}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard icon="alertCircle" title="Needs follow-up" value={stats?.followup ?? '—'} />
+        <StatCard icon="cart" title="Carts with items" value={stats?.withItems ?? '—'} />
+        <StatCard icon="refresh" title="Abandoned" value={stats?.abandoned ?? '—'} />
+        <StatCard icon="layers" title="All carts" value={stats?.total ?? '—'} />
+      </div>
 
-      {!isLoading && !isError && tab !== 'wishlists' && (
-        <div className="surface-table">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-slate-500">
+      {isLoading ? (
+        <TableSkeleton columns={5} label="Loading…" />
+      ) : isError ? (
+        <Alert
+          tone="danger"
+          title="This list could not be loaded"
+          action={
+            <Button variant="secondary" size="sm" icon="refresh" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      ) : (
+        <TableContainer
+          label={tab === 'wishlists' ? 'Wishlists' : 'Carts'}
+          toolbar={toolbar}
+          className={isFetching ? 'opacity-70 transition-opacity' : 'transition-opacity'}
+          footer={<Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} itemLabel={tab === 'wishlists' ? 'wishlists' : 'carts'} />}
+        >
+          {tab !== 'wishlists' ? (
+            <table className="table-base">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3 font-medium">Customer</th>
-                  <th className="px-4 py-3 font-medium">Items</th>
-                  <th className="px-4 py-3 font-medium">Value</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Last activity</th>
-                  <th className="px-4 py-3 font-medium">Actions</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Items</th>
+                  <th scope="col" className="text-right">Value</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Last activity</th>
+                  <th scope="col" className="text-right"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {carts.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                      No carts found
+                    <td colSpan={6} className="!p-0">
+                      <EmptyState
+                        compact
+                        icon={tab === 'followup' ? 'checkCircle' : 'cart'}
+                        title={search ? 'No carts match' : tab === 'followup' ? 'No carts need a follow-up' : 'No carts here'}
+                      />
                     </td>
                   </tr>
                 ) : (
-                  carts.map((cart) => (
-                    <tr key={cart._id} className="border-t border-slate-100">
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          className="font-medium text-slate-900 hover:underline"
-                          onClick={() => setCustomerId(personId(cart.user))}
-                        >
-                          {personName(cart.user)}
-                        </button>
-                        <p className="text-xs text-slate-500">{personEmail(cart.user)}</p>
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {cart.items.length} · {cart.items.map((item) => catalogName(item.product)).slice(0, 2).join(', ')}
-                      </td>
-                      <td className="px-4 py-3 font-medium">{formatPrice(cartValue(cart.items))}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                            cart.isAbandoned ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'
-                          }`}
-                        >
-                          {cart.isAbandoned ? 'Abandoned' : 'Active'}
-                        </span>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Reminders {cart.abandonedRemindersSent ?? 0}/2
-                        </p>
-                      </td>
-                      <td className="px-4 py-3 text-slate-500">
-                        {new Date(cart.lastActivity).toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3">
-                        <ActionDropdown
-                          items={[
-                            { label: 'View customer', onClick: () => setCustomerId(personId(cart.user)) },
-                            { label: 'Send 6h follow-up', onClick: () => void sendReminder(cart, 1) },
-                            { label: 'Send 24h follow-up', onClick: () => void sendReminder(cart, 2) },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))
+                  carts.map((cart) => {
+                    const sent = cart.abandonedRemindersSent ?? 0;
+                    const names = cart.items.map((item) => catalogName(item.product));
+                    return (
+                      <tr key={cart._id}>
+                        <td className="min-w-48">
+                          <button type="button" className="font-medium text-heading hover:underline" onClick={() => setCustomerId(personId(cart.user))}>
+                            {personName(cart.user)}
+                          </button>
+                          <p className="text-xs text-muted-text">{personEmail(cart.user)}</p>
+                        </td>
+                        <td className="max-w-72">
+                          <p className="font-medium text-heading">
+                            {cart.items.length} {cart.items.length === 1 ? 'item' : 'items'}
+                          </p>
+                          <p className="truncate text-xs text-muted-text" title={names.join(', ')}>
+                            {names.slice(0, 2).join(', ')}
+                            {names.length > 2 ? ` +${names.length - 2}` : ''}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap text-right font-medium tabular-nums text-heading">{formatPrice(cartValue(cart.items))}</td>
+                        <td>
+                          <Badge tone={cart.isAbandoned ? 'warning' : 'success'} dot>
+                            {cart.isAbandoned ? 'Abandoned' : 'Active'}
+                          </Badge>
+                          <p className="mt-1 text-xs text-muted-text">{sent === 0 ? 'No follow-up yet' : `${sent} of 2 follow-ups sent`}</p>
+                        </td>
+                        <td className="whitespace-nowrap text-secondary-text">
+                          <time dateTime={cart.lastActivity}>{dateTime.format(new Date(cart.lastActivity))}</time>
+                        </td>
+                        <td>
+                          <div className="flex items-center justify-end gap-0.5">
+                            <IconButton icon="user" size="sm" label={`Open ${personName(cart.user)}`} onClick={() => setCustomerId(personId(cart.user))} />
+                            <ActionDropdown
+                              iconOnly
+                              label={`Follow up with ${personName(cart.user)}`}
+                              items={[
+                                { label: 'View customer', icon: 'user', onClick: () => setCustomerId(personId(cart.user)) },
+                                {
+                                  label: sent >= 1 ? 'First follow-up (sent)' : 'Send first follow-up',
+                                  icon: 'mail',
+                                  onClick: () => void sendReminder(cart, 1),
+                                },
+                                {
+                                  label: sent >= 2 ? 'Second follow-up (sent)' : 'Send second follow-up',
+                                  icon: 'mail',
+                                  onClick: () => void sendReminder(cart, 2),
+                                },
+                              ]}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
-          </div>
-        </div>
-      )}
-
-      {!isLoading && !isError && tab === 'wishlists' && (
-        <div className="surface-table">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-slate-500">
+          ) : (
+            <table className="table-base">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3 font-medium">Customer</th>
-                  <th className="px-4 py-3 font-medium">Saved products</th>
-                  <th className="px-4 py-3 font-medium">Updated</th>
-                  <th className="px-4 py-3 font-medium">Actions</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Saved products</th>
+                  <th scope="col">Updated</th>
+                  <th scope="col" className="text-right"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {wishlists.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                      No wishlists found
+                    <td colSpan={4} className="!p-0">
+                      <EmptyState compact icon="star" title={search ? 'No wishlists match' : 'No wishlists yet'} />
                     </td>
                   </tr>
                 ) : (
-                  wishlists.map((wishlist) => (
-                    <tr key={wishlist._id} className="border-t border-slate-100">
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{personName(wishlist.user)}</p>
-                        <p className="text-xs text-slate-500">{personEmail(wishlist.user)}</p>
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {wishlist.products.length} ·{' '}
-                        {wishlist.products.map((product) => catalogName(product)).slice(0, 3).join(', ')}
-                      </td>
-                      <td className="px-4 py-3 text-slate-500">
-                        {new Date(wishlist.updatedAt).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          className="btn-secondary px-3 py-1.5"
-                          onClick={() => setCustomerId(personId(wishlist.user))}
-                        >
-                          View customer
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                  wishlists.map((wishlist) => {
+                    const names = wishlist.products.map((product) => catalogName(product));
+                    return (
+                      <tr key={wishlist._id}>
+                        <td className="min-w-48">
+                          <button type="button" className="font-medium text-heading hover:underline" onClick={() => setCustomerId(personId(wishlist.user))}>
+                            {personName(wishlist.user)}
+                          </button>
+                          <p className="text-xs text-muted-text">{personEmail(wishlist.user)}</p>
+                        </td>
+                        <td className="max-w-80">
+                          <p className="font-medium text-heading">
+                            {wishlist.products.length} {wishlist.products.length === 1 ? 'product' : 'products'}
+                          </p>
+                          <p className="truncate text-xs text-muted-text" title={names.join(', ')}>
+                            {names.slice(0, 3).join(', ')}
+                            {names.length > 3 ? ` +${names.length - 3}` : ''}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap text-secondary-text">{dateOnly.format(new Date(wishlist.updatedAt))}</td>
+                        <td className="text-right">
+                          <IconButton icon="user" size="sm" label={`Open ${personName(wishlist.user)}`} onClick={() => setCustomerId(personId(wishlist.user))} />
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
-          </div>
-        </div>
+          )}
+        </TableContainer>
       )}
 
-      <Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} />
       <CustomerDrawer userId={customerId} onClose={() => setCustomerId(null)} />
-    </div>
-  );
-}
-
-function Kpi({ title, value }: { title: string; value: number }) {
-  return (
-    <div className="surface-card p-5">
-      <p className="text-sm font-medium text-slate-500">{title}</p>
-      <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
     </div>
   );
 }

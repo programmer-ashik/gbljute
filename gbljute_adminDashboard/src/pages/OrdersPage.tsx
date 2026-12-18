@@ -9,9 +9,23 @@ import {
 import type { AdminOrdersQueryParams, Order, OrderPreset, OrderStatus, PaymentMethod, PaymentStatus } from '@/types';
 import { getErrorMessage } from '@/utils';
 import { formatPrice } from '@/utils/product';
-import { ActionDropdown } from '@/components/ui/ActionDropdown';
-import { AnimatedSelect } from '@/components/ui/AnimatedSelect';
-import { Pagination } from '@/components/ui/Pagination';
+import {
+  ActionDropdown,
+  Alert,
+  AnimatedSelect,
+  Badge,
+  Button,
+  EmptyState,
+  Icon,
+  IconButton,
+  PageHeader,
+  Pagination,
+  TableContainer,
+  TableSkeleton,
+  useConfirm,
+  type BadgeTone,
+} from '@/components/ui';
+import { StatCard } from '@/components/dashboard/StatCard';
 import { FormInput } from '@/components/forms/FormInput';
 import { OrderDrawer } from '@/components/orders/OrderDrawer';
 import {
@@ -19,7 +33,7 @@ import {
   customerEmail,
   customerName,
   downloadBlob,
-  fulfillmentBadgeClass,
+  escapeHtml,
   fulfillmentLabel,
   invoiceHtml,
   isOverdue,
@@ -27,7 +41,6 @@ import {
   ordersToCsv,
   packingSlipHtml,
   PAGE_SIZE,
-  paymentBadgeClass,
   paymentLabel,
   paymentMethodLabel,
   PAYMENT_METHODS,
@@ -38,11 +51,26 @@ import {
 
 const PRESETS: Array<{ id: '' | OrderPreset; label: string }> = [
   { id: '', label: 'All orders' },
-  { id: 'today_unfulfilled', label: "Today's Unfulfilled" },
-  { id: 'high_value', label: 'High-Value Orders' },
-  { id: 'pending_refunds', label: 'Pending Refunds' },
-  { id: 'overdue', label: 'Overdue SLA' },
+  { id: 'today_unfulfilled', label: "Today's unfulfilled" },
+  { id: 'high_value', label: 'High value' },
+  { id: 'pending_refunds', label: 'Pending refunds' },
+  { id: 'overdue', label: 'Overdue' },
 ];
+
+const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const paymentTone = (status: PaymentStatus): BadgeTone =>
+  status === 'paid' ? 'success' : status === 'failed' ? 'danger' : status === 'refunded' ? 'neutral' : 'warning';
+
+const fulfillmentTone = (order: Order): BadgeTone => {
+  if (order.status === 'cancelled') return 'neutral';
+  if (order.status === 'delivered') return 'success';
+  if (order.status === 'shipped') return 'info';
+  if (order.partiallyFulfilled || order.status === 'processing') return 'brand';
+  return 'warning';
+};
+
+const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 export function OrdersPage() {
   const [page, setPage] = useState(1);
@@ -59,6 +87,8 @@ export function OrdersPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
+  const [moreFilters, setMoreFilters] = useState(false);
+  const confirm = useConfirm();
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -82,14 +112,14 @@ export function OrdersPage() {
     to: to || undefined,
   };
 
-  const { data, isLoading, isError } = useGetAdminOrdersQuery(query, {
+  const { data, isLoading, isFetching, isError, refetch } = useGetAdminOrdersQuery(query, {
     refetchOnMountOrArgChange: true,
   });
   const { data: statsData } = useGetOrderStatsQuery();
   const [updateStatus] = useUpdateOrderStatusMutation();
   const [notifyCustomer] = useNotifyCustomerMutation();
 
-  const orders = data?.data.data ?? [];
+  const orders = useMemo(() => data?.data.data ?? [], [data]);
   const total = data?.data.total ?? 0;
   const stats = statsData?.data;
 
@@ -117,14 +147,26 @@ export function OrdersPage() {
   };
 
   const bulkStatus = async (nextStatus: OrderStatus) => {
-    try {
-      await Promise.all(
-        selected.map((id) => updateStatus({ id, body: { status: nextStatus } }).unwrap()),
-      );
-      toast.success(`Updated ${selected.length} orders to ${nextStatus}`);
+    const count = selected.length;
+    const ok = await confirm({
+      title: `Mark ${count} ${count === 1 ? 'order' : 'orders'} as ${nextStatus}?`,
+      message: 'The status changes immediately. Customers are only emailed if you send a notification.',
+      confirmLabel: `Mark as ${nextStatus}`,
+      danger: nextStatus === 'cancelled',
+    });
+    if (!ok) return;
+    const results = await Promise.allSettled(
+      selected.map((id) => updateStatus({ id, body: { status: nextStatus } }).unwrap()),
+    );
+    const failed = results.filter((result) => result.status === 'rejected');
+    if (failed.length === 0) {
+      toast.success(`${count} ${count === 1 ? 'order' : 'orders'} marked as ${nextStatus}`);
       setSelected([]);
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'Bulk status update failed'));
+    } else {
+      const first = failed[0] as PromiseRejectedResult;
+      toast.error(
+        `${count - failed.length} updated, ${failed.length} failed: ${getErrorMessage(first.reason, 'status update failed')}`,
+      );
     }
   };
 
@@ -143,12 +185,12 @@ export function OrdersPage() {
       const body = rows
         .map(
           (order) =>
-            `<tr><td>${order.orderNumber}</td><td>${new Date(order.createdAt).toISOString()}</td><td>${customerName(order)}</td><td>${customerEmail(order)}</td><td>${order.status}</td><td>${order.paymentStatus}</td><td>${order.total.toFixed(2)}</td></tr>`,
+            `<tr><td>${escapeHtml(order.orderNumber)}</td><td>${new Date(order.createdAt).toISOString()}</td><td>${escapeHtml(customerName(order))}</td><td>${escapeHtml(customerEmail(order))}</td><td>${escapeHtml(order.status)}</td><td>${escapeHtml(order.paymentStatus)}</td><td>${order.total.toFixed(2)}</td></tr>`,
         )
         .join('');
       downloadBlob(
         'orders.xls',
-        `<table>${header}${body}</table>`,
+        `<html><head><meta charset="utf-8"></head><body><table>${header}${body}</table></body></html>`,
         'application/vnd.ms-excel',
       );
     }
@@ -168,231 +210,267 @@ export function OrdersPage() {
         return shippingLabelHtml(order);
       })
       .join('');
-    printDocuments(`Orders ${kind}`, html);
+    if (!printDocuments(`Orders ${kind}`, html)) toast.error('Allow pop-ups for this site to print.');
   };
+
+  const filtersActive = Boolean(search || preset || status || paymentStatus || paymentMethod || carrier || country || from || to);
+  const extraFilters = [paymentMethod, carrier, country, from, to].filter(Boolean).length;
+  const clearFilters = () => {
+    setSearchInput('');
+    setSearch('');
+    setPreset('');
+    setStatus('');
+    setPaymentStatus('');
+    setPaymentMethod('');
+    setCarrier('');
+    setCountry('');
+    setFrom('');
+    setTo('');
+    setPage(1);
+  };
+  const resetPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const toolbar =
+    selected.length > 0 ? (
+      <div className="flex w-full flex-wrap items-center gap-2" role="region" aria-label="Bulk actions">
+        <p className="mr-2 text-sm font-medium text-heading">{selected.length} selected</p>
+        <ActionDropdown
+          label="Change status"
+          items={ORDER_STATUSES.map((item) => ({
+            label: `Mark as ${item}`,
+            variant: item === 'cancelled' ? ('danger' as const) : undefined,
+            onClick: () => void bulkStatus(item),
+          }))}
+        />
+        <ActionDropdown
+          label="Print"
+          items={[
+            { label: 'Invoices', icon: 'fileText', onClick: () => printSelected('invoice') },
+            { label: 'Packing slips', icon: 'clipboard', onClick: () => printSelected('packing') },
+            { label: 'Shipping labels', icon: 'tag', onClick: () => printSelected('label') },
+          ]}
+        />
+        <ActionDropdown
+          label="Export"
+          items={[
+            { label: 'CSV file', icon: 'download', onClick: () => exportSelected('csv') },
+            { label: 'Excel file (.xls)', icon: 'download', onClick: () => exportSelected('xlsx') },
+          ]}
+        />
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setSelected([])}>
+          Clear selection
+        </Button>
+      </div>
+    ) : (
+      <div className="w-full space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div role="radiogroup" aria-label="Quick views" className="flex gap-1 overflow-x-auto">
+            {PRESETS.map((item) => {
+              const active = preset === item.id;
+              return (
+                <button
+                  key={item.id || 'all'}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setPreset(item.id);
+                    setPage(1);
+                  }}
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                    active ? 'bg-forest text-white' : 'text-secondary-text hover:bg-surface-foreground hover:text-heading'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="relative min-w-0 flex-1 lg:ml-auto lg:max-w-sm">
+            <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-text" />
+            <FormInput
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Order, customer, email, SKU or tracking"
+              aria-label="Search orders"
+              className="pl-9"
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full sm:w-52">
+            <AnimatedSelect
+              aria-label="Fulfilment status"
+              value={status}
+              onChange={resetPage(setStatus)}
+              options={[
+                { value: '', label: 'Any fulfilment status' },
+                ...ORDER_STATUSES.map((item) => ({ value: item, label: capitalize(item) })),
+              ]}
+            />
+          </div>
+          <div className="w-full sm:w-52">
+            <AnimatedSelect
+              aria-label="Payment status"
+              value={paymentStatus}
+              onChange={resetPage(setPaymentStatus)}
+              options={[
+                { value: '', label: 'Any payment status' },
+                ...PAYMENT_STATUSES.map((item) => ({ value: item, label: paymentLabel(item) })),
+              ]}
+            />
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="filter"
+            aria-expanded={moreFilters}
+            aria-controls="order-more-filters"
+            onClick={() => setMoreFilters((value) => !value)}
+          >
+            More filters{extraFilters > 0 ? ` (${extraFilters})` : ''}
+          </Button>
+          {filtersActive && (
+            <Button variant="ghost" size="sm" icon="x" onClick={clearFilters}>
+              Clear all
+            </Button>
+          )}
+        </div>
+        {moreFilters && (
+          <div id="order-more-filters" className="grid gap-3 rounded-lg bg-surface-foreground p-3 sm:grid-cols-2 xl:grid-cols-5">
+            <AnimatedSelect
+              aria-label="Payment method"
+              value={paymentMethod}
+              onChange={resetPage(setPaymentMethod)}
+              options={[
+                { value: '', label: 'Any payment method' },
+                ...PAYMENT_METHODS.map((item) => ({ value: item, label: paymentMethodLabel(item) })),
+              ]}
+            />
+            <AnimatedSelect
+              aria-label="Carrier"
+              value={carrier}
+              onChange={resetPage(setCarrier)}
+              options={[{ value: '', label: 'Any carrier' }, ...CARRIERS.map((item) => ({ value: item, label: item }))]}
+            />
+            <FormInput
+              placeholder="Destination country"
+              aria-label="Destination country"
+              value={country}
+              onChange={(event) => resetPage(setCountry)(event.target.value)}
+            />
+            <FormInput type="date" aria-label="Placed from" value={from} onChange={(event) => resetPage(setFrom)(event.target.value)} />
+            <FormInput type="date" aria-label="Placed until" value={to} onChange={(event) => resetPage(setTo)(event.target.value)} />
+          </div>
+        )}
+      </div>
+    );
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-page-title">Orders</h2>
-        <p className="text-page-subtitle">
-          Search, filter, fulfill, and refund customer orders. Overdue rows are past the 48-hour SLA.
-        </p>
-      </div>
+      <PageHeader
+        title="Orders"
+        description="Search, fulfil and refund orders. Orders open longer than 48 hours are marked overdue."
+        actions={
+          <Button variant="secondary" icon="download" onClick={() => exportSelected('csv')} disabled={orders.length === 0}>
+            Export this page
+          </Button>
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard title="Total Orders" value={stats?.total ?? total} />
-        <KpiCard title="Pending Fulfillment" value={stats?.pendingFulfillment ?? 0} />
-        <KpiCard title="Awaiting Payment" value={stats?.awaitingPayment ?? 0} />
-        <KpiCard
-          title="Returns Requested"
-          value={stats?.returnsRequested ?? 0}
-          accent={stats?.overdue ? `${stats.overdue} overdue` : undefined}
+        <StatCard icon="truck" title="All orders" value={stats?.total ?? '—'} />
+        <StatCard icon="package" title="To fulfil" value={stats?.pendingFulfillment ?? '—'} />
+        <StatCard icon="euro" title="Awaiting payment" value={stats?.awaitingPayment ?? '—'} />
+        <StatCard
+          icon="refresh"
+          title="Returns requested"
+          value={stats?.returnsRequested ?? '—'}
+          subtitle={stats?.overdue ? <span className="font-medium text-warning">{stats.overdue} overdue orders</span> : undefined}
         />
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {PRESETS.map((item) => (
-          <button
-            key={item.id || 'all'}
-            type="button"
-            className={preset === item.id ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => {
-              setPreset(item.id);
-              setPage(1);
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <div className="md:col-span-2 xl:col-span-4">
-          <FormInput
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search order ID, customer, email, phone, SKU, or tracking"
-            aria-label="Search orders"
-          />
-        </div>
-        <AnimatedSelect
-          aria-label="Fulfillment status"
-          value={status}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-          options={[
-            { value: '', label: 'All fulfillment statuses' },
-            ...ORDER_STATUSES.map((item) => ({
-              value: item,
-              label: item.charAt(0).toUpperCase() + item.slice(1),
-            })),
-          ]}
+      {isLoading ? (
+        <TableSkeleton columns={7} label="Loading orders…" />
+      ) : isError ? (
+        <Alert
+          tone="danger"
+          title="Orders could not be loaded"
+          action={
+            <Button variant="secondary" size="sm" icon="refresh" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          }
         />
-        <AnimatedSelect
-          aria-label="Payment status"
-          value={paymentStatus}
-          onChange={(value) => {
-            setPaymentStatus(value);
-            setPage(1);
-          }}
-          options={[
-            { value: '', label: 'All payment statuses' },
-            ...PAYMENT_STATUSES.map((item) => ({ value: item, label: paymentLabel(item) })),
-          ]}
-        />
-        <AnimatedSelect
-          aria-label="Payment method"
-          value={paymentMethod}
-          onChange={(value) => {
-            setPaymentMethod(value);
-            setPage(1);
-          }}
-          options={[
-            { value: '', label: 'All payment methods' },
-            ...PAYMENT_METHODS.map((item) => ({ value: item, label: paymentMethodLabel(item) })),
-          ]}
-        />
-        <AnimatedSelect
-          aria-label="Shipping method"
-          value={carrier}
-          onChange={(value) => {
-            setCarrier(value);
-            setPage(1);
-          }}
-          options={[
-            { value: '', label: 'All shipping methods' },
-            ...CARRIERS.map((item) => ({ value: item, label: item })),
-          ]}
-        />
-        <FormInput
-          placeholder="Destination country"
-          value={country}
-          onChange={(event) => {
-            setCountry(event.target.value);
-            setPage(1);
-          }}
-        />
-        <FormInput
-          type="date"
-          aria-label="From date"
-          value={from}
-          onChange={(event) => {
-            setFrom(event.target.value);
-            setPage(1);
-          }}
-        />
-        <FormInput
-          type="date"
-          aria-label="To date"
-          value={to}
-          onChange={(event) => {
-            setTo(event.target.value);
-            setPage(1);
-          }}
-        />
-      </div>
-
-      {selected.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-sm font-medium text-slate-700">{selected.length} selected</p>
-          <ActionDropdown
-            label="Bulk status"
-            items={ORDER_STATUSES.map((item) => ({
-              label: `Mark ${item}`,
-              onClick: () => void bulkStatus(item),
-            }))}
-          />
-          <button type="button" className="btn-secondary" onClick={() => printSelected('invoice')}>
-            Print invoices
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => printSelected('packing')}>
-            Print packing slips
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => printSelected('label')}>
-            Print labels
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => exportSelected('csv')}>
-            Export CSV
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => exportSelected('xlsx')}>
-            Export XLSX
-          </button>
-        </div>
-      )}
-
-      {isLoading && <p className="text-slate-500">Loading orders...</p>}
-      {isError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">Failed to load orders.</div>
-      )}
-
-      {!isLoading && !isError && (
-        <div className="surface-table">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-slate-500">
+      ) : (
+        <TableContainer
+          label="Orders"
+          toolbar={toolbar}
+          className={isFetching ? 'opacity-70 transition-opacity' : 'transition-opacity'}
+          footer={<Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} itemLabel="orders" />}
+        >
+          <table className="table-base">
+            <thead>
+              <tr>
+                <th scope="col" className="w-10">
+                  <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all orders on this page" />
+                </th>
+                <th scope="col">Order</th>
+                <th scope="col">Customer</th>
+                <th scope="col">Payment</th>
+                <th scope="col">Fulfilment</th>
+                <th scope="col" className="text-right">Total</th>
+                <th scope="col" className="text-right"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.length === 0 ? (
                 <tr>
-                  <th className="px-4 py-3">
-                    <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all orders" />
-                  </th>
-                  <th className="px-4 py-3 font-medium">Order</th>
-                  <th className="px-4 py-3 font-medium">Customer</th>
-                  <th className="px-4 py-3 font-medium">Payment</th>
-                  <th className="px-4 py-3 font-medium">Fulfillment</th>
-                  <th className="px-4 py-3 font-medium">Total</th>
-                  <th className="px-4 py-3 font-medium">Date</th>
-                  <th className="px-4 py-3 font-medium">Actions</th>
+                  <td colSpan={7} className="!p-0">
+                    {filtersActive ? (
+                      <EmptyState
+                        compact
+                        icon="search"
+                        title="No orders match these filters"
+                        action={<Button variant="secondary" size="sm" onClick={clearFilters}>Clear filters</Button>}
+                      />
+                    ) : (
+                      <EmptyState compact icon="truck" title="No orders yet" description="Orders appear here as soon as they are placed." />
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {orders.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
-                      No orders found
-                    </td>
-                  </tr>
-                ) : (
-                  orders.map((order) => (
-                    <OrderRow
-                      key={order._id}
-                      order={order}
-                      checked={selected.includes(order._id)}
-                      highlightTracking={trackingOrderId === order._id}
-                      onToggle={() => toggleOne(order._id)}
-                      onView={() => setDrawerId(order._id)}
-                      onTracking={() => {
-                        setDrawerId(order._id);
-                        setTrackingOrderId(order._id);
-                      }}
-                      onNotify={() => {
-                        void notifyCustomer({ id: order._id, body: { type: 'confirmation' } })
-                          .unwrap()
-                          .then(() => toast.success('Confirmation resent'))
-                          .catch((error) => toast.error(getErrorMessage(error, 'Failed to resend')));
-                      }}
-                    />
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              ) : (
+                orders.map((order) => (
+                  <OrderRow
+                    key={order._id}
+                    order={order}
+                    checked={selected.includes(order._id)}
+                    highlightTracking={trackingOrderId === order._id}
+                    onToggle={() => toggleOne(order._id)}
+                    onView={() => setDrawerId(order._id)}
+                    onTracking={() => {
+                      setDrawerId(order._id);
+                      setTrackingOrderId(order._id);
+                    }}
+                    onNotify={() => {
+                      void notifyCustomer({ id: order._id, body: { type: 'confirmation' } })
+                        .unwrap()
+                        .then(() => toast.success('Confirmation email sent again'))
+                        .catch((error) => toast.error(getErrorMessage(error, 'Failed to resend')));
+                    }}
+                  />
+                ))
+              )}
+            </tbody>
+          </table>
+        </TableContainer>
       )}
 
-      <Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} />
       <OrderDrawer orderId={drawerId} onClose={() => setDrawerId(null)} />
-    </div>
-  );
-}
-
-function KpiCard({ title, value, accent }: { title: string; value: number; accent?: string }) {
-  return (
-    <div className="surface-card p-5">
-      <p className="text-sm font-medium text-slate-500">{title}</p>
-      <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
-      {accent && <p className="mt-1 text-xs font-medium text-amber-700">{accent}</p>}
     </div>
   );
 }
@@ -415,43 +493,61 @@ function OrderRow({
   onNotify: () => void;
 }) {
   const overdue = isOverdue(order);
+  const rowTint = checked
+    ? '[&>td]:!bg-accent-muted/60'
+    : highlightTracking
+      ? '[&>td]:bg-info-muted/60'
+      : overdue
+        ? '[&>td]:bg-warning-muted/50'
+        : '';
   return (
-    <tr className={`border-t border-slate-100 ${overdue ? 'bg-amber-50/70' : ''} ${highlightTracking ? 'bg-sky-50' : ''}`}>
-      <td className="px-4 py-3">
-        <input type="checkbox" checked={checked} onChange={onToggle} aria-label={`Select ${order.orderNumber}`} />
+    <tr className={rowTint}>
+      <td>
+        <input type="checkbox" checked={checked} onChange={onToggle} aria-label={`Select order ${order.orderNumber}`} />
       </td>
-      <td className="px-4 py-3">
-        <button type="button" className="font-medium text-slate-900 hover:underline" onClick={onView}>
-          {order.orderNumber}
+      <td className="whitespace-nowrap">
+        <button type="button" className="font-medium text-heading hover:underline" onClick={onView}>
+          #{order.orderNumber}
         </button>
-        {overdue && <p className="text-xs font-medium text-amber-700">Overdue SLA</p>}
-        {order.trackingNumber && <p className="text-xs text-slate-500">{order.trackingNumber}</p>}
+        <p className="text-xs text-muted-text">
+          <time dateTime={order.createdAt}>{dateFormat.format(new Date(order.createdAt))}</time>
+        </p>
+        {overdue && (
+          <Badge tone="warning" icon="alertTriangle" className="mt-1">
+            Overdue
+          </Badge>
+        )}
       </td>
-      <td className="px-4 py-3">
-        <p className="text-slate-900">{customerName(order)}</p>
-        <p className="text-xs text-slate-500">{customerEmail(order)}</p>
+      <td className="min-w-48">
+        <p className="font-medium text-heading">{customerName(order) || 'Guest'}</p>
+        <p className="text-xs text-muted-text">{customerEmail(order)}</p>
       </td>
-      <td className="px-4 py-3">
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${paymentBadgeClass(order.paymentStatus)}`}>
+      <td>
+        <Badge tone={paymentTone(order.paymentStatus)} dot>
           {paymentLabel(order.paymentStatus)}
-        </span>
-        <p className="mt-1 text-xs text-slate-500">{paymentMethodLabel(order.paymentMethod)}</p>
+        </Badge>
+        <p className="mt-1 text-xs text-muted-text">{paymentMethodLabel(order.paymentMethod)}</p>
       </td>
-      <td className="px-4 py-3">
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${fulfillmentBadgeClass(order)}`}>
+      <td>
+        <Badge tone={fulfillmentTone(order)} dot>
           {fulfillmentLabel(order)}
-        </span>
+        </Badge>
+        {order.trackingNumber && <p className="mt-1 font-mono text-xs text-muted-text">{order.trackingNumber}</p>}
       </td>
-      <td className="px-4 py-3 font-medium text-slate-900">{formatPrice(order.total)}</td>
-      <td className="px-4 py-3 text-slate-500">{new Date(order.createdAt).toLocaleDateString()}</td>
-      <td className="px-4 py-3">
-        <ActionDropdown
-          items={[
-            { label: 'View details', onClick: onView },
-            { label: 'Update tracking', onClick: onTracking },
-            { label: 'Resend confirmation', onClick: onNotify },
-          ]}
-        />
+      <td className="whitespace-nowrap text-right font-medium tabular-nums text-heading">{formatPrice(order.total)}</td>
+      <td>
+        <div className="flex items-center justify-end gap-0.5">
+          <IconButton icon="eye" size="sm" label={`Open order ${order.orderNumber}`} onClick={onView} />
+          <ActionDropdown
+            iconOnly
+            label={`More actions for order ${order.orderNumber}`}
+            items={[
+              { label: 'View details', icon: 'eye', onClick: onView },
+              { label: 'Update tracking', icon: 'truck', onClick: onTracking },
+              { label: 'Resend confirmation', icon: 'mail', onClick: onNotify },
+            ]}
+          />
+        </div>
       </td>
     </tr>
   );

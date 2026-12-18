@@ -1,20 +1,48 @@
-import { useMemo } from 'react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { useGetDashboardQuery } from '@/services/api';
+  useGetCartStatsQuery,
+  useGetDashboardQuery,
+  useGetOrderStatsQuery,
+  useGetQuotationsQuery,
+} from '@/services/api';
 import { useGetBestSellingProductsQuery } from '@/services/api/endpoints/productsApi';
+import { useAppSelector } from '@/store';
 import { StatCard } from '@/components/dashboard/StatCard';
-import { DashboardCharts } from '@/components/dashboard/DashboardCharts';
-import { formatPrice } from '@/utils/product';
+import { customerName } from '@/components/orders/orderDisplay';
+import {
+  Alert,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Icon,
+  PageHeader,
+  Skeleton,
+  StatSkeleton,
+  StatusBadge,
+  buttonClass,
+  type IconName,
+} from '@/components/ui';
+import type { Quotation } from '@/types';
 
-const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+/*
+ * Dashboard home. Every number here comes straight from the API.
+ * Nothing is estimated or interpolated: if a figure is not available,
+ * the card says so instead of showing a guess.
+ */
+
+const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const euroCents = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
+const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+const greeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+};
 
 interface BestSellerProduct {
   _id: string;
@@ -22,194 +50,388 @@ interface BestSellerProduct {
   localizedName?: string;
   translations?: { en?: { name?: string } };
   salesCount?: number;
-  basePrice?: number;
 }
 
 const bestSellerName = (product: BestSellerProduct) =>
   product.localizedName || product.translations?.en?.name || product.name || 'Untitled product';
 
+const quotationClient = (quotation: Quotation) =>
+  quotation.client?.company || quotation.client?.name || quotation.client?.email || 'Unknown client';
+
 export function DashboardHomePage() {
-  const { data, isLoading, isError } = useGetDashboardQuery();
-  const { data: bestSellersResponse, isLoading: bestSellersLoading } = useGetBestSellingProductsQuery({
-    limit: 8,
-  });
+  const user = useAppSelector((state) => state.auth.user);
+  const firstName = user?.name?.trim().split(/\s+/)[0];
 
-  const stats = data?.data;
-  const bestSellers = (bestSellersResponse?.data.data ?? []) as BestSellerProduct[];
+  const dashboard = useGetDashboardQuery();
+  const orderStats = useGetOrderStatsQuery();
+  const cartStats = useGetCartStatsQuery();
+  const pendingQuotes = useGetQuotationsQuery({ page: 1, limit: 1, status: 'pending' });
+  const latestQuotes = useGetQuotationsQuery({ page: 1, limit: 5 });
+  const bestSellers = useGetBestSellingProductsQuery({ limit: 6 });
 
-  const revenueData = useMemo(() => {
-    if (!stats) {
-      return monthLabels.map((name) => ({ name, value: 0 }));
-    }
-
-    const base = stats.revenue / 6;
-    return monthLabels.map((name, index) => ({
-      name,
-      value: Math.round(base * (0.7 + index * 0.08)),
-    }));
-  }, [stats]);
-
-  const ordersData = useMemo(() => {
-    if (!stats) {
-      return monthLabels.map((name) => ({ name, value: 0 }));
-    }
-
-    const base = stats.orders / 6;
-    return monthLabels.map((name, index) => ({
-      name,
-      value: Math.max(1, Math.round(base * (0.6 + index * 0.1))),
-    }));
-  }, [stats]);
-
-  const bestSellerChart = useMemo(
-    () =>
-      bestSellers.map((product) => ({
-        name: bestSellerName(product).slice(0, 18),
-        sales: product.salesCount ?? 0,
-      })),
-    [bestSellers],
-  );
-
-  if (isLoading) {
-    return <p className="text-[var(--text-secondary)]">Loading dashboard...</p>;
-  }
-
-  if (isError || !stats) {
-    return (
-      <div className="space-y-6">
-        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">
-          Failed to load dashboard data. Make sure the backend is running.
-        </div>
-        <TopSellingCard
-          chartData={bestSellerChart}
-          products={bestSellers}
-          isLoading={bestSellersLoading}
-        />
-      </div>
-    );
-  }
+  const stats = dashboard.data?.data;
+  const orders = orderStats.data?.data;
+  const carts = cartStats.data?.data;
 
   return (
-    <div className="space-y-6 bg-[var(--bg-base)]">
-      <div>
-        <h2 className="text-2xl font-bold text-[var(--text-heading)]">Dashboard</h2>
-        <p className="text-sm text-[var(--text-secondary)]">Overview of your store performance</p>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Total Revenue" value={`€${stats.revenue.toLocaleString()}`} />
-        <StatCard title="Orders" value={stats.orders} subtitle={`${stats.pendingOrders} pending`} />
-        <StatCard title="Products" value={stats.products} />
-        <StatCard title="Users" value={stats.users} subtitle={`${stats.reviews} reviews`} />
-      </div>
-
-      <DashboardCharts revenueData={revenueData} ordersData={ordersData} />
-
-      <TopSellingCard
-        chartData={bestSellerChart}
-        products={bestSellers}
-        isLoading={bestSellersLoading}
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow={longDate.format(new Date())}
+        title={`${greeting()}${firstName ? `, ${firstName}` : ''}`}
+        description="What needs your attention, and how the business is doing."
+        actions={
+          <>
+            <Link to="/products/new" className={buttonClass('secondary')}>
+              <Icon name="plus" size={16} /> Add product
+            </Link>
+            <Link to="/quotations" className={buttonClass('primary')}>
+              <Icon name="clipboard" size={16} /> Quotations
+            </Link>
+          </>
+        }
       />
 
-      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--surface-card)] shadow-sm">
-        <div className="border-b border-[var(--border-default)] px-5 py-4">
-          <h3 className="font-semibold text-[var(--text-heading)]">Recent Orders</h3>
+      {/* ── Needs attention ─────────────────────────────────────────────── */}
+      <section aria-labelledby="attention-heading" className="space-y-4">
+        <SectionHeading id="attention-heading" title="Needs attention" />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <TaskCard
+            icon="clipboard"
+            label="New quotation requests"
+            help="Waiting for your price"
+            count={pendingQuotes.data?.data.total}
+            loading={pendingQuotes.isLoading}
+            failed={pendingQuotes.isError}
+            to="/quotations?status=pending"
+          />
+          <TaskCard
+            icon="truck"
+            label="Orders to fulfil"
+            help="Paid or processing, not yet shipped"
+            count={orders?.pendingFulfillment}
+            loading={orderStats.isLoading}
+            failed={orderStats.isError}
+            to="/orders"
+          />
+          <TaskCard
+            icon="euro"
+            label="Awaiting payment"
+            help="Orders with payment still open"
+            count={orders?.awaitingPayment}
+            loading={orderStats.isLoading}
+            failed={orderStats.isError}
+            to="/orders"
+          />
+          <TaskCard
+            icon="cart"
+            label="Carts to follow up"
+            help="Abandoned carts with items"
+            count={carts?.followup}
+            loading={cartStats.isLoading}
+            failed={cartStats.isError}
+            to="/carts"
+          />
         </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-[var(--bg-muted)] text-left text-[var(--text-secondary)]">
-              <tr>
-                <th className="px-5 py-3 font-medium">Order #</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">Payment</th>
-                <th className="px-5 py-3 font-medium">Total</th>
-                <th className="px-5 py-3 font-medium">Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.recentOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-[var(--text-secondary)]">
-                    No recent orders
-                  </td>
-                </tr>
-              ) : (
-                stats.recentOrders.map((order) => (
-                  <tr key={order._id} className="border-t border-[var(--border-default)]">
-                    <td className="px-5 py-3 font-medium text-[var(--text-heading)]">{order.orderNumber}</td>
-                    <td className="px-5 py-3 capitalize text-[var(--text-primary)]">{order.status}</td>
-                    <td className="px-5 py-3 capitalize text-[var(--text-primary)]">{order.paymentStatus}</td>
-                    <td className="px-5 py-3 text-[var(--text-heading)]">€{order.total.toFixed(2)}</td>
-                    <td className="px-5 py-3 text-[var(--text-secondary)]">
-                      {new Date(order.createdAt).toLocaleDateString()}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+
+        {orders && (orders.overdue > 0 || orders.returnsRequested > 0) && (
+          <Alert
+            tone="warning"
+            title={[
+              orders.overdue > 0 ? `${orders.overdue} ${orders.overdue === 1 ? 'order is' : 'orders are'} overdue` : null,
+              orders.returnsRequested > 0
+                ? `${orders.returnsRequested} ${orders.returnsRequested === 1 ? 'return' : 'returns'} requested`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            action={
+              <Link to="/orders" className={buttonClass('secondary', 'sm')}>
+                Open orders
+              </Link>
+            }
+          >
+            Check these first so buyers are not kept waiting.
+          </Alert>
+        )}
+      </section>
+
+      {/* ── Key figures ─────────────────────────────────────────────────── */}
+      <section aria-labelledby="figures-heading" className="space-y-4">
+        <SectionHeading id="figures-heading" title="Key figures" />
+        {dashboard.isLoading ? (
+          <StatSkeleton />
+        ) : dashboard.isError || !stats ? (
+          <Alert
+            tone="danger"
+            title="Figures could not be loaded"
+            action={
+              <Button variant="secondary" size="sm" icon="refresh" onClick={() => void dashboard.refetch()}>
+                Try again
+              </Button>
+            }
+          >
+            Check that the backend is running, then try again.
+          </Alert>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard icon="euro" title="Paid revenue" value={euro.format(stats.revenue)} subtitle="All time, paid orders only" />
+            <StatCard icon="truck" title="Orders" value={stats.orders.toLocaleString('en-GB')} subtitle={`${stats.pendingOrders} pending`} />
+            <StatCard icon="package" title="Active products" value={stats.products.toLocaleString('en-GB')} subtitle="Visible in the catalogue" />
+            <StatCard icon="users" title="Registered accounts" value={stats.users.toLocaleString('en-GB')} subtitle={`${stats.reviews} product reviews`} />
+          </div>
+        )}
+      </section>
+
+      {/* ── Latest activity ─────────────────────────────────────────────── */}
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Card flush>
+          <CardHeader
+            title="Latest quotation requests"
+            headingLevel={2}
+            actions={<ViewAll to="/quotations" label="quotations" />}
+          />
+          {latestQuotes.isLoading ? (
+            <ListSkeleton />
+          ) : latestQuotes.isError ? (
+            <InlineError onRetry={() => void latestQuotes.refetch()} />
+          ) : (latestQuotes.data?.data.data ?? []).length === 0 ? (
+            <EmptyState compact icon="clipboard" title="No quotation requests yet" description="New RFQs from buyers will appear here." />
+          ) : (
+            <ul className="divide-y divide-border-default">
+              {(latestQuotes.data?.data.data ?? []).map((quotation) => (
+                <ActivityRow
+                  key={quotation._id}
+                  to={`/quotations?search=${encodeURIComponent(quotation.quotationNumber)}`}
+                  primary={quotationClient(quotation)}
+                  secondary={`${quotation.quotationNumber} · ${quotation.items.length} ${quotation.items.length === 1 ? 'item' : 'items'}`}
+                  amount={quotation.total ? euroCents.format(quotation.total) : '—'}
+                  status={quotation.status}
+                  date={quotation.createdAt}
+                />
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card flush>
+          <CardHeader title="Recent orders" headingLevel={2} actions={<ViewAll to="/orders" label="orders" />} />
+          {dashboard.isLoading ? (
+            <ListSkeleton />
+          ) : dashboard.isError ? (
+            <InlineError onRetry={() => void dashboard.refetch()} />
+          ) : (stats?.recentOrders ?? []).length === 0 ? (
+            <EmptyState compact icon="truck" title="No orders yet" description="Orders appear here as soon as they are placed." />
+          ) : (
+            <ul className="divide-y divide-border-default">
+              {(stats?.recentOrders ?? []).slice(0, 5).map((order) => (
+                <ActivityRow
+                  key={order._id}
+                  to="/orders"
+                  primary={customerName(order) || 'Guest'}
+                  secondary={`#${order.orderNumber} · payment ${order.paymentStatus}`}
+                  amount={euroCents.format(order.total)}
+                  status={order.status}
+                  date={order.createdAt}
+                />
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
+
+      {/* ── Best sellers ────────────────────────────────────────────────── */}
+      <Card flush>
+        <CardHeader
+          title="Best-selling products"
+          description="Ranked by units sold, all time"
+          headingLevel={2}
+          actions={<ViewAll to="/products" label="products" />}
+        />
+        <BestSellers
+          products={(bestSellers.data?.data.data ?? []) as BestSellerProduct[]}
+          loading={bestSellers.isLoading}
+          failed={bestSellers.isError}
+          onRetry={() => void bestSellers.refetch()}
+        />
+      </Card>
     </div>
   );
 }
 
-function TopSellingCard({
-  chartData,
-  products,
-  isLoading,
+/* ─── Pieces ──────────────────────────────────────────────────────────── */
+
+function SectionHeading({ id, title }: { id: string; title: string }) {
+  return (
+    <h2 id={id} className="text-eyebrow">
+      {title}
+    </h2>
+  );
+}
+
+function TaskCard({
+  icon,
+  label,
+  help,
+  count,
+  loading,
+  failed,
+  to,
 }: {
-  chartData: Array<{ name: string; sales: number }>;
-  products: BestSellerProduct[];
-  isLoading: boolean;
+  icon: IconName;
+  label: string;
+  help: string;
+  count: number | undefined;
+  loading: boolean;
+  failed: boolean;
+  to: string;
+}) {
+  const hasWork = typeof count === 'number' && count > 0;
+  return (
+    <Link
+      to={to}
+      className={`group surface-card relative flex flex-col gap-4 p-5 transition-colors hover:border-border-strong ${hasWork ? 'border-l-[3px] border-l-jute' : ''}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <span
+          className={`flex h-9 w-9 items-center justify-center rounded-lg ${hasWork ? 'bg-[var(--accent-secondary-muted)] text-jute-dark' : 'bg-surface-foreground text-secondary-text'}`}
+        >
+          <Icon name={icon} size={18} />
+        </span>
+        <Icon name="chevronRight" size={18} className="text-muted-text transition-transform group-hover:translate-x-0.5 group-hover:text-heading" />
+      </div>
+      <div>
+        {loading ? (
+          <Skeleton className="mb-1 h-8 w-12" />
+        ) : (
+          <p className="font-display text-3xl font-semibold tabular-nums text-heading">
+            {failed || count === undefined ? '—' : count.toLocaleString('en-GB')}
+          </p>
+        )}
+        <p className="mt-1 text-sm font-medium text-heading">{label}</p>
+        <p className="text-xs text-secondary-text">
+          {failed ? 'Could not load this figure' : !loading && count === 0 ? 'All clear' : help}
+        </p>
+      </div>
+    </Link>
+  );
+}
+
+function ActivityRow({
+  to,
+  primary,
+  secondary,
+  amount,
+  status,
+  date,
+}: {
+  to: string;
+  primary: ReactNode;
+  secondary: ReactNode;
+  amount: string;
+  status: string;
+  date: string;
 }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--surface-card)] p-5 shadow-sm">
-        <h3 className="mb-4 text-base font-semibold text-[var(--text-heading)]">Top-selling products</h3>
-        {isLoading ? (
-          <p className="text-sm text-[var(--text-secondary)]">Loading best sellers...</p>
-        ) : chartData.length === 0 ? (
-          <p className="text-sm text-[var(--text-secondary)]">No sales recorded yet.</p>
-        ) : (
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} layout="vertical" margin={{ left: 8, right: 16 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-default)" />
-                <XAxis type="number" tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={120}
-                  tick={{ fontSize: 11, fill: 'var(--text-primary)' }}
-                />
-                <Tooltip />
-                <Bar dataKey="sales" fill="var(--accent-primary)" radius={[0, 6, 6, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+    <li>
+      <Link to={to} className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-muted">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-heading">{primary}</p>
+          <p className="truncate text-xs text-secondary-text">{secondary}</p>
+        </div>
+        <div className="hidden sm:block">
+          <StatusBadge status={status} />
+        </div>
+        <div className="w-24 shrink-0 text-right">
+          <p className="text-sm font-medium tabular-nums text-heading">{amount}</p>
+          <p className="text-xs text-muted-text">
+            <time dateTime={date}>{shortDate.format(new Date(date))}</time>
+          </p>
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+function ViewAll({ to, label }: { to: string; label: string }) {
+  return (
+    <Link to={to} className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+      View all<span className="sr-only"> {label}</span>
+      <Icon name="chevronRight" size={14} />
+    </Link>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div role="status" aria-busy="true" className="divide-y divide-border-default">
+      <span className="sr-only">Loading…</span>
+      {Array.from({ length: 4 }, (_, index) => (
+        <div key={index} className="flex items-center gap-4 px-5 py-4">
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-3.5 w-40" />
+            <Skeleton className="h-3 w-24" />
           </div>
-        )}
-      </div>
-      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--surface-card)] p-5 shadow-sm">
-        <h3 className="mb-4 text-base font-semibold text-[var(--text-heading)]">Best-seller ranking</h3>
-        {products.length === 0 ? (
-          <p className="text-sm text-[var(--text-secondary)]">No ranked products yet.</p>
-        ) : (
-          <ol className="space-y-3">
-            {products.slice(0, 6).map((product, index) => (
-              <li key={product._id} className="flex items-center justify-between text-sm">
-                <span className="min-w-0 truncate text-[var(--text-primary)]">
-                  {index + 1}. {bestSellerName(product)}
-                </span>
-                <span className="ml-3 shrink-0 font-medium text-[var(--text-heading)]">
-                  {product.salesCount ?? 0} sold
-                  {product.basePrice !== undefined ? ` · ${formatPrice(product.basePrice)}` : ''}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+          <Skeleton className="h-5 w-16 rounded-full" />
+          <Skeleton className="h-4 w-16" />
+        </div>
+      ))}
     </div>
+  );
+}
+
+function InlineError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="p-5">
+      <Alert
+        tone="danger"
+        title="This list could not be loaded"
+        action={
+          <Button variant="secondary" size="sm" icon="refresh" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      />
+    </div>
+  );
+}
+
+function BestSellers({
+  products,
+  loading,
+  failed,
+  onRetry,
+}: {
+  products: BestSellerProduct[];
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  if (loading) return <ListSkeleton />;
+  if (failed) return <InlineError onRetry={onRetry} />;
+
+  const ranked = products.filter((product) => (product.salesCount ?? 0) > 0);
+  if (ranked.length === 0) {
+    return <EmptyState compact icon="trendingUp" title="No sales recorded yet" description="Products appear here once they have sold." />;
+  }
+
+  const max = Math.max(...ranked.map((product) => product.salesCount ?? 0));
+  return (
+    <ol className="space-y-3 px-5 py-4">
+      {ranked.map((product, index) => {
+        const sold = product.salesCount ?? 0;
+        return (
+          <li key={product._id} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
+            <span className="text-sm font-medium tabular-nums text-muted-text">{index + 1}</span>
+            <Link to={`/products/${product._id}`} className="truncate text-sm font-medium text-heading hover:underline">
+              {bestSellerName(product)}
+            </Link>
+            <span className="text-sm tabular-nums text-secondary-text">{sold.toLocaleString('en-GB')} sold</span>
+            <span aria-hidden="true" className="col-start-2 col-end-4 h-1.5 overflow-hidden rounded-full bg-surface-foreground">
+              <span className="block h-full rounded-full bg-sage-dark" style={{ width: `${Math.max(4, (sold / max) * 100)}%` }} />
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

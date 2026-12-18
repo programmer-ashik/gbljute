@@ -6,8 +6,9 @@ import {
 } from "@reduxjs/toolkit/query/react";
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { API_BASE_URL } from "@/utils";
-import { clearAuthTokens, getAccessToken } from "@/utils/storage";
-import { logout } from "@/store/authSlice";
+import { getAccessToken } from "@/utils/storage";
+import { logout, tokenRefreshed } from "@/store/authSlice";
+import { refreshSession } from "@/services/session";
 
 interface AuthSliceState {
   accessToken: string | null;
@@ -29,6 +30,8 @@ const rawBaseQuery = fetchBaseQuery({
     }
 
     headers.set("Accept", "application/json");
+    // Marks requests as coming from our own app (checked by the server's CSRF guard).
+    headers.set("X-Requested-With", "fetch");
     return headers;
   },
 });
@@ -38,11 +41,20 @@ const baseQueryWithReauth: BaseQueryFn<
   unknown,
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
-  const result = await rawBaseQuery(args, api, extraOptions);
+  let result = await rawBaseQuery(args, api, extraOptions);
+  const url = typeof args === "string" ? args : args.url;
+  const isAuthCall = /\/users\/(login|refresh|logout)$/.test(url);
 
-  if (result.error?.status === 401) {
-    clearAuthTokens();
-    api.dispatch(logout());
+  if (result.error?.status === 401 && !isAuthCall) {
+    // The access token expired: get a new one from the refresh cookie and retry once.
+    const token = await refreshSession();
+    if (token) {
+      api.dispatch(tokenRefreshed(token));
+      result = await rawBaseQuery(args, api, extraOptions);
+      if (result.error?.status === 401) api.dispatch(logout());
+    } else {
+      api.dispatch(logout());
+    }
   }
 
   return result;

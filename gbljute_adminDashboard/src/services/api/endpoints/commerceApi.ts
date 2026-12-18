@@ -30,6 +30,13 @@ export const commerceApi = apiSlice.injectEndpoints({
       query: (body) => ({ url: '/settings/business', method: 'PATCH', body }),
       invalidatesTags: ['AppSettings'],
     }),
+    updatePricing: builder.mutation<
+      ApiSuccessResponse<AppSettings>,
+      { visibility: 'approved' | 'public' }
+    >({
+      query: (body) => ({ url: '/settings/pricing', method: 'PATCH', body }),
+      invalidatesTags: ['AppSettings'],
+    }),
     updateContainerSettings: builder.mutation<
       ApiSuccessResponse<AppSettings>,
       Partial<AppSettings['container']>
@@ -180,6 +187,7 @@ export const {
   useUpdateCataloguePdfTemplateMutation,
   useLazyGetNextItemCodeQuery,
   useUpdateBusinessModeMutation,
+  useUpdatePricingMutation,
   useUpdateContainerSettingsMutation,
   useUpdateQuotationSettingsMutation,
   useUpdateImportLiteSettingsMutation,
