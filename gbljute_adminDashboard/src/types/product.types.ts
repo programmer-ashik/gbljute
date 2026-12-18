@@ -101,6 +101,7 @@ export interface Product {
   isCustomizable?: boolean;
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
+  setContents?: SetContents | null;
   cbmPerUnit?: number;
   dimensions?: string;
   widthCm?: number;
@@ -189,6 +190,7 @@ export interface CreateProductRequest {
   isCustomizable?: boolean;
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
+  setContents?: SetContents | null;
   cbmPerUnit?: number;
   dimensions?: string;
   widthCm?: number;
@@ -253,3 +255,22 @@ export interface CreateProductRequest {
 }
 
 export interface UpdateProductRequest extends Partial<CreateProductRequest> {}
+
+export type SetPieceName = 'large' | 'medium' | 'small' | 'extraSmall' | 'piece' | 'custom';
+
+/** One kind of piece in a set: name, how many, size (cm) and optional weight (kg). */
+export interface SetPiece {
+  name: SetPieceName;
+  label?: string;
+  quantity: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weightKg?: number;
+}
+
+/** What one set contains; prices, MOQ and cartons stay per set. */
+export interface SetContents {
+  nested: boolean;
+  pieces: SetPiece[];
+}

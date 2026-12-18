@@ -145,6 +145,8 @@ export interface Product {
   itemCode?: string;
   isCustomizable?: boolean;
   unitType?: 'piece' | 'set' | 'dozen';
+  /** What one set contains (only when unitType is 'set'). */
+  setContents?: SetContents | null;
   cbmPerUnit?: number;
   dimensions?: string;
   widthCm?: number;
@@ -616,6 +618,8 @@ export interface QuoteDraftItem {
   name: string;
   names?: Partial<Record<Language, string>>;
   variant?: QuoteDraftVariant;
+  /** Copy of the product's set contents when it is sold as a set. */
+  setContents?: SetContents;
   itemCode?: string;
   quantity: number;
   unitType: UnitType;
@@ -628,4 +632,22 @@ export interface QuoteDraftItem {
   unitsPerBox?: number;
   cartonWeightKg?: number;
   minimumOrderQty?: number;
+}
+
+export type SetPieceName = 'large' | 'medium' | 'small' | 'extraSmall' | 'piece' | 'custom';
+
+export interface SetPiece {
+  name: SetPieceName;
+  /** Admin's own wording when name is 'custom'. */
+  label?: string;
+  quantity: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weightKg?: number;
+}
+
+export interface SetContents {
+  nested: boolean;
+  pieces: SetPiece[];
 }

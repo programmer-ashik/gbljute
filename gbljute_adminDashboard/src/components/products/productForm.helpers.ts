@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CreateProductRequest, Product, ProductSize } from '@/types';
+import type { CreateProductRequest, Product, ProductSize, SetContents } from '@/types';
 import { productImageSrc, refId } from '@/utils/product';
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Select a valid category');
@@ -78,6 +78,27 @@ export const customizationSideRowSchema = z.object({
   extraPrice: z.coerce.number().min(0),
 });
 
+export const SET_PIECE_NAME_OPTIONS = [
+  { value: 'large', label: 'Large' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'small', label: 'Small' },
+  { value: 'extraSmall', label: 'Extra small' },
+  { value: 'piece', label: 'Piece' },
+  { value: 'custom', label: 'Own name…' },
+] as const;
+
+export const setPieceRowSchema = z.object({
+  name: z.enum(['large', 'medium', 'small', 'extraSmall', 'piece', 'custom']),
+  label: z.string().max(60).optional(),
+  quantity: z.coerce.number().int().min(1, 'At least 1').max(100),
+  widthCm: z.coerce.number().min(0),
+  heightCm: z.coerce.number().min(0),
+  depthCm: z.coerce.number().min(0),
+  weightKg: z.coerce.number().min(0),
+});
+
+export const emptySetPieceRow = { name: 'piece' as const, label: '', quantity: 1, widthCm: 0, heightCm: 0, depthCm: 0, weightKg: 0 };
+
 export const productFormSchema = z
   .object({
     titleEn: z.string().min(2, 'English name must be at least 2 characters'),
@@ -126,6 +147,8 @@ export const productFormSchema = z
     boxWidth: z.coerce.number().min(0),
     boxHeight: z.coerce.number().min(0),
     unitType: z.enum(['piece', 'set', 'dozen']),
+    setNested: z.boolean(),
+    setPieces: z.array(setPieceRowSchema),
     isB2B: z.boolean(),
     isB2C: z.boolean(),
     minimumOrderQty: z.coerce.number().int().min(1),
@@ -135,6 +158,22 @@ export const productFormSchema = z
     customizationSides: z.array(customizationSideRowSchema).min(1),
   })
   .superRefine((values, ctx) => {
+    if (values.unitType === 'set') {
+      const total = values.setPieces.reduce((sum, piece) => sum + (Number(piece.quantity) || 0), 0);
+      if (total < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'A set holds at least 2 pieces: add the pieces it contains',
+          path: ['setPieces'],
+        });
+      }
+      values.setPieces.forEach((piece, index) => {
+        if (piece.name === 'custom' && !piece.label?.trim()) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Name this piece', path: ['setPieces', index, 'label'] });
+        }
+      });
+    }
+
     if (values.variants.length === 0 && !values.sku?.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -192,10 +231,11 @@ export const emptyVariantRow = {
   price: 0,
   sku: '',
   weight: 170,
-  widthCm: 40,
-  heightCm: 58,
-  depthCm: 20,
-  dimensions: '40x58x20cm',
+  // No pre-filled size: the storefront must only show sizes the admin really entered.
+  widthCm: 0,
+  heightCm: 0,
+  depthCm: 0,
+  dimensions: '',
   isPrimary: false,
   imagesText: '',
   titleEn: '',
@@ -267,6 +307,8 @@ export const defaultProductFormValues: ProductFormValues = {
   boxWidth: 0,
   boxHeight: 0,
   unitType: 'piece',
+  setNested: false,
+  setPieces: [],
   isB2B: true,
   isB2C: true,
   minimumOrderQty: 1,
@@ -375,6 +417,16 @@ export function productToFormValues(product: Product): ProductFormValues {
     boxWidth: product.boxSize?.width ?? 0,
     boxHeight: product.boxSize?.height ?? 0,
     unitType: product.unitType ?? 'piece',
+    setNested: product.setContents?.nested ?? false,
+    setPieces: (product.setContents?.pieces ?? []).map((piece) => ({
+      name: piece.name,
+      label: piece.label ?? '',
+      quantity: piece.quantity,
+      widthCm: piece.widthCm ?? 0,
+      heightCm: piece.heightCm ?? 0,
+      depthCm: piece.depthCm ?? 0,
+      weightKg: piece.weightKg ?? 0,
+    })),
     isB2B: product.isB2B ?? true,
     isB2C: product.isB2C ?? true,
     minimumOrderQty: product.minimumOrderQty ?? product.customization?.moq ?? 1,
@@ -398,6 +450,20 @@ export function productToFormValues(product: Product): ProductFormValues {
       : defaultCustomizationSides,
   };
 }
+
+/** Empty sizes (0) are left out, so the storefront only shows what the admin entered. */
+const setContentsPayload = (values: ProductFormValues): SetContents => ({
+  nested: values.setNested,
+  pieces: values.setPieces.map((piece) => ({
+    name: piece.name,
+    label: piece.name === 'custom' ? piece.label?.trim() || undefined : undefined,
+    quantity: piece.quantity,
+    widthCm: piece.widthCm || undefined,
+    heightCm: piece.heightCm || undefined,
+    depthCm: piece.depthCm || undefined,
+    weightKg: piece.weightKg || undefined,
+  })),
+});
 
 export function formValuesToPayload(
   values: ProductFormValues,
@@ -467,6 +533,7 @@ export function formValuesToPayload(
     itemCode: values.autoItemCode ? undefined : values.itemCode?.trim() || undefined,
     isCustomizable: values.customizationEnabled,
     unitType: values.unitType,
+    setContents: values.unitType === 'set' ? setContentsPayload(values) : null,
     boxSize: {
       length: values.boxLength,
       width: values.boxWidth,

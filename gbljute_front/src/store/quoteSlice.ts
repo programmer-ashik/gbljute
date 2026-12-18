@@ -86,11 +86,13 @@ const quoteSlice = createSlice({
         quantity?: number;
         unitType?: QuoteDraftItem['unitType'];
         names?: Partial<Record<Language, string>>;
+        setContents?: QuoteDraftItem['setContents'];
       }>,
     ) => {
       const item = state.items.find((entry) => quoteLineKey(entry) === action.payload.key);
       if (!item) return;
       if (action.payload.names) item.names = { ...item.names, ...action.payload.names };
+      if (action.payload.setContents) item.setContents = action.payload.setContents;
       if (action.payload.quantity != null) item.quantity = Math.max(1, action.payload.quantity);
       if (action.payload.unitType) item.unitType = action.payload.unitType;
       write(state.items);

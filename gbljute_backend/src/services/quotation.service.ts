@@ -12,6 +12,7 @@ import { productQuoteSnapshot } from "../utils/product-quote.js";
 import { defaultQuotationPdfTemplate } from "../models/settings.model.js";
 import { env } from "../config/env.js";
 import { buildQuotationPdf } from "./quotation-pdf.service.js";
+import { setContentsSummary } from "../utils/set-contents.js";
 import { emailService } from "./email.service.js";
 import { randomUUID } from "node:crypto";
 import { normalizeCustomSpec, type CustomSpecInput } from "../utils/customization.js";
@@ -194,6 +195,7 @@ export class QuotationService {
         cbmPerUnit,
         lineCbm,
         notes: row.notes,
+        setSummary: product.unitType === "set" ? setContentsSummary(product.setContents) || undefined : undefined,
         variant: row.variant || custom?.branded
           ? {
               ...row.variant,

@@ -45,6 +45,8 @@ export interface IQuotationItem {
   notes?: string;
   /** Product configuration (variant and customization) the buyer chose. */
   variant?: IQuotationItemVariant;
+  /** Set contents at the time of the quotation, e.g. "Set of 3: 1 × Large 40 × 40 × 35 cm, …". */
+  setSummary?: string;
   customDesign?: {
     template?: mongoose.Types.ObjectId;
     previewUrl?: string;
@@ -131,6 +133,7 @@ const itemSchema = new Schema<IQuotationItem>(
     cbmPerUnit: { type: Number, default: 0, min: 0 },
     lineCbm: { type: Number, default: 0, min: 0 },
     notes: { type: String, trim: true },
+    setSummary: { type: String, trim: true },
     variant: {
       type: new Schema<IQuotationItemVariant>(
         {

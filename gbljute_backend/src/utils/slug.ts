@@ -10,14 +10,6 @@ export const slugify = (value: string): string =>
     .replace(/(^-|-$)/g, "")
     .slice(0, 200);
 
-export const SIZE_SLUG_DIMENSIONS: Record<string, string> = {
-  S: "30x40 cm",
-  M: "35x48 cm",
-  L: "40x58 cm",
-  XL: "45x65 cm",
-  ONE: "34x60 cm",
-};
-
 export const RESERVED_PRODUCT_SLUGS = new Set([
   "products",
   "product",
@@ -57,9 +49,8 @@ export const variantDimensionSlug = (input?: {
     const depth = input.depthCm ? `x${input.depthCm}` : "";
     return hyphenateCm(`${input.widthCm}x${input.heightCm}${depth} cm`);
   }
-  if (input?.size && SIZE_SLUG_DIMENSIONS[input.size]) {
-    return hyphenateCm(SIZE_SLUG_DIMENSIONS[input.size]);
-  }
+  // No fallback from the size code (S, M, L…): an invented size such as
+  // "34x60 cm" would be saved and shown to buyers as real product data.
   return "";
 };
 

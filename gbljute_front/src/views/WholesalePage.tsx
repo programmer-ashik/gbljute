@@ -20,6 +20,7 @@ import { WholesaleCalculator } from '@/components/wholesale/WholesaleCalculator'
 import { MotionListbox } from '@/components/ui/MotionListbox';
 import { lineCbm } from '@/utils/cbm';
 import { getProductTitle } from '@/utils/productDisplay';
+import { setSummary } from '@/utils/productSet';
 import {
   namesForAllLanguages,
   quotationVariant,
@@ -151,6 +152,8 @@ function WholesaleForm({ language }: { language: Language }) {
             updateQuoteItem({
               key: quoteLineKey(item),
               names: namesForAllLanguages((lang) => getProductTitle(data, lang)),
+              setContents:
+                data.unitType === 'set' && data.setContents?.pieces?.length ? data.setContents : undefined,
             }),
           );
         })
@@ -396,6 +399,9 @@ function WholesaleForm({ language }: { language: Language }) {
                   {item.variant ? (
                     <p className="text-xs text-ink">{quoteVariantLabel(item, language)}</p>
                   ) : null}
+                  {item.setContents ? (
+                    <p className="text-xs text-ink">{setSummary(item.setContents, language)}</p>
+                  ) : null}
                   <p className="text-xs text-ink-muted">
                     {copy.quote.itemCode}: {item.itemCode || '—'} · {copy.quote.cbm}{' '}
                     {(lineCbm(item)).toFixed(4)}
@@ -562,6 +568,7 @@ function WholesaleForm({ language }: { language: Language }) {
                     <span className="min-w-0 flex-1 truncate">
                       {quoteItemName(item, language)}
                       {item.variant ? ` · ${quoteVariantLabel(item, language)}` : ''}
+                      {item.setContents ? ` · ${setSummary(item.setContents, language)}` : ''}
                       <span className="ml-2 text-xs text-ink-muted">
                         {copy.quote.itemCode}: {item.itemCode || '—'}
                       </span>
