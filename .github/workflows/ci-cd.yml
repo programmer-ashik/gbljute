@@ -31,7 +31,9 @@ jobs:
           ssh -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'set -e
             cd /var/www/gbljute
             git fetch origin staging
-            git checkout -B staging origin/staging
+            # Next.js rewrites tracked generated files such as next-env.d.ts during builds.
+            # This deploy directory is disposable; always start from the fetched commit.
+            git checkout -f -B staging origin/staging
             git reset --hard origin/staging
 
             # 1. Backend (port 5003) - keep devDeps for tsc, then build
