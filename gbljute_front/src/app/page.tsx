@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { HomePage } from '@/views/HomePage';
 import { fetchBestSellers } from '@/lib/catalog';
 import { fetchCmsContent } from '@/lib/cms';
+import { fetchHomeFamilies } from '@/lib/homeFamilies';
 import { getRequestLanguage } from '@/lib/language';
 import { JsonLd, organizationJsonLd } from '@/lib/json-ld';
 import { t } from '@/i18n/dictionary';
@@ -29,15 +30,16 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Page() {
   const language = await getRequestLanguage();
-  const [sellers, cms] = await Promise.all([
+  const [sellers, cms, families] = await Promise.all([
     fetchBestSellers(language, 8),
     fetchCmsContent(language),
+    fetchHomeFamilies(language),
   ]);
 
   return (
     <>
       <JsonLd data={organizationJsonLd()} />
-      <HomePage sellers={sellers} cms={cms} />
+      <HomePage sellers={sellers} cms={cms} families={families} />
     </>
   );
 }

@@ -22,6 +22,17 @@ import {
 import { LOCALE_INTL } from "@/i18n/locales";
 import type { Language } from "@/types";
 import { getAccessToken } from "@/utils/storage";
+import { toast } from "react-toastify";
+import { t } from "@/i18n/dictionary";
+import { addQuoteItem, useAppDispatch, useAppSelector } from "@/store";
+import {
+  useGetAppSettingsQuery,
+  useLazyGetProductByIdQuery,
+} from "@/services/api";
+import { showQuotation } from "@/utils/commerce";
+import { productImageSrc } from "@/utils/product";
+import { getProductTitle } from "@/utils/productDisplay";
+import { quoteDraftFromProduct } from "@/utils/quoteDraft";
 import type {
   CatalogueProduct,
   CatalogueResult,
@@ -30,6 +41,10 @@ import type {
 
 const PRODUCTS_PER_PAGE_OPTIONS = [1, 2, 4] as const;
 const STAFF_PRICE_BATCH = 80;
+/** Variant titles end with their size ("… / D:72x108x2"). The size already has
+    its own Dimensions row, so the book shows the title without it. */
+const withoutSizeSuffix = (title: string) =>
+  title.replace(/\s*\/\s*D:\s*[\d.,]+(?:\s*[x×]\s*[\d.,]+)*\s*(?:cm)?\s*$/i, "");
 /* Reader layout. Pages keep the A4 ratio and never sit under the controls. */
 const A4_RATIO = 210 / 297;
 const TOOLBAR_SPACE = 64; // top icon bar (12px inset + 40px buttons) plus a gap
@@ -108,6 +123,10 @@ export type EditorialData = {
       }[];
       productsPerPage?: ProductsPerPage;
       groupVariants?: boolean;
+      /** Admin switch: show the "Add to quotation" (BOQ) button on product pages. */
+      showAddToQuote?: boolean;
+      /** Logo shown at the top left of product pages, in place of the brand name. */
+      logoImage?: string;
     };
     contactPage: {
       title: string;
@@ -245,6 +264,12 @@ export default function BookReader({
 }) {
   const router = useRouter();
   const text = (key: CatalogueCopyKey) => catalogueText(language, key);
+  const dictionary = t(language);
+  const dispatch = useAppDispatch();
+  const quoteItems = useAppSelector((state) => state.quote.items);
+  const { data: appSettings } = useGetAppSettingsQuery();
+  const [fetchProduct] = useLazyGetProductByIdQuery();
+  const [addingQuoteId, setAddingQuoteId] = useState<string | null>(null);
   const [page, setPage] = useState(Math.max(0, Math.floor(initialPage)));
   const [bookOpened, setBookOpened] = useState(initialPage > 0);
   const [soundOn, setSoundOn] = useState(true);
@@ -623,6 +648,68 @@ export default function BookReader({
     header: "",
     footer: "",
     overlays: [],
+    logoImage: "",
+  };
+  // "Add to quotation" (BOQ): shown only when the admin turned it on in the
+  // book settings and quotations are enabled for the shop. It adds the
+  // product the same way product cards do, from the full product record.
+  const canAddToQuote =
+    Boolean(config?.reader.showAddToQuote) &&
+    showQuotation(appSettings?.data);
+  const quotedIds = new Set(quoteItems.map((item) => item.productId));
+  const addToQuote = async (productId: string) => {
+    setAddingQuoteId(productId);
+    try {
+      const { data } = await fetchProduct({ id: productId, lang: language }).unwrap();
+      const title = getProductTitle(data, language);
+      dispatch(
+        addQuoteItem(
+          quoteDraftFromProduct(data, language, {
+            name: title,
+            image: productImageSrc(data.images?.[0]),
+          }),
+        ),
+      );
+      toast.success(dictionary.quote.added);
+    } catch {
+      toast.error(text("addToQuoteFailed"));
+    } finally {
+      setAddingQuoteId(null);
+    }
+  };
+  const renderQuoteButton = (item: BookItem, compactButton = false) => {
+    if (!canAddToQuote) return null;
+    const productId = item.product.id;
+    const inQuote = quotedIds.has(productId);
+    const busy = addingQuoteId === productId;
+    const baseClass = `book-accent inline-flex items-center gap-1.5 rounded-full border font-semibold uppercase tracking-wider transition ${compactButton ? "px-2 py-1 text-[8px]" : "px-3 py-1.5 text-[10px]"}`;
+    // Once added, the button leads to the quotation list instead of adding again.
+    if (inQuote)
+      return (
+        <Link
+          href='/wholesale'
+          className={`${baseClass} border-[#1f3d2b] bg-[#1f3d2b] text-white hover:bg-[#14271c]`}
+        >
+          <svg viewBox='0 0 24 24' className='h-3 w-3' fill='none' aria-hidden='true'>
+            <path d='m5 12 5 5 9-10' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round' />
+          </svg>
+          {dictionary.quote.added}
+        </Link>
+      );
+    return (
+      <button
+        type='button'
+        onClick={() => void addToQuote(productId)}
+        disabled={busy}
+        aria-busy={busy}
+        className={`${baseClass} border-[#1f3d2b] bg-[#fbf9f5] text-[#1f3d2b] hover:bg-[#1f3d2b] hover:text-white disabled:opacity-60`}
+      >
+        <svg viewBox='0 0 24 24' className='h-3 w-3' fill='none' aria-hidden='true'>
+          <path d='M12 5v14M5 12h14' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' />
+        </svg>
+        {dictionary.quote.add}
+      </button>
+    );
   };
   const decoratePage = (pageNumber: number, content: React.ReactNode) => {
     const current = editorialPages[pageNumber - 1];
@@ -919,7 +1006,9 @@ export default function BookReader({
     ];
     return {
       grouped,
-      title: grouped ? product.name : variant?.title || product.name,
+      title: grouped
+        ? product.name
+        : withoutSizeSuffix(variant?.title || product.name),
       price: !grouped && variant ? staffPrices[variant.sku] : undefined,
       images: [
         ...new Set(imageSources.filter((url): url is string => Boolean(url))),
@@ -1010,15 +1099,10 @@ export default function BookReader({
     return (
       <>
         <div className='relative my-2 min-h-0 flex-1'>
-          <div className='absolute left-0 top-2 z-10 max-w-[40%] text-[11px] uppercase leading-tight tracking-widest sm:text-base'>
-            {brandName}
-            <br />
-            {text("collection")}
-          </div>
           <Link
             href={productHref}
             aria-label={`${text("viewDetails")}: ${product.name}`}
-            className='absolute inset-y-[5%] left-[15%] right-0 block overflow-hidden'
+            className='absolute inset-x-0 inset-y-[5%] block overflow-hidden'
           >
             {images[0] ? (
               <CatalogImage
@@ -1033,7 +1117,7 @@ export default function BookReader({
             )}
           </Link>
           {product.customizable && (
-            <div className='absolute right-2 top-0 z-10 max-w-[42%] border border-[#6e563b]/50 bg-[#fbf9f5]/95 px-2 py-2 text-center text-[9px] font-semibold uppercase tracking-wider sm:text-xs'>
+            <div className='absolute right-1 top-0 z-10 max-w-[30%] border border-[#6e563b]/40 bg-[#fbf9f5]/90 px-1.5 py-0.5 text-center text-[7px] font-semibold uppercase leading-tight tracking-wide sm:text-[8px]'>
               {text("customizationAvailable")}
             </div>
           )}
@@ -1103,6 +1187,11 @@ export default function BookReader({
           )}
         </dl>
         {details.grouped && renderVariantTable(item, 6)}
+        {canAddToQuote && (
+          <div className='flex shrink-0 justify-end pt-2'>
+            {renderQuoteButton(item)}
+          </div>
+        )}
       </>
     );
   };
@@ -1131,7 +1220,7 @@ export default function BookReader({
             picture(undefined, details.title)
           )}
           {product.customizable && (
-            <span className='absolute left-0 top-0 border border-[#6e563b]/50 bg-[#fbf9f5]/95 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider'>
+            <span className='absolute left-0 top-0 max-w-[70%] border border-[#6e563b]/40 bg-[#fbf9f5]/90 px-1 py-px text-[6px] font-semibold uppercase leading-tight tracking-wide sm:text-[7px]'>
               {text("customizationAvailable")}
             </span>
           )}
@@ -1162,6 +1251,9 @@ export default function BookReader({
             </div>
           )}
           {details.grouped && renderVariantTable(item, row ? 4 : 2)}
+          {canAddToQuote && (
+            <div className='mt-1.5 shrink-0'>{renderQuoteButton(item, true)}</div>
+          )}
         </div>
       </div>
     );
@@ -1175,22 +1267,31 @@ export default function BookReader({
     const single = productsPerPage === 1;
     return (
       <article className='flex h-full min-h-0 flex-col text-[#1e1e1e]'>
-        <div className='flex shrink-0 items-start justify-between border-b border-[#6e563b]/50 pb-2 text-[10px] uppercase tracking-[0.16em]'>
-          <div>
-            <span className='block font-display text-xl font-semibold tracking-normal sm:text-2xl'>
-              {brandName}
+        <div className='flex shrink-0 items-center justify-between border-b border-[#6e563b]/50 pb-2 text-[10px] uppercase tracking-[0.16em]'>
+          {/* Admin logo when uploaded; otherwise the brand name as text. */}
+          {readerSettings.logoImage ? (
+            <CatalogImage
+              src={readerSettings.logoImage}
+              alt={brandName}
+              width={320}
+              height={80}
+              className='h-7 w-auto max-w-[55%] object-contain object-left sm:h-9'
+            />
+          ) : (
+            <div>
+              <span className='block font-display text-xl font-semibold tracking-normal sm:text-2xl'>
+                {brandName}
+              </span>
+              <span className='block text-[8px]'>
+                {text("naturalFiberSpain")}
+              </span>
+            </div>
+          )}
+          {!single && (
+            <span className='max-w-[45%] text-right'>
+              {current.category.name}
             </span>
-            <span className='block text-[8px]'>
-              {text("naturalFiberSpain")}
-            </span>
-          </div>
-          <span className='max-w-[45%] text-right'>
-            {single
-              ? first.product.itemCode ||
-                (!first.variants && first.variant?.sku) ||
-                `${pageNumber} / ${contentPageCount}`
-              : current.category.name}
-          </span>
+          )}
         </div>
         {single ? (
           renderFeature(first)
@@ -1209,7 +1310,7 @@ export default function BookReader({
           </div>
         )}
         <div className='pt-2 text-right text-[8px] tracking-widest text-[#baa997]'>
-          {pageNumber} / {contentPageCount} · {brandName}
+          {pageNumber} / {contentPageCount}
         </div>
       </article>
     );
@@ -1748,16 +1849,6 @@ export default function BookReader({
                         {decoratePage(lastPage, renderBack())}
                       </BookPage>
                     </HTMLFlipBook>
-                    {page === 0 && (
-                      <button
-                        type='button'
-                        onClick={nextPage}
-                        aria-label={text("openBookView")}
-                        className='absolute bottom-0 right-0 z-30 h-12 w-12 rounded-tl-2xl bg-[#c9b99c]/70 text-xl shadow-lg transition-transform hover:scale-110 hover:bg-[#ae9877]'
-                      >
-                        ↷
-                      </button>
-                    )}
                   </div>
               )}
               </div>

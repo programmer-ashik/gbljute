@@ -74,9 +74,9 @@ export function ProductGallery({
   }, [lightboxOpen, index, canPage]);
 
   return (
-    <div className='flex flex-col lg:h-full lg:min-h-0'>
+    <div className='flex flex-col lg:h-full lg:min-h-0 lg:flex-row lg:gap-3'>
       <div
-        className={`relative aspect-[4/5] overflow-hidden bg-sand sm:aspect-[5/6] lg:aspect-auto lg:min-h-0 lg:flex-1 ${
+        className={`relative aspect-[4/5] overflow-hidden sm:aspect-[5/6] lg:aspect-auto lg:min-h-0 lg:min-w-0 lg:flex-1 ${
           src ? "cursor-zoom-in" : ""
         }`}
         title={zoomHint}
@@ -162,7 +162,7 @@ export function ProductGallery({
       </div>
 
       {canPage ? (
-        <div className='no-scrollbar mt-3 flex shrink-0 gap-2 overflow-x-auto pb-1'>
+        <div className='no-scrollbar mt-3 flex shrink-0 gap-2 overflow-x-auto p-1 lg:order-first lg:mt-0 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden'>
           {slides.map((image, slideIndex) => {
             const thumb = productImageSrc(image);
             const active = slideIndex === index;
@@ -176,7 +176,7 @@ export function ProductGallery({
                   if (thumb) setLightboxOpen(true);
                 }}
                 aria-label={`${productName} ${slideIndex + 1}`}
-                className={`h-20 w-20 shrink-0 overflow-hidden bg-sand transition ${
+                className={`h-20 w-20 shrink-0 overflow-hidden transition ${
                   active
                     ? "ring-2 ring-ink ring-offset-2 ring-offset-canvas"
                     : "opacity-70 hover:opacity-100"

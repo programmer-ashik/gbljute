@@ -14,6 +14,8 @@ import { getProductTitle } from "@/utils/productDisplay";
 import { t } from "@/i18n/dictionary";
 import { useQuoteFromCart } from "@/hooks/useQuoteFromCart";
 import { useShopCurrency } from "@/hooks/useShopCurrency";
+import { usePriceAccess } from "@/hooks/usePriceAccess";
+import { PriceNotice } from "@/components/product/PriceNotice";
 
 export function CartPage() {
   const dispatch = useAppDispatch();
@@ -52,6 +54,10 @@ export function CartPage() {
     (sum, item) => sum + item.price * item.quantity,
     0,
   );
+  // The server leaves prices out until the buyer is approved.
+  const { canSee } = usePriceAccess();
+  const priced =
+    canSee && lines.every((item) => typeof item.price === "number" && Number.isFinite(item.price));
 
   return (
     <section className='mx-auto max-w-4xl min-h-screen px-6 py-16'>
@@ -85,10 +91,12 @@ export function CartPage() {
                 </div>
                 <div className='flex-1'>
                   <p className='font-display'>{item.name}</p>
-                  <p className='mt-1 text-sm text-ink-muted'>
-                    {format(item.price)}{" "}
-                    {vatLabel(language, false)}
-                  </p>
+                  {priced ? (
+                    <p className='mt-1 text-sm text-ink-muted'>
+                      {format(item.price)}{" "}
+                      {vatLabel(language, false)}
+                    </p>
+                  ) : null}
                   <div className='mt-3 flex items-center gap-3'>
                     <input
                       type='number'
@@ -121,11 +129,16 @@ export function CartPage() {
               </li>
             ))}
           </ul>
+          {!priced ? <PriceNotice state='locked' variant='block' className='mt-8' /> : null}
           <div className='mt-8 flex flex-wrap items-center justify-between gap-4'>
-            <p className='text-sm'>
-              {copy.cart.subtotal}: {format(subtotal)}{" "}
-              {vatLabel(language, false)}
-            </p>
+            {priced ? (
+              <p className='text-sm'>
+                {copy.cart.subtotal}: {format(subtotal)}{" "}
+                {vatLabel(language, false)}
+              </p>
+            ) : (
+              <span />
+            )}
             <div className='flex flex-wrap gap-3'>
               <button
                 type='button'
@@ -135,12 +148,14 @@ export function CartPage() {
               >
                 {copy.cart.quotation}
               </button>
-              <Link
-                href='/checkout'
-                className='rounded-full bg-ink px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-canvas'
-              >
-                {copy.cart.checkout}
-              </Link>
+              {priced ? (
+                <Link
+                  href='/checkout'
+                  className='rounded-full bg-ink px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-canvas'
+                >
+                  {copy.cart.checkout}
+                </Link>
+              ) : null}
             </div>
           </div>
         </>

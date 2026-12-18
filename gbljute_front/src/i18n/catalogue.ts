@@ -883,6 +883,13 @@ const copy = {
     de: 'Detailfoto nicht verfügbar',
     ar: 'صورة التفصيل غير متاحة',
   },
+  addToQuoteFailed: {
+    en: 'Could not add this product to the quotation. Please try again.',
+    es: 'No se pudo añadir este producto al presupuesto. Inténtalo de nuevo.',
+    nl: 'Dit product kon niet aan de offerte worden toegevoegd. Probeer het opnieuw.',
+    de: 'Das Produkt konnte nicht zum Angebot hinzugefügt werden. Bitte erneut versuchen.',
+    ar: 'تعذّرت إضافة هذا المنتج إلى عرض السعر. يُرجى المحاولة مرة أخرى.',
+  },
   moreProducts: {
     en: 'More products',
     es: 'Más productos',

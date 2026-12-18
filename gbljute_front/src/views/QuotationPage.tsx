@@ -39,6 +39,8 @@ export function QuotationPage() {
   const [submit, { isLoading }] = useCreateQuotationMutation();
   const form = useForm<FormValues>({ resolver: zodResolver(schema) });
 
+  // Items added without a price (price lock) leave the estimate out: the admin quotes it.
+  const priced = items.every((item) => typeof item.unitPrice === 'number' && Number.isFinite(item.unitPrice) && item.unitPrice > 0);
   const total = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const totalCbm = items.reduce((sum, item) => sum + item.cbmPerUnit * item.quantity, 0);
 
@@ -132,7 +134,7 @@ export function QuotationPage() {
       )}
 
       <p className="mt-4 text-sm">
-        {copy.quote.total}: {format(total)} · {copy.quote.cbm}: {totalCbm.toFixed(4)}
+        {priced ? <>{copy.quote.total}: {format(total)} · </> : null}{copy.quote.cbm}: {totalCbm.toFixed(4)}
       </p>
 
       <form onSubmit={form.handleSubmit(onSubmit)} className="mt-10 grid gap-4">

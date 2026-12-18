@@ -26,10 +26,14 @@ import {
   showQuotation,
 } from "@/utils/commerce";
 import type { Product } from "@/types";
+import { usePricedProduct } from "@/hooks/usePricedProducts";
+import { PriceNotice } from "@/components/product/PriceNotice";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({ product: initialProduct }: { product: Product }) {
+  const { product, priceState } = usePricedProduct(initialProduct);
+  const priced = priceState === "shown";
   const dispatch = useAppDispatch();
   const router = useRouter();
   const { language, format } = useShopCurrency();
@@ -37,7 +41,8 @@ export function ProductCard({ product }: { product: Product }) {
   const { addToBag, adding } = useProductActions();
   const { data: settingsData } = useGetAppSettingsQuery();
   const settings = settingsData?.data;
-  const canBuy = showDirectPurchase(settings, product);
+  // Buying needs a price; quoting stays open to everyone.
+  const canBuy = priced && showDirectPurchase(settings, product);
   const canQuote = showQuotation(settings, product);
   const title = getProductTitle(product, language);
   const image = Array.isArray(product.images) ? product.images[0] : undefined;
@@ -111,7 +116,7 @@ export function ProductCard({ product }: { product: Product }) {
               src={safeImageSrc(src)}
               onError={useImageFallback}
               alt={alt}
-              className='h-full w-full object-fill transition duration-700 group-hover:scale-[1.03]'
+              className='h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]'
             />
           ) : (
             <div className='flex h-full items-center justify-center text-sm text-ink-muted'>
@@ -156,7 +161,9 @@ export function ProductCard({ product }: { product: Product }) {
           <p className='h-[1.05rem]' aria-hidden />
         )}
         <p className='text-sm text-ink-muted'>
-          {onSale ? (
+          {!priced ? (
+            <PriceNotice state={priceState} />
+          ) : onSale ? (
             <>
               <span className='mr-2 line-through opacity-60'>
                 {format(product.basePrice)}

@@ -13,7 +13,8 @@ import {
 } from '@/store';
 import { readQuoteDraft } from '@/store/quoteSlice';
 import { useAddCartItemMutation, useGetMeQuery } from '@/services/api';
-import { getAccessToken, readConsent, readGuestCart } from '@/utils/storage';
+import { readConsent, readGuestCart } from '@/utils/storage';
+import { refreshSession } from '@/services/session';
 
 export function AuthInitializer({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
@@ -28,7 +29,8 @@ export function AuthInitializer({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (hydratedRef.current) return;
     hydratedRef.current = true;
-    dispatch(hydrateSession(getAccessToken()));
+    // The access token is not stored; restore it from the httpOnly refresh cookie.
+    void refreshSession().then((token) => dispatch(hydrateSession(token)));
     dispatch(hydrateGuestCart(readGuestCart()));
     dispatch(hydrateQuote(readQuoteDraft()));
     dispatch(hydrateConsent(readConsent()));

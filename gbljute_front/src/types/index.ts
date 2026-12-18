@@ -264,10 +264,18 @@ export interface User {
   preferredLanguage: Language;
   currency: CurrencyCode;
   taxId?: string;
+  companyName?: string;
+  country?: string;
+  vatNumber?: string;
+  eoriNumber?: string;
+  /** Missing on accounts made before the price lock; those count as approved. */
+  buyerStatus?: BuyerStatus;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
 }
+
+export type BuyerStatus = 'pending' | 'approved' | 'rejected';
 
 export interface AuthResponse {
   user: User;
@@ -286,6 +294,10 @@ export interface RegisterRequest {
   email: string;
   password: string;
   phone?: string;
+  companyName?: string;
+  country?: string;
+  vatNumber?: string;
+  eoriNumber?: string;
 }
 
 export interface CartItemVariant {
@@ -456,6 +468,8 @@ export interface CmsCertificate {
 export interface CmsCatalogueRailItem {
   _id: string;
   image: string;
+  /** Optional phone image (under 640px wide); falls back to image. */
+  mobileImage?: string;
   title: string;
   subtitle: string;
   href: string;
@@ -502,6 +516,8 @@ export type UnitType = 'piece' | 'set' | 'dozen';
 
 export interface AppSettings {
   businessMode: { b2b: boolean; b2c: boolean };
+  /** Who sees wholesale prices. The server enforces it; this only picks the right message. */
+  pricing?: { visibility: 'approved' | 'public' };
   container: {
     twentyFoot: { length: number; width: number; height: number };
     fortyFoot: { length: number; width: number; height: number };

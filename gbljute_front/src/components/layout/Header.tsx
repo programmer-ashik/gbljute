@@ -90,7 +90,8 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
 
   useEffect(() => {
     document.documentElement.lang = language;
-    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    // Layout always stays LTR; Arabic text direction is handled per text block in globals.css.
+    document.documentElement.dir = 'ltr';
   }, [language]);
 
   useEffect(() => {
@@ -173,10 +174,10 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
         {isHome && !scrolled ? copy.brand.toUpperCase() : logo}
       </Link>
       <div ref={islandRef} className="fixed right-3 top-2 z-[95] flex h-12 max-w-[calc(100vw-8rem)] items-center gap-0 rounded-full border border-white/20 bg-neutral-950/85 px-1 text-white shadow-xl backdrop-blur-xl sm:right-6 sm:top-3 sm:gap-1 sm:px-3">
-        <Link href={isAuthenticated ? '/account/quotations' : '/login'} className="shrink-0 rounded-full px-1.5 py-2 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{isAuthenticated ? copy.nav.account : copy.nav.login}</Link>
-        <Link href="/cart" className="shrink-0 rounded-full px-1.5 py-2 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{copy.nav.cart}{cartCount > 0 ? ` (${cartCount})` : ''}</Link>
-        <button type="button" aria-label={copy.nav.language} aria-expanded={languageOpen} onClick={() => { setCurrencyOpen(false); setLanguageOpen((open) => !open); }} className="shrink-0 rounded-full px-1.5 py-2 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{LOCALE_LABELS[language as AppLocale] ?? language} ▾</button>
-        {canChangeCurrency ? <div className="relative shrink-0"><button type="button" aria-expanded={currencyOpen} onClick={() => { setLanguageOpen(false); setCurrencyOpen((open) => !open); }} className="rounded-full px-1.5 py-2 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{currency} ▾</button>{currencyOpen && <div className="absolute right-0 top-full mt-2 min-w-20 rounded-lg border border-line bg-canvas p-1 text-ink shadow-xl">{CURRENCIES.map((item) => <button key={item.code} type="button" onClick={() => { dispatch(setCurrency(item.code)); setCurrencyOpen(false); }} className="block w-full rounded px-2 py-2 text-left text-xs hover:bg-sand/60">{item.label}</button>)}</div>}</div> : ready ? <span className="shrink-0 px-1.5 text-[10px] sm:px-2 sm:text-xs">{usdtOnly ? 'USDT' : currency}</span> : null}
+        <Link href={isAuthenticated ? '/account/quotations' : '/login'} className="flex h-10 shrink-0 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{isAuthenticated ? copy.nav.account : copy.nav.login}</Link>
+        <Link href="/cart" className="flex h-10 shrink-0 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{copy.nav.cart}{cartCount > 0 ? ` (${cartCount})` : ''}</Link>
+        <button type="button" aria-label={copy.nav.language} aria-expanded={languageOpen} onClick={() => { setCurrencyOpen(false); setLanguageOpen((open) => !open); }} className="flex h-10 shrink-0 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{LOCALE_LABELS[language as AppLocale] ?? language} ▾</button>
+        {canChangeCurrency ? <div className="relative shrink-0"><button type="button" aria-expanded={currencyOpen} onClick={() => { setLanguageOpen(false); setCurrencyOpen((open) => !open); }} className="flex h-10 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{currency} ▾</button>{currencyOpen && <div className="absolute right-0 top-full mt-2 min-w-20 rounded-lg border border-line bg-canvas p-1 text-ink shadow-xl">{CURRENCIES.map((item) => <button key={item.code} type="button" onClick={() => { dispatch(setCurrency(item.code)); setCurrencyOpen(false); }} className="block w-full rounded px-2 py-2 text-left text-xs hover:bg-sand/60">{item.label}</button>)}</div>}</div> : ready ? <span className="shrink-0 px-1.5 text-[10px] sm:px-2 sm:text-xs">{usdtOnly ? 'USDT' : currency}</span> : null}
       </div>
       {languageOpen && <div ref={languagePanelRef} className="fixed right-16 top-16 z-[105] w-48 rounded-lg border border-line bg-canvas/95 p-1 text-ink shadow-xl backdrop-blur-xl sm:right-20">
         <div className="flex items-center justify-between border-b border-line px-2 py-1.5"><span className="text-xs font-semibold">{copy.nav.language}</span><button type="button" onClick={() => setLanguageOpen(false)} aria-label={dockLabels.close} className="rounded px-1.5 py-0.5 text-xs hover:bg-sand/60">✕</button></div>
