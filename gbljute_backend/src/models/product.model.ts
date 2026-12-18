@@ -27,6 +27,29 @@ import {
 export type ProductSize = "S" | "M" | "L" | "XL" | "ONE";
 export type ProductUnitType = "piece" | "set" | "dozen";
 
+/** Fixed piece names the storefront translates; "custom" uses the admin's own label. */
+export const SET_PIECE_NAMES = ["large", "medium", "small", "extraSmall", "piece", "custom"] as const;
+export type SetPieceName = (typeof SET_PIECE_NAMES)[number];
+
+/** One kind of piece in a set, e.g. "Large · 1 · 40×40×35 cm". */
+export interface ISetPiece {
+  name: SetPieceName;
+  /** Admin's own wording when name is "custom" (shown as typed in every language). */
+  label?: string;
+  quantity: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weightKg?: number;
+}
+
+/** What one set contains. Prices, MOQ and cartons stay per set. */
+export interface ISetContents {
+  /** Pieces stack inside each other (planter shelves, baskets). */
+  nested: boolean;
+  pieces: ISetPiece[];
+}
+
 export interface IBoxSize {
   length: number;
   width: number;
@@ -142,6 +165,8 @@ export interface IProduct extends Document {
   isCustomizable: boolean;
   customizationTemplate?: mongoose.Types.ObjectId | null;
   unitType: ProductUnitType;
+  /** Only used when unitType is "set". */
+  setContents?: ISetContents | null;
   cbmPerUnit: number;
   dimensions?: string;
   widthCm?: number;
@@ -562,6 +587,32 @@ const productSchema = new Schema<IProduct>(
       type: String,
       enum: ["piece", "set", "dozen"],
       default: "piece",
+    },
+    setContents: {
+      type: new Schema<ISetContents>(
+        {
+          nested: { type: Boolean, default: false },
+          pieces: {
+            type: [
+              new Schema<ISetPiece>(
+                {
+                  name: { type: String, enum: SET_PIECE_NAMES, required: true },
+                  label: { type: String, trim: true, maxlength: 60 },
+                  quantity: { type: Number, required: true, min: 1, max: 100 },
+                  widthCm: { type: Number, min: 0 },
+                  heightCm: { type: Number, min: 0 },
+                  depthCm: { type: Number, min: 0 },
+                  weightKg: { type: Number, min: 0 },
+                },
+                { _id: false },
+              ),
+            ],
+            default: [],
+          },
+        },
+        { _id: false },
+      ),
+      default: null,
     },
     cbmPerUnit: { type: Number, default: 0, min: 0 },
     dimensions: { type: String, trim: true, maxlength: 80 },

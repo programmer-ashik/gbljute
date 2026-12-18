@@ -57,6 +57,7 @@ import {
 import { quoteDraftFromProduct } from "@/utils/quoteDraft";
 import { t, dictTexts } from "@/i18n/dictionary";
 import { catalogueText } from "@/i18n/catalogue";
+import { setPieceCount, setPieceDetails, setPieceName } from "@/utils/productSet";
 import type { Product, ProductSize, QuoteDraftVariant } from "@/types";
 import { localizeColorKey } from "@/utils/colorLabels";
 import {
@@ -250,6 +251,7 @@ export function ProductDetailPage({
   };
 
   const customizationSides = product.customization?.sides ?? [];
+  const setCount = setPieceCount(product);
   const canCustomize = productIsCustomizable(product);
   const showCustomizer = customized && canCustomize;
   const canBuy = priced && showDirectPurchase(settings, product);
@@ -594,6 +596,12 @@ export function ProductDetailPage({
                 descriptionExpanded ? "showLess" : "showMore",
               )}
             </button>
+          ) : null}
+
+          {setCount > 0 ? (
+            <p className='mt-6 inline-flex items-center rounded-full border border-line px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-ink'>
+              {copy.product.setOf.replace("{n}", String(setCount))}
+            </p>
           ) : null}
 
           {variants.length > 0 ? (
@@ -1152,6 +1160,30 @@ export function ProductDetailPage({
                     <dt>{copy.product.dimensions}</dt>
                     <dd className='text-ink'>
                       {variantDisplaySize(selected, language) || dimensions}
+                    </dd>
+                  </div>
+                ) : null}
+                {setCount > 0 && product.setContents ? (
+                  <div className='border-y border-line py-2'>
+                    <dt>{copy.product.setContents}</dt>
+                    <dd className='mt-1 text-ink'>
+                      <ul className='space-y-1'>
+                        {product.setContents.pieces.map((piece, index) => (
+                          <li key={index} className='flex justify-between gap-4'>
+                            <span>
+                              {piece.quantity} × {setPieceName(piece, language)}
+                            </span>
+                            <span className='text-right text-ink-muted'>
+                              {setPieceDetails(piece, language)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      {product.setContents.nested ? (
+                        <p className='mt-1 text-xs text-ink-muted'>
+                          {copy.product.setNested}
+                        </p>
+                      ) : null}
                     </dd>
                   </div>
                 ) : null}

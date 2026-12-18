@@ -15,7 +15,9 @@ import {
   defaultCustomizationSides,
   defaultProductFormValues,
   emptyImageRow,
+  emptySetPieceRow,
   emptyVariantRow,
+  SET_PIECE_NAME_OPTIONS,
   formValuesToPayload,
   productFormSchema,
   type ProductFormValues,
@@ -101,7 +103,7 @@ const TAB_FIELDS: Record<ProductTab, readonly string[]> = {
   pricing: ['autoItemCode', 'itemCode', 'sku', 'slug', 'price', 'discountPrice', 'stock', 'lifecycle', 'isFeatured', 'isB2B', 'isB2C', 'productMeasure', 'productWeightGr', 'productWidthCm', 'productHeightCm', 'productDepthCm'],
   images: ['images'],
   variants: ['variants'],
-  customization: ['customizationEnabled', 'customizationMoq', 'customizationSides', 'brandedSurcharge', 'minimumOrderQty', 'unitType', 'boxUnits', 'boxLength', 'boxWidth', 'boxHeight', 'boxExtraDiscount', 'hsCode', 'countryOfOrigin'],
+  customization: ['customizationEnabled', 'customizationMoq', 'customizationSides', 'brandedSurcharge', 'minimumOrderQty', 'unitType', 'setPieces', 'setNested', 'boxUnits', 'boxLength', 'boxWidth', 'boxHeight', 'boxExtraDiscount', 'hsCode', 'countryOfOrigin'],
   seo: ['metaTitleEn', 'metaDescriptionEn', 'keywords', 'canonicalUrl'],
 };
 
@@ -155,6 +157,10 @@ export function ProductForm({
   const variantFields = useFieldArray({ control, name: "variants" });
   const volumeFields = useFieldArray({ control, name: "volumeTiers" });
   const sideFields = useFieldArray({ control, name: "customizationSides" });
+  const setPieceFields = useFieldArray({ control, name: "setPieces" });
+  const unitType = watch("unitType");
+  const setPieces = watch("setPieces");
+  const setTotal = (setPieces ?? []).reduce((sum, piece) => sum + (Number(piece.quantity) || 0), 0);
 
   const titleEn = watch("titleEn");
   const descriptionEn = watch('descriptionEn');
@@ -1019,6 +1025,66 @@ export function ProductForm({
               <FormInput value={cbmPreview} readOnly />
             </FormField>
           </div>
+
+          {unitType === 'set' ? (
+            <fieldset className='space-y-3 rounded-lg border border-border-default p-4'>
+              <div className='flex flex-wrap items-start justify-between gap-3'>
+                <div>
+                  <legend className='text-sm font-semibold text-heading'>
+                    Set contents{setTotal > 0 ? ` · set of ${setTotal} pieces` : ''}
+                  </legend>
+                  <p className='mt-1 text-xs text-muted-text'>
+                    One row per kind of piece. Price, minimum order, units per box and carton size above all count whole sets.
+                    Sizes are optional; leave 0 to hide them.
+                  </p>
+                </div>
+                <button type='button' className='btn-secondary' onClick={() => setPieceFields.append({ ...emptySetPieceRow })}>
+                  Add piece
+                </button>
+              </div>
+              <label className='flex items-center gap-2 text-sm text-primaryText'>
+                <input type='checkbox' className='h-4 w-4' {...register('setNested')} />
+                Nested: the pieces stack inside each other (e.g. planter shelves, baskets)
+              </label>
+              {setPieceFields.fields.map((field, index) => {
+                const rowErrors = errors.setPieces?.[index];
+                return (
+                  <div key={field.id} className='grid gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_minmax(0,1fr)_5rem_repeat(4,minmax(0,6rem))_auto]'>
+                    <FormField label='Piece'>
+                      <Controller name={`setPieces.${index}.name`} control={control} render={({ field: nameField }) => (
+                        <HeadlessSelect aria-label={`Piece ${index + 1} name`} value={nameField.value} onChange={nameField.onChange}
+                          options={SET_PIECE_NAME_OPTIONS.map((option) => ({ ...option }))} />
+                      )} />
+                    </FormField>
+                    <FormField label='Own name (shown as typed)' error={rowErrors?.label?.message}>
+                      <FormInput disabled={setPieces?.[index]?.name !== 'custom'} placeholder='e.g. Placemat' {...register(`setPieces.${index}.label`)} />
+                    </FormField>
+                    <FormField label='Qty' error={rowErrors?.quantity?.message}>
+                      <FormInput type='number' min='1' {...register(`setPieces.${index}.quantity`)} />
+                    </FormField>
+                    <FormField label='W (cm)'>
+                      <FormInput type='number' min='0' step='0.1' {...register(`setPieces.${index}.widthCm`)} />
+                    </FormField>
+                    <FormField label='H (cm)'>
+                      <FormInput type='number' min='0' step='0.1' {...register(`setPieces.${index}.heightCm`)} />
+                    </FormField>
+                    <FormField label='D (cm)'>
+                      <FormInput type='number' min='0' step='0.1' {...register(`setPieces.${index}.depthCm`)} />
+                    </FormField>
+                    <FormField label='Weight (kg)'>
+                      <FormInput type='number' min='0' step='0.01' {...register(`setPieces.${index}.weightKg`)} />
+                    </FormField>
+                    <button type='button' className='btn-secondary self-end' onClick={() => setPieceFields.remove(index)}>
+                      Remove
+                    </button>
+                  </div>
+                );
+              })}
+              {errors.setPieces?.message || errors.setPieces?.root?.message ? (
+                <p role='alert' className='text-sm text-error'>{errors.setPieces?.message ?? errors.setPieces?.root?.message}</p>
+              ) : null}
+            </fieldset>
+          ) : null}
 
           <div className='flex items-center justify-between gap-3'>
             <h4 className='text-sm font-semibold text-heading'>Customization sides</h4>

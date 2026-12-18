@@ -813,6 +813,8 @@ export class ProductService {
       isCustomizable: channel.isCustomizable,
       customizationTemplate: channel.customizationTemplate as IProduct["customizationTemplate"],
       unitType: channel.unitType,
+      // Set contents only mean something for products sold as sets.
+      setContents: channel.unitType === "set" ? (data.setContents ?? null) : null,
       cbmPerUnit: channel.cbmPerUnit,
       dimensions: data.dimensions,
       widthCm: data.widthCm,
@@ -1002,6 +1004,8 @@ export class ProductService {
     patch.isCustomizable = channel.isCustomizable;
     patch.customizationTemplate = channel.customizationTemplate as IProduct["customizationTemplate"];
     patch.unitType = channel.unitType;
+    if (channel.unitType !== "set") patch.setContents = null;
+    else if (data.setContents !== undefined) patch.setContents = data.setContents;
     patch.cbmPerUnit = channel.cbmPerUnit;
     if (data.dimensions !== undefined) patch.dimensions = data.dimensions;
     if (data.widthCm !== undefined) patch.widthCm = data.widthCm;

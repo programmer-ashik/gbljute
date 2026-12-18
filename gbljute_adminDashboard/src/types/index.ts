@@ -67,6 +67,9 @@ export type {
   SearchProductsQueryParams,
   CreateProductRequest,
   UpdateProductRequest,
+  SetContents,
+  SetPiece,
+  SetPieceName,
 } from './product.types';
 export type {
   VariantFieldDefinition,

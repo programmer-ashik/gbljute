@@ -37,6 +37,35 @@ const productSeoSchema = z.object({
   canonicalUrl: z.string().url().optional().or(z.literal("")),
 });
 
+
+const setPieceSchema = z.object({
+  name: z.enum(["large", "medium", "small", "extraSmall", "piece", "custom"]),
+  label: z.string().trim().max(60).optional(),
+  quantity: z.number().int().min(1).max(100),
+  widthCm: z.number().min(0).max(1000).optional(),
+  heightCm: z.number().min(0).max(1000).optional(),
+  depthCm: z.number().min(0).max(1000).optional(),
+  weightKg: z.number().min(0).max(1000).optional(),
+});
+
+/** Contents of one set: at least 2 pieces in total, at most 100. */
+const setContentsSchema = z
+  .object({
+    nested: z.boolean().default(false),
+    pieces: z.array(setPieceSchema).min(1).max(20),
+  })
+  .superRefine((value, ctx) => {
+    const total = value.pieces.reduce((sum, piece) => sum + piece.quantity, 0);
+    if (total < 2 || total > 100) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "A set holds 2 to 100 pieces", path: ["pieces"] });
+    }
+    value.pieces.forEach((piece, index) => {
+      if (piece.name === "custom" && !piece.label?.trim()) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Give the piece a name", path: ["pieces", index, "label"] });
+      }
+    });
+  });
+
 export const getProductsQuerySchema = z.object({
   query: z.object({
     page: z.coerce.number().int().positive().default(1),
@@ -262,6 +291,7 @@ const productBodyObject = z.object({
     .optional()
     .nullable(),
   unitType: z.enum(["piece", "set", "dozen"]).optional(),
+  setContents: setContentsSchema.nullable().optional(),
   cbmPerUnit: z.number().min(0).optional(),
   dimensions: z.string().max(80).optional(),
   widthCm: z.number().min(0).optional(),
