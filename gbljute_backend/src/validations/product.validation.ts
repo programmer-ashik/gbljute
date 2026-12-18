@@ -1,3 +1,4 @@
+import { CUSTOMIZATION_MODULES, CUSTOMIZATION_PRESETS } from "../constants/customization.js";
 import { z } from "zod";
 import { idSchema, languageSchema, booleanQuery } from "./common.validation.js";
 import { SUPPORTED_LOCALES } from "../constants/locales.js";
@@ -89,6 +90,13 @@ const customizationSideSchema = z.object({
   extraPrice: z.number().min(0),
 });
 
+const customizationChoiceSchema = z.object({
+  key: z.string().trim().min(1).max(40),
+  label: optionalLocalizedTextSchema.optional(),
+  hex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")),
+  extraPrice: z.number().min(0).nullable().optional(),
+});
+
 const productVariantSchema = z.object({
   itemCode: z.string().regex(/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/).optional(),
   slug: z.string().max(200).optional(),
@@ -156,6 +164,29 @@ const productBodyObject = z.object({
       moq: z.number().int().min(1).optional(),
       brandedSurcharge: z.number().min(0).optional(),
       sides: z.array(customizationSideSchema).optional(),
+      preset: z.enum(CUSTOMIZATION_PRESETS).optional(),
+      modules: z.array(z.enum(CUSTOMIZATION_MODULES)).max(CUSTOMIZATION_MODULES.length).optional(),
+      colours: z.array(customizationChoiceSchema).max(60).optional(),
+      materials: z.array(customizationChoiceSchema).max(40).optional(),
+      parts: z
+        .array(
+          z.object({
+            key: z.string().trim().min(1).max(40),
+            label: optionalLocalizedTextSchema.optional(),
+            choices: z.array(customizationChoiceSchema).max(30),
+          }),
+        )
+        .max(10)
+        .optional(),
+      printOptionKeys: z.array(z.string().trim().min(1).max(40)).max(40).optional(),
+      sizeLimits: z
+        .object({
+          minCm: z.number().min(0).max(1000).nullable().optional(),
+          maxCm: z.number().min(0).max(1000).nullable().optional(),
+        })
+        .refine((v) => v.minCm == null || v.maxCm == null || v.minCm <= v.maxCm, "Minimum size is larger than the maximum")
+        .optional(),
+      estimateEnabled: z.boolean().optional(),
     })
     .optional(),
   translations: z

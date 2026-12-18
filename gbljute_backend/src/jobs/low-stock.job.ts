@@ -1,5 +1,4 @@
 import cron from "node-cron";
-import { env } from "../config/env.js";
 import logger from "../config/logger.js";
 import { emailService } from "../services/email.service.js";
 import { ProductRepository } from "../repositories/product.repository.js";
@@ -31,15 +30,13 @@ export const runLowStockJob = async () => {
     return;
   }
 
-  const sent = await emailService.sendLowStockEmail(
-    env.ADMIN_EMAIL,
-    lowStockItems,
-  );
+  const recipient = await emailService.adminRecipient();
+  const sent = await emailService.sendLowStockEmail(recipient, lowStockItems);
 
   await notificationLogRepo.create({
     type: "low_stock",
     channel: "email",
-    recipient: env.ADMIN_EMAIL,
+    recipient,
     status: sent ? "sent" : "failed",
     message: `${lowStockItems.length} low-stock variant(s)`,
     metadata: { count: lowStockItems.length },

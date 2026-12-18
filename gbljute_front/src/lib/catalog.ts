@@ -46,6 +46,8 @@ const object = (value: unknown): Record<string, unknown> | null =>
 const string = (value: unknown): string => typeof value === 'string' ? value : '';
 const number = (value: unknown, fallback = 0): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+const optionalNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 const rows = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value) ? value.filter((item) => object(item) !== null) as Record<string, unknown>[] : [];
 
@@ -62,7 +64,8 @@ const normalizeCatalogProduct = (value: unknown): Product | null => {
     color: string(variant.color),
     size: string(variant.size),
     stock: number(variant.stock),
-    price: number(variant.price),
+    // Missing under the price lock: keep it missing, never 0.
+    price: optionalNumber(variant.price),
     images: Array.isArray(variant.images) ? variant.images.filter(Boolean) : [],
   }));
   const colorGalleries = rows(record.colorGalleries).map((gallery) => ({
@@ -80,12 +83,12 @@ const normalizeCatalogProduct = (value: unknown): Product | null => {
     slug,
     slugPath: slugPath || slug,
     sku: string(record.sku),
-    basePrice: number(record.basePrice),
+    basePrice: optionalNumber(record.basePrice),
     stock: number(record.stock),
     variants,
     images: Array.isArray(record.images) ? record.images.filter(Boolean) : [],
     colorGalleries,
-    volumeTiers: rows(record.volumeTiers).map((tier) => ({
+    volumeTiers: record.volumeTiers == null ? undefined : rows(record.volumeTiers).map((tier) => ({
       minQty: number(tier.minQty, 1),
       maxQty: tier.maxQty == null ? null : number(tier.maxQty),
       discountPct: number(tier.discountPct),
@@ -95,9 +98,9 @@ const normalizeCatalogProduct = (value: unknown): Product | null => {
       ...customization,
       enabled: customization.enabled === true,
       moq: number(customization.moq, 1),
-      brandedSurcharge: number(customization.brandedSurcharge),
+      brandedSurcharge: optionalNumber(customization.brandedSurcharge),
       sides: rows(customization.sides).map((side) => ({
-        ...side, key: string(side.key), extraPrice: number(side.extraPrice),
+        ...side, key: string(side.key), extraPrice: optionalNumber(side.extraPrice),
       })),
     } : undefined,
     seo: seo ? { ...seo, canonicalUrl: string(seo.canonicalUrl) } : undefined,

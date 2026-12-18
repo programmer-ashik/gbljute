@@ -20,6 +20,7 @@ import { IReview } from "../models/review.model.js";
 import { PreferredLanguage, UserRole } from "../models/user.model.js";
 import { getOrderStatusLabel } from "../utils/language.util.js";
 import { incrementSalesIfNewlyPaidOrCompleted } from "../utils/order-sales.js";
+import { syncProductRating } from "./review.service.js";
 
 const UNFULFILLED_STATUSES: OrderStatus[] = ["pending", "paid", "processing"];
 const HIGH_VALUE_TOTAL = 150;
@@ -678,13 +679,7 @@ export class AdminService {
         : String(review.product);
 
     await this.reviewRepo.delete(reviewId);
-    const remaining = await this.reviewRepo.findAll({ product: productId });
-    const totalReviews = remaining.length;
-    const averageRating =
-      totalReviews === 0
-        ? 0
-        : remaining.reduce((sum, item) => sum + item.rating, 0) / totalReviews;
-    await this.productRepo.update(productId, { averageRating, totalReviews });
+    await syncProductRating(this.reviewRepo, this.productRepo, productId);
   }
 
   async getCustomer(userId: string) {

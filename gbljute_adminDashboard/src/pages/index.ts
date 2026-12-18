@@ -24,3 +24,6 @@ export { QuotationTemplatePage } from './QuotationTemplatePage';
 export { FrontTemplatesPage } from './FrontTemplatesPage';
 export { BookViewSettingsPage } from './BookViewSettingsPage';
 export { ImportCostPage } from './ImportCostPage';
+export { PdfTemplatePage } from './PdfTemplatePage';
+export { StaffPage } from './StaffPage';
+export { AcceptInvitePage } from './AcceptInvitePage';

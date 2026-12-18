@@ -51,7 +51,7 @@ export default async function RootLayout({
   return (
     <html
       lang={language}
-      dir={language === "ar" ? "rtl" : "ltr"}
+      dir='ltr'
       className='overflow-x-clip'
       suppressHydrationWarning
     >

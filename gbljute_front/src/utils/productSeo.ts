@@ -343,7 +343,10 @@ export function buildProductJsonLd(
     url: canonical,
     inLanguage: language,
     brand: { '@type': 'Brand', name: 'GBL Jute' },
-    offers: useAggregate
+    // Under the price lock pages are rendered without prices: publish no offer then.
+    offers: !Number.isFinite(selectedPrice)
+      ? undefined
+      : useAggregate
       ? {
           '@type': 'AggregateOffer',
           priceCurrency: 'EUR',

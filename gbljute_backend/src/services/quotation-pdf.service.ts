@@ -105,6 +105,22 @@ const populated = (item: IQuotationItem) =>
       })
     : undefined;
 
+
+/** "Size L · Natural · 300 gr · Branded: front, back" for the remarks column. */
+const variantText = (variant?: IQuotationItem["variant"]) => {
+  if (!variant) return "";
+  return [
+    variant.size && variant.size !== "ONE" ? `Size ${variant.size}` : "",
+    variant.color ?? "",
+    variant.weight ? `${variant.weight} gr` : "",
+    variant.customization === "branded"
+      ? `Branded${variant.customizationSides?.length ? `: ${variant.customizationSides.join(", ")}` : ""}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+
 export async function buildQuotationPdf(
   quotation: IQuotation,
   templateInput?: IQuotationPdfTemplate,
@@ -326,14 +342,22 @@ export async function buildQuotationPdf(
         } else if (col.key === "cbm") {
           cellText(doc, item.lineCbm.toFixed(4), x, y, w, ROW_H, { align: "right" });
         } else if (col.key === "fob") {
-          cellText(doc, `${item.unitPrice.toFixed(2)} ${currency}`, x, y, w, ROW_H, {
+          const onRequest = item.priceSource === "on-request";
+          cellText(doc, onRequest ? "On request" : `${item.unitPrice.toFixed(2)} ${currency}`, x, y, w, ROW_H, {
             align: "right",
             bold: true,
           });
         } else if (col.key === "hq") {
           cellText(doc, hq ? String(hq) : "—", x, y, w, ROW_H, { align: "center" });
         } else {
-          cellText(doc, item.notes || "—", x, y, w, ROW_H);
+          const customized = item.customizedModules?.filter((key) => key !== "proposal") ?? [];
+          cellText(
+            doc,
+            [variantText(item.variant), customized.length ? `Customized: ${customized.join(", ")}` : "", item.notes]
+              .filter(Boolean)
+              .join(" · ") || "—",
+            x, y, w, ROW_H,
+          );
         }
         x += w;
       });

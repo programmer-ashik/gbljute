@@ -1,17 +1,37 @@
 @import "tailwindcss";
 
-/* ─── Global Design Tokens (White Theme) ─────────────────────────────────── */
+/* ═══════════════════════════════════════════════════════════════════════════
+   GBL Jute admin design tokens
+   Brand: canvas / ink / forest / jute / sand (same palette as the storefront).
+   Change a value here and every page follows. Components should use the
+   Tailwind names from @theme below (bg-surface-card, text-heading, …) or the
+   shared components in src/components/ui, never raw hex values.
+   ═══════════════════════════════════════════════════════════════════════════ */
 :root {
+  /* Brand palette */
+  --brand-canvas: #fbf9f5;
+  --brand-ink: #1a1a1a;
+  --brand-ink-muted: #5c574e;
+  --brand-sage: #8b9a7d;
+  --brand-sage-dark: #6d7c61;
+  --brand-jute: #c4a574;
+  --brand-jute-dark: #8a6a3a;
+  --brand-sand: #e8dfd0;
+  --brand-line: #ddd4c5;
+  --brand-forest: #1f3d2b;
+  --brand-forest-deep: #14271c;
+
   /* Backgrounds */
   --bg-base: #ffffff;
-  --bg-muted: #f9fafb;
-  --bg-subtle: #f3f4f6;
+  --bg-muted: var(--brand-canvas);
+  --bg-subtle: #f4f0e8;
 
-  /* Text */
-  --text-primary: #4b5563;
-  --text-secondary: #6b7280;
-  --text-muted: #9ca3af;
-  --text-heading: #111827;
+  /* Text (all ≥ 4.5:1 on white and canvas except --text-disabled) */
+  --text-heading: var(--brand-ink);
+  --text-primary: #3a3731;
+  --text-secondary: var(--brand-ink-muted);
+  --text-muted: #736c60;
+  --text-disabled: #a8a092;
   --text-inverse: #ffffff;
 
   /* Typography scale */
@@ -23,46 +43,83 @@
   --text-size-2xl: 24px;
 
   /* Surfaces & borders */
-  --surface-foreground: #f3f4f6;
+  --surface-foreground: #f4f0e8;
   --surface-card: #ffffff;
   --surface-elevated: #ffffff;
-  --border-default: #e5e7eb;
-  --border-strong: #d1d5db;
+  --border-default: #e7e0d3;
+  --border-strong: #d3c8b6;
 
-  /* Accent / brand */
-  --accent-primary: #16a34a;
-  --accent-primary-hover: #15803d;
-  --accent-primary-muted: #dcfce7;
+  /* Accent: forest green for actions, jute for highlights */
+  --accent-primary: var(--brand-forest);
+  --accent-primary-hover: var(--brand-forest-deep);
+  --accent-primary-muted: #e7efe9;
+  --accent-secondary: var(--brand-jute);
+  --accent-secondary-muted: #f6efe2;
+  --focus-ring: #2f6b47;
 
   /* Sidebar */
-  --sidebar-bg: #1f3352;
-  --sidebar-hover: #334155;
-  --sidebar-active: #0f172a;
-  --sidebar-text: #cbd5e1;
+  --sidebar-bg: var(--brand-forest-deep);
+  --sidebar-hover: #1f3d2b;
+  --sidebar-active: #2a5a3d;
+  --sidebar-text: #c9d4cc;
   --sidebar-text-active: #ffffff;
 
-  /* Status */
-  --status-success: #16a34a;
-  --status-error: #dc2626;
-  --status-warning: #d97706;
+  /* Status: text colours meet AA on their muted background */
+  --status-success: #2f7a4a;
+  --status-success-muted: #e8f3ec;
+  --status-error: #b42318;
+  --status-error-muted: #fdecea;
+  --status-warning: #9a5b00;
+  --status-warning-muted: #fdf3e1;
+  --status-info: #1f5a8a;
+  --status-info-muted: #e8f1f8;
 
-  /* Shadows */
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+  /* Shadows: warm, low */
+  --shadow-sm: 0 1px 2px 0 rgb(26 26 26 / 0.04);
+  --shadow-md: 0 4px 12px -2px rgb(26 26 26 / 0.08);
+  --shadow-lg: 0 16px 40px -8px rgb(26 26 26 / 0.18);
 
-  /* Font */
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  /* Fonts (self-hosted via @fontsource, no third-party requests) */
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", var(--font-sans);
 
   /* Radius */
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
+  --radius-xl: 0.875rem;
+
+  /* react-toastify */
+  --toastify-color-success: var(--status-success);
+  --toastify-color-error: var(--status-error);
+  --toastify-color-warning: var(--status-warning);
+  --toastify-color-info: var(--status-info);
+  --toastify-color-progress-success: var(--status-success);
+  --toastify-color-progress-error: var(--status-error);
+  --toastify-color-progress-warning: var(--status-warning);
+  --toastify-color-progress-info: var(--status-info);
+  --toastify-text-color-light: var(--text-heading);
+  --toastify-font-family: var(--font-sans);
 }
 
 @theme {
-  --font-sans: var(--font-sans);
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", var(--font-sans);
 
+  /* Brand colours (bg-forest, text-jute, border-line, …) */
+  --color-canvas: var(--brand-canvas);
+  --color-ink: var(--brand-ink);
+  --color-ink-muted: var(--brand-ink-muted);
+  --color-sage: var(--brand-sage);
+  --color-sage-dark: var(--brand-sage-dark);
+  --color-jute: var(--brand-jute);
+  --color-jute-dark: var(--brand-jute-dark);
+  --color-sand: var(--brand-sand);
+  --color-line: var(--brand-line);
+  --color-forest: var(--brand-forest);
+  --color-forest-deep: var(--brand-forest-deep);
+
+  /* Semantic colours */
   --color-base: var(--bg-base);
   --color-muted: var(--bg-muted);
   --color-subtle: var(--bg-subtle);
@@ -91,8 +148,52 @@
   --color-sidebar-text-active: var(--sidebar-text-active);
 
   --color-success: var(--status-success);
+  --color-success-muted: var(--status-success-muted);
   --color-error: var(--status-error);
+  --color-error-muted: var(--status-error-muted);
   --color-warning: var(--status-warning);
+  --color-warning-muted: var(--status-warning-muted);
+  --color-info: var(--status-info);
+  --color-info-muted: var(--status-info-muted);
+
+  /* Legacy names used across older pages: kept so they render correctly.
+     New code should use the semantic names above. */
+  --color-primaryText: var(--text-primary);
+  --color-secondaryText: var(--text-secondary);
+  --color-mutedText: var(--text-muted);
+  --color-inverseText: var(--text-inverse);
+  --color-borderDefault: var(--border-default);
+
+  /* "primary" scale = forest green (pages use primary-500/600) */
+  --color-primary-50: #eff5f1;
+  --color-primary-100: #dbe8df;
+  --color-primary-200: #b5cfbe;
+  --color-primary-300: #86ae95;
+  --color-primary-400: #548a69;
+  --color-primary-500: #2f6b47;
+  --color-primary-600: #2a5a3d;
+  --color-primary-700: #1f3d2b;
+  --color-primary-800: #18301f;
+  --color-primary-900: #14271c;
+
+  /* Slate remapped to warm brand neutrals, so older pages that use
+     slate-* pick up the brand look. */
+  --color-slate-50: #faf8f4;
+  --color-slate-100: #f4f0e8;
+  --color-slate-200: #e7e0d3;
+  --color-slate-300: #d3c8b6;
+  --color-slate-400: #a8a092;
+  --color-slate-500: #736c60;
+  --color-slate-600: #5c574e;
+  --color-slate-700: #45413a;
+  --color-slate-800: #2c2a26;
+  --color-slate-900: #1a1a1a;
+  --color-slate-950: #111110;
+
+  --radius-xl: 0.875rem;
+  --shadow-card: var(--shadow-sm);
+  --shadow-popover: var(--shadow-md);
+  --shadow-dialog: var(--shadow-lg);
 }
 
 @layer base {
@@ -111,10 +212,12 @@
     min-height: 100vh;
     font-family: var(--font-sans);
     font-size: var(--text-size-base);
+    line-height: 1.5;
     color: var(--text-primary);
     background-color: var(--bg-muted);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv11", "ss01";
   }
 
   #root {
@@ -128,11 +231,49 @@
   h5,
   h6 {
     color: var(--text-heading);
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background-color: var(--accent-secondary-muted);
+    color: var(--text-heading);
+  }
+
+  /* Visible keyboard focus everywhere (WCAG 2.4.7). Mouse clicks stay clean. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent-primary);
+  }
+
+  ::placeholder {
+    color: var(--text-disabled);
+    opacity: 1;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
 @layer components {
-  /* Global layout shells — change :root vars to restyle the entire app */
+  /* ─── Layout shells ─────────────────────────────────────────────────────── */
   .app-shell {
     min-height: 100vh;
     background-color: var(--bg-muted);
@@ -147,7 +288,7 @@
 
   @media (min-width: 1024px) {
     .app-main {
-      padding: 1.5rem;
+      padding: 2rem;
     }
   }
 
@@ -166,6 +307,7 @@
     box-shadow: var(--shadow-sm);
   }
 
+  /* ─── Text ──────────────────────────────────────────────────────────────── */
   .text-label {
     color: var(--text-secondary);
     font-size: var(--text-size-sm);
@@ -174,8 +316,11 @@
 
   .text-page-title {
     color: var(--text-heading);
+    font-family: var(--font-display);
     font-size: var(--text-size-2xl);
     font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
   }
 
   .text-page-subtitle {
@@ -183,42 +328,102 @@
     font-size: var(--text-size-sm);
   }
 
-  .btn-primary {
-    background-color: var(--accent-primary);
-    color: var(--text-inverse);
+  .text-eyebrow {
+    color: var(--text-muted);
+    font-size: var(--text-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* ─── Buttons ───────────────────────────────────────────────────────────── */
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost,
+  .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
     border-radius: var(--radius-md);
     font-size: var(--text-size-sm);
     font-weight: 600;
+    line-height: 1.25rem;
     padding: 0.5rem 1rem;
-    transition: background-color 0.15s ease;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease;
   }
 
-  .btn-primary:hover {
+  .btn-primary:disabled,
+  .btn-secondary:disabled,
+  .btn-ghost:disabled,
+  .btn-danger:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .btn-primary {
+    background-color: var(--accent-primary);
+    color: var(--text-inverse);
+  }
+
+  .btn-primary:hover:not(:disabled) {
     background-color: var(--accent-primary-hover);
   }
 
   .btn-secondary {
     background-color: var(--surface-card);
-    color: var(--text-primary);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    font-size: var(--text-size-sm);
+    color: var(--text-heading);
+    border-color: var(--border-strong);
     font-weight: 500;
-    padding: 0.5rem 1rem;
-    transition: background-color 0.15s ease;
   }
 
-  .btn-secondary:hover {
+  .btn-secondary:hover:not(:disabled) {
     background-color: var(--surface-foreground);
   }
 
+  .btn-ghost {
+    background-color: transparent;
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background-color: var(--surface-foreground);
+    color: var(--text-heading);
+  }
+
+  .btn-danger {
+    background-color: var(--status-error);
+    color: var(--text-inverse);
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background-color: #912018;
+  }
+
+  .btn-sm {
+    padding: 0.375rem 0.75rem;
+    font-size: var(--text-size-xs);
+  }
+
+  .btn-icon {
+    padding: 0.5rem;
+  }
+
+  /* ─── Inputs ────────────────────────────────────────────────────────────── */
   .input-base {
     width: 100%;
     background-color: var(--bg-base);
     color: var(--text-heading);
-    border: 1px solid var(--border-default);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
     font-size: var(--text-size-sm);
+    line-height: 1.25rem;
     padding: 0.5rem 0.75rem;
     outline: none;
     transition:
@@ -226,10 +431,82 @@
       box-shadow 0.15s ease;
   }
 
-  .input-base:focus {
-    border-color: var(--accent-primary);
-    box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--accent-primary) 20%, transparent);
+  .input-base:hover:not(:disabled) {
+    border-color: var(--text-disabled);
+  }
+
+  .input-base:focus,
+  .input-base:focus-visible {
+    border-color: var(--focus-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 20%, transparent);
+    outline: none;
+  }
+
+  .input-base:disabled {
+    background-color: var(--surface-foreground);
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  .input-base[aria-invalid="true"] {
+    border-color: var(--status-error);
+  }
+
+  .input-base[aria-invalid="true"]:focus {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-error) 18%, transparent);
+  }
+
+  /* ─── Tables ────────────────────────────────────────────────────────────── */
+  .table-base {
+    width: 100%;
+    min-width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-size-sm);
+  }
+
+  .table-base thead th {
+    background-color: var(--surface-foreground);
+    color: var(--text-secondary);
+    font-size: var(--text-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+    padding: 0.75rem 1rem;
+  }
+
+  .table-base tbody td {
+    border-top: 1px solid var(--border-default);
+    color: var(--text-primary);
+    padding: 0.75rem 1rem;
+    vertical-align: middle;
+  }
+
+  .table-base tbody tr:hover td {
+    background-color: color-mix(in srgb, var(--surface-foreground) 55%, transparent);
+  }
+
+  /* ─── Skeleton ──────────────────────────────────────────────────────────── */
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--surface-foreground) 25%,
+      color-mix(in srgb, var(--surface-foreground) 40%, white) 37%,
+      var(--surface-foreground) 63%
+    );
+    background-size: 400% 100%;
+    border-radius: var(--radius-sm);
+    animation: skeleton-shimmer 1.4s ease infinite;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
   }
 }
 
@@ -240,4 +517,12 @@
 }
 .sidebar-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* Toasts: match card style */
+.Toastify__toast {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-size-sm);
 }

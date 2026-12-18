@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -9,7 +10,7 @@ import { toast } from 'react-toastify';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { clearQuote, hydrateQuote, removeQuoteItem, updateQuoteItem } from '@/store';
 import { readQuoteDraft } from '@/store/quoteSlice';
-import { useCreateQuotationMutation } from '@/services/api';
+import { useCreateQuotationMutation, useLazyGetProductByIdQuery } from '@/services/api';
 import { dictTexts, t } from '@/i18n/dictionary';
 import { LocaleText } from '@/components/i18n/LocaleText';
 import { API_BASE_URL } from '@/utils/constants';
@@ -18,13 +19,16 @@ import { WholesaleCatalog } from './WholesaleCatalog';
 import { WholesaleCalculator } from '@/components/wholesale/WholesaleCalculator';
 import { MotionListbox } from '@/components/ui/MotionListbox';
 import { lineCbm } from '@/utils/cbm';
+import { getProductTitle } from '@/utils/productDisplay';
+import {
+  namesForAllLanguages,
+  quotationVariant,
+  quoteItemName,
+  quoteLineKey,
+  quoteVariantLabel,
+} from '@/utils/quoteLine';
 import type { Language, UnitType } from '@/types';
 
-const UNIT_OPTIONS = [
-  { value: 'piece', label: 'piece' },
-  { value: 'set', label: 'set' },
-  { value: 'dozen', label: 'dozen' },
-];
 
 const schema = z.object({
   company: z.string().min(2),
@@ -38,6 +42,33 @@ const schema = z.object({
 });
 
 type FormValues = z.infer<typeof schema>;
+
+/**
+ * The form is kept in sessionStorage while the buyer is on the site, so going to
+ * sign in or to the product picker does not wipe what they typed. It is cleared
+ * once the quotation is sent, and the browser drops it when the tab closes.
+ */
+const DRAFT_KEY = 'gbljute_wholesale_form';
+type FormDraft = { values: Partial<FormValues>; designFiles: Array<{ url: string; name?: string }> };
+
+function readFormDraft(): FormDraft | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as FormDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeFormDraft(draft: FormDraft | null) {
+  try {
+    if (draft) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    else sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* storage unavailable (private mode): the form simply is not kept */
+  }
+}
+
 
 const labels = {
   title: dictTexts((c) => c.wholesale.title),
@@ -81,6 +112,11 @@ export function WholesalePage() {
 
 function WholesaleForm({ language }: { language: Language }) {
   const copy = t(language);
+  const unitOptions = [
+    { value: 'piece', label: copy.quote.unitPiece },
+    { value: 'set', label: copy.quote.unitSet },
+    { value: 'dozen', label: copy.quote.unitDozen },
+  ];
   const router = useRouter();
   const dispatch = useAppDispatch();
   const items = useAppSelector((state) => state.quote.items);
@@ -98,6 +134,52 @@ function WholesaleForm({ language }: { language: Language }) {
   useEffect(() => {
     dispatch(hydrateQuote(readQuoteDraft()));
   }, [dispatch]);
+
+  // Lines saved before names were kept per language: fetch the product once and store its
+  // names, so the list follows the language switch.
+  const [getProductById] = useLazyGetProductByIdQuery();
+  useEffect(() => {
+    const missing = items.filter((item) => !item.names && item.productId);
+    if (!missing.length) return;
+    let cancelled = false;
+    for (const item of missing) {
+      getProductById({ id: item.productId, lang: language })
+        .unwrap()
+        .then(({ data }) => {
+          if (cancelled) return;
+          dispatch(
+            updateQuoteItem({
+              key: quoteLineKey(item),
+              names: namesForAllLanguages((lang) => getProductTitle(data, lang)),
+            }),
+          );
+        })
+        .catch(() => undefined); // keep the saved name
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [items, getProductById, language, dispatch]);
+
+  // Restore what the buyer typed before signing in or picking products, then keep it saved.
+  const [draftReady, setDraftReady] = useState(false);
+  useEffect(() => {
+    const draft = readFormDraft();
+    if (draft) {
+      for (const [key, value] of Object.entries(draft.values)) {
+        if (typeof value === 'string' && value) form.setValue(key as keyof FormValues, value);
+      }
+      if (Array.isArray(draft.designFiles)) setDesignFiles(draft.designFiles);
+    }
+    setDraftReady(true);
+  }, [form]);
+
+  useEffect(() => {
+    if (!draftReady) return;
+    writeFormDraft({ values: form.getValues(), designFiles });
+    const subscription = form.watch((values) => writeFormDraft({ values: values as Partial<FormValues>, designFiles }));
+    return () => subscription.unsubscribe();
+  }, [draftReady, form, designFiles]);
 
   useEffect(() => {
     if (!user) return;
@@ -134,6 +216,7 @@ function WholesaleForm({ language }: { language: Language }) {
       product: item.productId,
       quantity: item.quantity,
       unitType: item.unitType,
+      variant: quotationVariant(item.variant),
     })),
     notes: notesFrom(values) || undefined,
     designFiles,
@@ -222,11 +305,18 @@ function WholesaleForm({ language }: { language: Language }) {
     const valid = await form.trigger();
     if (!valid) {
       setPreviewOpen(false);
-      toast.error(copy.quote.previewFailed);
+      toast.error(copy.quote.checkFields);
       return;
     }
     const values = form.getValues();
-    const created = await createQuotation(payloadFrom(values)).unwrap();
+    let created;
+    try {
+      created = await createQuotation(payloadFrom(values)).unwrap();
+    } catch {
+      // Server messages are English only; show the buyer's language instead.
+      toast.error(copy.quote.sendFailed);
+      return;
+    }
     const id = created.data._id;
     const number = created.data.quotationNumber;
     toast.success(copy.quote.sent);
@@ -239,6 +329,7 @@ function WholesaleForm({ language }: { language: Language }) {
     dispatch(clearQuote());
     setDesignFiles([]);
     form.reset();
+    writeFormDraft(null);
     setPreviewOpen(false);
     setPreviewUrl((current) => {
       if (current) URL.revokeObjectURL(current);
@@ -266,6 +357,15 @@ function WholesaleForm({ language }: { language: Language }) {
         <LocaleText language={language} texts={labels.intro} nowrap={false} />
       </p>
 
+      {draftReady && !isAuthenticated ? (
+        <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-jute bg-sand/40 px-4 py-3 text-sm text-ink">
+          <span>{copy.quote.needLogin}</span>
+          <Link href="/login?next=/wholesale" className="font-semibold underline underline-offset-4">
+            {copy.nav.login}
+          </Link>
+        </p>
+      ) : null}
+
       <div className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs uppercase tracking-[0.14em] text-ink-muted">{copy.quote.products}</p>
@@ -280,17 +380,22 @@ function WholesaleForm({ language }: { language: Language }) {
             </button>
           </div>
         </div>
-        {items.length === 0 ? (
+        {/* The list comes from localStorage: show it only after mount, so the first client
+            render matches the server HTML (no hydration mismatch). */}
+        {!draftReady || items.length === 0 ? (
           <p className="mt-3 text-sm text-ink-muted">{copy.quote.empty}</p>
         ) : (
           <ul className="mt-4 max-h-[min(28rem,60vh)] divide-y divide-line overflow-y-auto border-y border-line">
             {items.map((item) => (
-              <li key={item.productId} className="flex flex-wrap items-center gap-3 py-3">
+              <li key={quoteLineKey(item)} className="flex flex-wrap items-center gap-3 py-3">
                 {item.image ? (
                   <img src={item.image} alt="" className="h-12 w-12 object-cover" />
                 ) : null}
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{item.name}</p>
+                  <p className="text-sm font-medium">{quoteItemName(item, language)}</p>
+                  {item.variant ? (
+                    <p className="text-xs text-ink">{quoteVariantLabel(item, language)}</p>
+                  ) : null}
                   <p className="text-xs text-ink-muted">
                     {copy.quote.itemCode}: {item.itemCode || '—'} · {copy.quote.cbm}{' '}
                     {(lineCbm(item)).toFixed(4)}
@@ -302,11 +407,11 @@ function WholesaleForm({ language }: { language: Language }) {
                 <MotionListbox
                   aria-label={copy.quote.unit}
                   value={item.unitType}
-                  options={UNIT_OPTIONS}
+                  options={unitOptions}
                   onChange={(unitType) =>
                     dispatch(
                       updateQuoteItem({
-                        productId: item.productId,
+                        key: quoteLineKey(item),
                         unitType: unitType as UnitType,
                       }),
                     )
@@ -320,7 +425,7 @@ function WholesaleForm({ language }: { language: Language }) {
                   onChange={(event) =>
                     dispatch(
                       updateQuoteItem({
-                        productId: item.productId,
+                        key: quoteLineKey(item),
                         quantity: Number(event.target.value),
                       }),
                     )
@@ -329,7 +434,7 @@ function WholesaleForm({ language }: { language: Language }) {
                 <button
                   type="button"
                   className="text-xs text-ink-muted"
-                  onClick={() => dispatch(removeQuoteItem(item.productId))}
+                  onClick={() => dispatch(removeQuoteItem(quoteLineKey(item)))}
                 >
                   ×
                 </button>
@@ -339,19 +444,38 @@ function WholesaleForm({ language }: { language: Language }) {
         )}
       </div>
 
-      <form onSubmit={form.handleSubmit(openPreview)} className="mt-10 grid gap-5">
-        {fields.map(([name, texts]) => (
-          <label key={name} className="block text-sm">
-            <span className="text-xs uppercase tracking-[0.14em] text-ink-muted">
-              <LocaleText language={language} texts={texts} />
-            </span>
-            <input
-              type={name === 'email' ? 'email' : 'text'}
-              {...form.register(name)}
-              className="mt-1 w-full border-b border-line bg-transparent py-2 outline-none"
-            />
-          </label>
-        ))}
+      <form
+        onSubmit={form.handleSubmit(openPreview, () => toast.error(copy.quote.checkFields))}
+        noValidate
+        className="mt-10 grid gap-5"
+      >
+        {fields.map(([name, texts]) => {
+          const error = form.formState.errors[name];
+          const errorId = `wholesale-${name}-error`;
+          return (
+            <label key={name} className="block text-sm">
+              <span className="text-xs uppercase tracking-[0.14em] text-ink-muted">
+                <LocaleText language={language} texts={texts} />
+              </span>
+              <input
+                type={name === 'email' ? 'email' : name === 'phone' ? 'tel' : 'text'}
+                {...form.register(name)}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId : undefined}
+                className={`mt-1 w-full border-b bg-transparent py-2 outline-none ${
+                  error ? 'border-red-700' : 'border-line focus:border-ink'
+                }`}
+              />
+              {error ? (
+                <span id={errorId} role="alert" className="mt-1 block text-xs text-red-700">
+                  {name === 'email' && form.getValues('email')
+                    ? copy.quote.fieldEmail
+                    : copy.quote.fieldRequired}
+                </span>
+              ) : null}
+            </label>
+          );
+        })}
         <label className="block text-sm">
           <span className="text-xs uppercase tracking-[0.14em] text-ink-muted">
             <LocaleText language={language} texts={labels.message} />
@@ -434,9 +558,10 @@ function WholesaleForm({ language }: { language: Language }) {
               </p>
               <ul className="space-y-2">
                 {items.map((item) => (
-                  <li key={item.productId} className="flex items-center gap-3 text-sm">
+                  <li key={quoteLineKey(item)} className="flex items-center gap-3 text-sm">
                     <span className="min-w-0 flex-1 truncate">
-                      {item.name}
+                      {quoteItemName(item, language)}
+                      {item.variant ? ` · ${quoteVariantLabel(item, language)}` : ''}
                       <span className="ml-2 text-xs text-ink-muted">
                         {copy.quote.itemCode}: {item.itemCode || '—'}
                       </span>
@@ -449,7 +574,7 @@ function WholesaleForm({ language }: { language: Language }) {
                       onChange={(event) =>
                         dispatch(
                           updateQuoteItem({
-                            productId: item.productId,
+                            key: quoteLineKey(item),
                             quantity: Number(event.target.value),
                           }),
                         )

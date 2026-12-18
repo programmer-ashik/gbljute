@@ -1,20 +1,41 @@
 'use client';
 
 import Link from 'next/link';
-import { useAppSelector } from '@/store';
+import { useRouter } from 'next/navigation';
+import { logout, useAppDispatch, useAppSelector } from '@/store';
 import { API_BASE_URL } from '@/utils/constants';
 import { t } from '@/i18n/dictionary';
-import { useGetMyQuotationsQuery } from '@/services/api';
+import { useGetMyQuotationsQuery, useLogoutMutation } from '@/services/api';
 import { useShopCurrency } from '@/hooks/useShopCurrency';
 
 export function AccountQuotationsPage() {
   const { language, format } = useShopCurrency('b2b');
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const sessionChecked = useAppSelector((state) => state.auth.sessionChecked);
+  const dispatch = useAppDispatch();
+  const router = useRouter();
+  const [logoutRequest, { isLoading: signingOut }] = useLogoutMutation();
   const copy = t(language);
+
+  const signOut = async () => {
+    try {
+      // Clears the httpOnly session cookies on the server.
+      await logoutRequest().unwrap();
+    } catch {
+      // Clear the local session even if the server call fails.
+    } finally {
+      dispatch(logout());
+      router.push('/');
+    }
+  };
   const { data, isLoading } = useGetMyQuotationsQuery(undefined, {
     skip: !isAuthenticated,
   });
   const rows = data?.data?.data ?? [];
+
+  if (!sessionChecked) {
+    return <section className="mx-auto max-w-xl px-6 py-20 text-center text-ink-muted" aria-busy="true">…</section>;
+  }
 
   if (!isAuthenticated) {
     return (
@@ -38,12 +59,22 @@ export function AccountQuotationsPage() {
           <p className="text-xs uppercase tracking-[0.22em] text-sage-dark">B2B</p>
           <h1 className="mt-3 font-display text-3xl font-semibold">{copy.account.quotations}</h1>
         </div>
-        <Link
-          href="/wholesale"
-          className="rounded-full bg-ink px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-canvas"
-        >
-          {copy.account.newQuotation}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            disabled={signingOut}
+            className="rounded-full border border-line px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-ink hover:bg-sand/60 disabled:opacity-60"
+          >
+            {copy.nav.logout}
+          </button>
+          <Link
+            href="/wholesale"
+            className="rounded-full bg-ink px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-canvas"
+          >
+            {copy.account.newQuotation}
+          </Link>
+        </div>
       </div>
       {isLoading ? (
         <p className="mt-10 text-ink-muted">…</p>

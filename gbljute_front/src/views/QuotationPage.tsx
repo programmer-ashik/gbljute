@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'react-toastify';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { clearQuote, removeQuoteItem, updateQuoteItem } from '@/store';
+import { quotationVariant, quoteItemName, quoteLineKey, quoteVariantLabel } from '@/utils/quoteLine';
 import { useCreateQuotationMutation } from '@/services/api';
 import { t } from '@/i18n/dictionary';
 import { useShopCurrency } from '@/hooks/useShopCurrency';
@@ -39,6 +40,8 @@ export function QuotationPage() {
   const [submit, { isLoading }] = useCreateQuotationMutation();
   const form = useForm<FormValues>({ resolver: zodResolver(schema) });
 
+  // Items added without a price (price lock) leave the estimate out: the admin quotes it.
+  const priced = items.every((item) => typeof item.unitPrice === 'number' && Number.isFinite(item.unitPrice) && item.unitPrice > 0);
   const total = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const totalCbm = items.reduce((sum, item) => sum + item.cbmPerUnit * item.quantity, 0);
 
@@ -63,6 +66,7 @@ export function QuotationPage() {
         product: item.productId,
         quantity: item.quantity,
         unitType: item.unitType,
+        variant: quotationVariant(item.variant),
       })),
       notes: values.notes,
     }).unwrap();
@@ -82,9 +86,12 @@ export function QuotationPage() {
       ) : (
         <ul className="mt-10 divide-y divide-line border-y border-line">
           {items.map((item) => (
-            <li key={item.productId} className="flex flex-wrap items-center gap-4 py-4">
+            <li key={quoteLineKey(item)} className="flex flex-wrap items-center gap-4 py-4">
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{item.name}</p>
+                <p className="font-medium">{quoteItemName(item, language)}</p>
+                {item.variant ? (
+                  <p className="text-xs text-ink">{quoteVariantLabel(item, language)}</p>
+                ) : null}
                 {item.itemCode ? (
                   <p className="text-xs text-ink-muted">{item.itemCode}</p>
                 ) : null}
@@ -96,7 +103,7 @@ export function QuotationPage() {
                 onChange={(unitType) =>
                   dispatch(
                     updateQuoteItem({
-                      productId: item.productId,
+                      key: quoteLineKey(item),
                       unitType: unitType as UnitType,
                     }),
                   )
@@ -110,7 +117,7 @@ export function QuotationPage() {
                 onChange={(event) =>
                   dispatch(
                     updateQuoteItem({
-                      productId: item.productId,
+                      key: quoteLineKey(item),
                       quantity: Number(event.target.value),
                     }),
                   )
@@ -122,7 +129,7 @@ export function QuotationPage() {
               <button
                 type="button"
                 className="text-sm text-ink-muted"
-                onClick={() => dispatch(removeQuoteItem(item.productId))}
+                onClick={() => dispatch(removeQuoteItem(quoteLineKey(item)))}
               >
                 Remove
               </button>
@@ -132,7 +139,7 @@ export function QuotationPage() {
       )}
 
       <p className="mt-4 text-sm">
-        {copy.quote.total}: {format(total)} · {copy.quote.cbm}: {totalCbm.toFixed(4)}
+        {priced ? <>{copy.quote.total}: {format(total)} · </> : null}{copy.quote.cbm}: {totalCbm.toFixed(4)}
       </p>
 
       <form onSubmit={form.handleSubmit(onSubmit)} className="mt-10 grid gap-4">

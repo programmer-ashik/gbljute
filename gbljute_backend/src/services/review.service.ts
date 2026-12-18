@@ -1,4 +1,3 @@
-import mongoose from "mongoose";
 import { ReviewRepository } from "../repositories/review.repository.js";
 import { ProductRepository } from "../repositories/product.repository.js";
 import { OrderRepository } from "../repositories/order.repository.js";
@@ -51,40 +50,15 @@ export class ReviewService {
       status: { $in: ["paid", "processing", "shipped", "delivered"] },
     });
 
-    const session = await mongoose.startSession();
-    session.startTransaction();
-
-    try {
-      const review = await this.reviewRepo.create(
-        {
-          user: userId as never,
-          product: productId as never,
-          rating: data.rating,
-          comment: data.comment,
-          isVerifiedPurchase,
-        },
-        session,
-      );
-
-      const totalReviews = product.totalReviews + 1;
-      const averageRating =
-        (product.averageRating * product.totalReviews + data.rating) /
-        totalReviews;
-
-      await this.productRepo.update(
-        productId,
-        { averageRating, totalReviews },
-        { session },
-      );
-
-      await session.commitTransaction();
-      return review;
-    } catch (error) {
-      await session.abortTransaction();
-      throw error;
-    } finally {
-      await session.endSession();
-    }
+    const review = await this.reviewRepo.create({
+      user: userId as never,
+      product: productId as never,
+      rating: data.rating,
+      comment: data.comment,
+      isVerifiedPurchase,
+    });
+    await syncProductRating(this.reviewRepo, this.productRepo, productId);
+    return review;
   }
 
   async updateReview(
@@ -92,63 +66,45 @@ export class ReviewService {
     userId: string,
     data: { rating?: number; comment?: string },
   ) {
-    const review = await this.reviewRepo.findById(id);
-    if (!review) {
-      throw new ApiError(404, "Review not found");
+    const review = await this.ownReview(id, userId);
+    if (data.rating !== undefined && (data.rating < 1 || data.rating > 5)) {
+      throw new ApiError(400, "Rating must be between 1 and 5");
     }
-    if (String(review.user) !== userId) {
-      throw new ApiError(403, "Forbidden");
-    }
-
     const updated = await this.reviewRepo.update(id, data);
-    const remaining = await this.reviewRepo.findAll({ product: review.product });
-    const totalReviews = remaining.length;
-    const averageRating =
-      totalReviews === 0
-        ? 0
-        : remaining.reduce((sum, item) => sum + item.rating, 0) / totalReviews;
-
-    await this.productRepo.update(String(review.product), {
-      averageRating,
-      totalReviews,
-    });
-
+    await syncProductRating(this.reviewRepo, this.productRepo, String(review.product));
     return updated;
   }
 
   async deleteReview(id: string, userId: string) {
-    const review = await this.reviewRepo.findById(id);
+    const review = await this.ownReview(id, userId);
+    await this.reviewRepo.delete(id);
+    await syncProductRating(this.reviewRepo, this.productRepo, String(review.product));
+  }
+
+  /** The review, unpopulated, if it belongs to this user. */
+  private async ownReview(id: string, userId: string) {
+    // findOne is not populated, so user and product stay plain ids.
+    const review = await this.reviewRepo.findOne({ _id: id });
     if (!review) {
       throw new ApiError(404, "Review not found");
     }
     if (String(review.user) !== userId) {
       throw new ApiError(403, "Forbidden");
     }
-
-    const session = await mongoose.startSession();
-    session.startTransaction();
-
-    try {
-      await this.reviewRepo.delete(id);
-      const remaining = await this.reviewRepo.findAll({ product: review.product });
-      const totalReviews = remaining.length;
-      const averageRating =
-        totalReviews === 0
-          ? 0
-          : remaining.reduce((sum, item) => sum + item.rating, 0) / totalReviews;
-
-      await this.productRepo.update(
-        String(review.product),
-        { averageRating, totalReviews },
-        { session },
-      );
-
-      await session.commitTransaction();
-    } catch (error) {
-      await session.abortTransaction();
-      throw error;
-    } finally {
-      await session.endSession();
-    }
+    return review;
   }
+}
+
+/**
+ * Recount a product's rating from its reviews. Recounting (rather than adding to the
+ * stored numbers) means a drifted product corrects itself on the next review change.
+ */
+export async function syncProductRating(
+  reviewRepo: ReviewRepository,
+  productRepo: ProductRepository,
+  productId: string,
+) {
+  const stats = await reviewRepo.ratingStats(productId);
+  await productRepo.update(productId, stats);
+  return stats;
 }

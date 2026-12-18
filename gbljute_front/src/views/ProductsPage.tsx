@@ -1,5 +1,6 @@
 "use client";
 
+import { usePriceAccess } from "@/hooks/usePriceAccess";
 import { useMemo, useState, useTransition } from "react";
 import { motion } from "framer-motion";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -35,6 +36,8 @@ export function ProductsPage({
   const params = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  // Price filters only make sense (and only work on the server) for viewers who see prices.
+  const { canSee: canSeePrices } = usePriceAccess();
 
   const category = params.get("category") ?? "";
   const subcategory = params.get("subcategory") ?? "";
@@ -213,6 +216,7 @@ export function ProductsPage({
               />
             )}
 
+            {canSeePrices ? (
             <div className='border-b border-emerald-900/10 pb-3'>
               <label
                 htmlFor='minimum-product-price'
@@ -247,6 +251,7 @@ export function ProductsPage({
                 />
               </div>
             </div>
+            ) : null}
 
             <div className='flex flex-col justify-center gap-4 sm:col-span-2 lg:col-span-1'>
               <label className='flex items-center justify-between gap-3 text-sm'>

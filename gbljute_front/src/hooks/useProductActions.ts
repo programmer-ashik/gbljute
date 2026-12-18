@@ -10,6 +10,8 @@ import { productHref, productImageSrc } from '@/utils/product';
 import { getProductTitle } from '@/utils/productDisplay';
 import { unitPriceForQuantity, productVolumeTiers, customizationSideExtra } from '@/utils/volumePricing';
 import { t } from '@/i18n/dictionary';
+import { tradeText } from '@/i18n/trade';
+import { hasPrice } from '@/hooks/usePricedProducts';
 import type { Product, ProductVariant } from '@/types';
 
 export function defaultProductVariant(product: Product): ProductVariant | undefined {
@@ -30,6 +32,11 @@ export function useProductActions() {
     quantity = 1,
     options?: { customized?: boolean; customizationSides?: string[] },
   ) => {
+    // No price was sent (price lock): buying is not possible, quoting still is.
+    if (!hasPrice(product)) {
+      toast.info(tradeText(language).lockedTitle);
+      return false;
+    }
     const chosen =
       variant ??
       defaultProductVariant(product) ??

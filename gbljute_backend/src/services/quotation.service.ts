@@ -13,6 +13,9 @@ import { defaultQuotationPdfTemplate } from "../models/settings.model.js";
 import { env } from "../config/env.js";
 import { buildQuotationPdf } from "./quotation-pdf.service.js";
 import { emailService } from "./email.service.js";
+import { randomUUID } from "node:crypto";
+import { normalizeCustomSpec, type CustomSpecInput } from "../utils/customization.js";
+import { roundMoney } from "../utils/pricing.js";
 
 type IncomingItem = {
   product: string;
@@ -20,7 +23,29 @@ type IncomingItem = {
   unitType?: "piece" | "set" | "dozen";
   unitPrice?: number;
   notes?: string;
+  variant?: IQuotationItem["variant"];
   customDesign?: IQuotationItem["customDesign"];
+  lineId?: string;
+  customSpec?: CustomSpecInput;
+};
+
+/** The product's own variant for a quote line: by SKU, else by size, colour and grammage. */
+const findVariant = (
+  variants: Array<{ sku?: string; size?: string; color?: string; weight?: number; price?: number }> | undefined,
+  wanted: IQuotationItem["variant"],
+) => {
+  if (!wanted || !variants?.length) return undefined;
+  if (wanted.sku) {
+    const bySku = variants.find((variant) => variant.sku === wanted.sku);
+    if (bySku) return bySku;
+  }
+  return variants.find(
+    (variant) =>
+      (!wanted.size || variant.size === wanted.size) &&
+      (!wanted.color || variant.color === wanted.color) &&
+      (!wanted.weight || variant.weight === wanted.weight) &&
+      Boolean(wanted.size || wanted.color || wanted.weight),
+  );
 };
 
 const unitMultiplier = (unit: "piece" | "set" | "dozen") =>
@@ -112,16 +137,43 @@ export class QuotationService {
     totalCbm: number;
   }> {
     const items: IQuotationItem[] = [];
+    const printOptions = incoming.some((row) => row.customSpec)
+      ? (await settingsService.get()).printOptions ?? []
+      : [];
+    const lineIds = new Set<string>();
     for (const row of incoming) {
       const product = await Product.findById(row.product).lean();
       if (!product) throw new ApiError(400, `Product not found: ${row.product}`);
       const unitType = row.unitType ?? product.unitType ?? "piece";
       const qty = row.quantity * unitMultiplier(unitType);
-      const unitPrice =
-        staffOverride && row.unitPrice != null ? row.unitPrice : resolveUnitPrice({
-          variantPrice: product.basePrice, quantity: row.quantity, volumeTiers: product.volumeTiers,
-          boxPricing: product.boxPricing, customized: Boolean(row.customDesign), customization: product.customization,
-        }).unitPrice;
+      // Price from the database only: the chosen variant's own price when it has one.
+      const variant = findVariant(product.variants, row.variant);
+      const custom = normalizeCustomSpec(product, printOptions, row.customSpec);
+      const legacyBranded = row.variant?.customization === "branded";
+      const branded = Boolean(custom?.branded) || legacyBranded;
+      const sides = custom?.spec.print ? custom.spec.print.sides : legacyBranded ? row.variant?.customizationSides ?? [] : [];
+      const systemPrice = resolveUnitPrice({
+        variantPrice: variant?.price && variant.price > 0 ? variant.price : product.basePrice,
+        quantity: row.quantity, volumeTiers: product.volumeTiers, boxPricing: product.boxPricing,
+        customized: Boolean(row.customDesign) || branded,
+        selectedSides: branded ? sides : [],
+        customization: product.customization,
+      }).unitPrice;
+      // A customized line has a price only where the admin set rules for every choice.
+      const systemEstimate = custom?.customized
+        ? custom.extraPerUnit == null ? null : roundMoney(systemPrice + custom.extraPerUnit)
+        : undefined;
+      let priceSource: IQuotationItem["priceSource"] = custom?.customized
+        ? systemEstimate == null ? "on-request" : "estimate"
+        : "system";
+      let unitPrice = systemEstimate === undefined ? systemPrice : systemEstimate ?? 0;
+      if (staffOverride && row.unitPrice != null) {
+        unitPrice = row.unitPrice;
+        priceSource = "staff";
+      }
+      let lineId = row.lineId || randomUUID();
+      if (lineIds.has(lineId)) lineId = randomUUID();
+      lineIds.add(lineId);
       const cbmPerUnit = product.cbmPerUnit ?? 0;
       const lineCbm = totalCbm(qty, cbmPerUnit);
       const lineTotal = Number((row.quantity * unitPrice).toFixed(2));
@@ -142,7 +194,19 @@ export class QuotationService {
         cbmPerUnit,
         lineCbm,
         notes: row.notes,
+        variant: row.variant || custom?.branded
+          ? {
+              ...row.variant,
+              sku: variant?.sku ?? row.variant?.sku,
+              ...(custom?.branded ? { customization: "branded" as const, customizationSides: sides } : {}),
+            }
+          : undefined,
         customDesign: row.customDesign,
+        lineId,
+        customSpec: custom?.spec,
+        customizedModules: custom?.modules,
+        systemEstimate: systemEstimate ?? undefined,
+        priceSource,
       } as IQuotationItem);
     }
     const subtotal = Number(items.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2));
@@ -311,8 +375,17 @@ export class QuotationService {
 
   private async refreshDraft(doc: IQuotation, lines: IncomingItem[], staffOverride: boolean) {
     const built = await this.buildItems(lines, staffOverride);
+    await this.applyTotals(doc, built, lines[0]?.product);
+  }
+
+  /** Puts lines on the quotation and works out subtotal, CBM and the landed cost again. */
+  private async applyTotals(
+    doc: IQuotation,
+    built: { items: IQuotationItem[]; subtotal: number; totalCbm: number },
+    firstProductId?: string,
+  ) {
     const { landed, shippingMethod, containerType, boxesRequired } = await this.computeImportCost({
-      items: built.items, subtotal: built.subtotal, cbm: built.totalCbm, firstProductId: lines[0]?.product,
+      items: built.items, subtotal: built.subtotal, cbm: built.totalCbm, firstProductId,
       currency: doc.currency, shippingMethod: doc.shippingDetails?.method, containerType: doc.shippingDetails?.containerType,
     });
     doc.items = built.items;
@@ -323,6 +396,27 @@ export class QuotationService {
       customsDuty: landed.customsDuty, vatAmount: landed.vatAmount, handlingFees: landed.handlingFees,
       agentCommission: landed.agentCommission, totalCost: landed.totalLandedCost };
     doc.shippingDetails = { ...doc.shippingDetails, method: shippingMethod, containerType, totalCBM: built.totalCbm, boxesRequired };
+  }
+
+  /** Staff set their own unit price on one line (for example a customized line on request). */
+  async setLinePrice(id: string, index: number, unitPrice: number, lineId?: string) {
+    const doc = await this.getById(id);
+    const line = doc.items[index];
+    if (!line) throw new ApiError(404, "Quotation line not found", "LINE_NOT_FOUND");
+    if (lineId && line.lineId && line.lineId !== lineId) {
+      throw new ApiError(409, "The lines of this quotation changed. Reload it and try again.", "LINE_CHANGED");
+    }
+    line.unitPrice = roundMoney(unitPrice);
+    line.lineTotal = Number((line.quantity * line.unitPrice).toFixed(2));
+    line.priceSource = "staff";
+    const items = doc.items;
+    const subtotal = Number(items.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2));
+    // getById fills in the product, so take its id.
+    const first = items[0]?.product as unknown as { _id?: unknown } | undefined;
+    await this.applyTotals(doc, { items, subtotal, totalCbm: doc.totalCbm }, String(first?._id ?? first ?? ""));
+    doc.markModified("items");
+    await doc.save();
+    return doc;
   }
 
   async updateStatus(
@@ -355,9 +449,13 @@ export class QuotationService {
       throw new ApiError(400, "Only draft quotations can be submitted");
     }
     await this.refreshDraft(doc, doc.items.map(line => ({
+      variant: line.variant,
       product: String(line.product), quantity: line.quantity, unitType: line.unitType,
-      notes: line.notes, customDesign: line.customDesign, unitPrice: line.unitPrice,
-    })), user?.role === "admin" || user?.role === "super_admin");
+      notes: line.notes, customDesign: line.customDesign,
+      // Staff keep the prices they set; everyone else is priced again from the database.
+      unitPrice: line.priceSource === "staff" || !line.priceSource ? line.unitPrice : undefined,
+      lineId: line.lineId, customSpec: line.customSpec as CustomSpecInput | undefined,
+    })), Boolean(user?.canEdit));
     doc.status = "pending";
     await doc.save();
     await emailService.sendQuotationRequestToAdmin({
@@ -378,9 +476,10 @@ export class QuotationService {
 
   assertAccess(
     doc: { client: { email: string }; createdBy?: unknown; buyerAccountId?: unknown },
-    user?: { id?: string; role?: string; email?: string },
+    user?: { id?: string; role?: string; email?: string; canViewAll?: boolean; canEdit?: boolean },
   ) {
-    if (user?.role === "admin" || user?.role === "super_admin") return;
+    // Staff whose role includes quotations (see utils/permissions.ts) see every quotation.
+    if (user?.canViewAll) return;
     if (user?.id && doc.createdBy && String(doc.createdBy) === String(user.id)) return;
     if (user?.id && doc.buyerAccountId && String(doc.buyerAccountId) === user.id) return;
     if (doc.buyerAccountId === undefined && user?.email && user.email.toLowerCase() === doc.client.email.toLowerCase()) return;
@@ -396,6 +495,8 @@ export class QuotationService {
       to: doc.client.email,
       quotationNumber: doc.quotationNumber,
       clientName: doc.client.name,
+      company: (doc.client as { company?: string }).company,
+      validUntil: doc.validUntil,
       message,
       pdf,
     });

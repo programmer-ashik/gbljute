@@ -1,8 +1,22 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { Modal } from '@/components/ui/Modal';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput } from '@/components/forms/FormInput';
+import {
+  Alert,
+  Badge,
+  Button,
+  Icon,
+  IconButton,
+  Modal,
+  Table,
+  TableContainer,
+  TableEmpty,
+  TableSkeleton,
+  Td,
+  Th,
+  useConfirm,
+} from '@/components/ui';
 import { getErrorMessage } from '@/utils';
 import {
   useCreateNavItemMutation,
@@ -11,7 +25,8 @@ import {
   useUpdateNavItemMutation,
 } from '@/services/api';
 import type { LocalizedText } from '@/types/cms.types';
-import { BilingualInput, CmsPageHeader, emptyText } from './cmsForm';
+import { BilingualInput, CmsPageHeader } from './cmsForm';
+import { emptyText, isSafeLink } from './cmsUtils';
 
 type Draft = {
   label: LocalizedText;
@@ -21,151 +36,248 @@ type Draft = {
   openInNewTab: boolean;
 };
 
-const emptyDraft = (): Draft => ({
+const emptyDraft = (sortOrder = 0): Draft => ({
   label: emptyText(),
   href: '/',
-  sortOrder: 0,
+  sortOrder,
   isActive: true,
   openInNewTab: false,
 });
 
+const isExternal = (href: string) => /^https:\/\//i.test(href);
+
 export function NavigationPage() {
-  const { data, isLoading } = useGetNavItemsQuery();
-  const [createItem] = useCreateNavItemMutation();
-  const [updateItem] = useUpdateNavItemMutation();
+  const { data, isLoading, isError, refetch } = useGetNavItemsQuery();
+  const [createItem, { isLoading: creating }] = useCreateNavItemMutation();
+  const [updateItem, { isLoading: updating }] = useUpdateNavItemMutation();
   const [deleteItem] = useDeleteNavItemMutation();
-  const items = data?.data ?? [];
+  const confirm = useConfirm();
+  const items = useMemo(
+    () => [...(data?.data ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
+    [data],
+  );
   const [editing, setEditing] = useState<{ id?: string; draft: Draft } | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  const draft = editing?.draft;
+  const labelMissing = !draft?.label.en.trim();
+  const hrefInvalid = !isSafeLink(draft?.href ?? '');
+  const saving = creating || updating;
+
+  const patch = (next: Partial<Draft>) => setEditing((current) => current && { ...current, draft: { ...current.draft, ...next } });
+
+  const open = (value: { id?: string; draft: Draft }) => {
+    setSubmitted(false);
+    setEditing(value);
+  };
 
   const save = async () => {
     if (!editing) return;
+    setSubmitted(true);
+    if (labelMissing || hrefInvalid) return;
+    const body = { ...editing.draft, href: editing.draft.href.trim() };
     try {
-      if (editing.id) await updateItem({ id: editing.id, body: editing.draft }).unwrap();
-      else await createItem(editing.draft).unwrap();
-      toast.success('Navigation item saved');
+      if (editing.id) await updateItem({ id: editing.id, body }).unwrap();
+      else await createItem(body).unwrap();
+      toast.success('Menu link saved');
       setEditing(null);
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Could not save nav item'));
+      toast.error(getErrorMessage(error, 'Could not save the menu link'));
     }
   };
+
+  const remove = async (id: string, label: string) => {
+    const ok = await confirm({
+      title: 'Delete this menu link?',
+      message: `“${label || 'Untitled'}” is removed from the website header straight away. To hide it for now, edit it and switch off “Show in menu” instead.`,
+      confirmLabel: 'Delete link',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteItem(id).unwrap();
+      toast.success('Menu link deleted');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Could not delete the menu link'));
+    }
+  };
+
+  const nextOrder = items.length ? Math.max(...items.map((item) => item.sortOrder ?? 0)) + 1 : 0;
 
   return (
     <div className="space-y-6">
       <CmsPageHeader
         title="Navigation"
-        hint="These bilingual menu items appear in the storefront header. Include Contact and Blog here."
+        hint="The menu in the website header, in order. Enter labels in English; the other languages are translated on save."
         action={
-          <button type="button" className="btn-primary" onClick={() => setEditing({ draft: emptyDraft() })}>
+          <Button icon="plus" onClick={() => open({ draft: emptyDraft(nextOrder) })}>
             Add link
-          </button>
+          </Button>
         }
       />
-      {isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-slate-500">
+
+      {isError && (
+        <Alert
+          tone="danger"
+          title="Could not load the menu"
+          action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Try again</Button>}
+        />
+      )}
+
+      {isLoading ? (
+        <TableSkeleton rows={4} columns={5} label="Loading menu links…" />
+      ) : (
+      <TableContainer label="Menu links">
+        <Table>
+          <thead>
             <tr>
-              <th className="px-4 py-3">EN</th>
-              <th className="px-4 py-3">ES</th>
-              <th className="px-4 py-3">Path</th>
-              <th className="px-4 py-3">Order</th>
-              <th className="px-4 py-3" />
+              <Th className="w-16">Order</Th>
+              <Th>Label</Th>
+              <Th>Links to</Th>
+              <Th>Status</Th>
+              <Th align="right"><span className="sr-only">Actions</span></Th>
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => (
-              <tr key={item._id} className="border-t border-slate-100">
-                <td className="px-4 py-3">{item.label?.en}</td>
-                <td className="px-4 py-3">{item.label?.es}</td>
-                <td className="px-4 py-3">{item.href}</td>
-                <td className="px-4 py-3">{item.sortOrder}</td>
-                <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    className="mr-3 text-primary-600"
-                    onClick={() =>
-                      setEditing({
-                        id: item._id,
-                        draft: {
-                          label: item.label ?? emptyText(),
-                          href: item.href,
-                          sortOrder: item.sortOrder,
-                          isActive: item.isActive,
-                          openInNewTab: item.openInNewTab,
-                        },
-                      })
-                    }
-                  >
-                    Edit
-                  </button>
-                  <button type="button" className="text-red-600" onClick={() => void deleteItem(item._id)}>
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {items.length === 0 ? (
+              <TableEmpty
+                colSpan={5}
+                icon="menu"
+                title="No menu links yet"
+                description="Add the pages buyers should reach from the header, such as Products, Catalogue, Blog and Contact."
+              />
+            ) : (
+              items.map((item) => {
+                const translated = (['es', 'nl', 'de', 'ar'] as const).filter((code) => item.label?.[code]?.trim()).length;
+                return (
+                  <tr key={item._id}>
+                    <Td className="tabular-nums text-secondary-text">{item.sortOrder}</Td>
+                    <Td>
+                      <span className="font-medium text-heading">{item.label?.en || 'Untitled'}</span>
+                      <span className="block text-xs text-muted-text">
+                        {translated === 4 ? 'All 5 languages' : `${translated + 1} of 5 languages`}
+                      </span>
+                    </Td>
+                    <Td>
+                      <span className="inline-flex items-center gap-1.5 font-mono text-xs text-secondary-text">
+                        {item.href}
+                        {(item.openInNewTab || isExternal(item.href)) && (
+                          <Icon name="externalLink" size={13} title="Opens in a new tab or another site" />
+                        )}
+                      </span>
+                    </Td>
+                    <Td>
+                      <Badge tone={item.isActive ? 'success' : 'neutral'} dot>
+                        {item.isActive ? 'Shown' : 'Hidden'}
+                      </Badge>
+                    </Td>
+                    <Td align="right">
+                      <div className="inline-flex gap-1">
+                        <IconButton
+                          icon="pencil"
+                          variant="ghost"
+                          size="sm"
+                          label={`Edit ${item.label?.en || 'link'}`}
+                          onClick={() =>
+                            open({
+                              id: item._id,
+                              draft: {
+                                label: item.label ?? emptyText(),
+                                href: item.href,
+                                sortOrder: item.sortOrder,
+                                isActive: item.isActive,
+                                openInNewTab: item.openInNewTab,
+                              },
+                            })
+                          }
+                        />
+                        <IconButton
+                          icon="trash"
+                          variant="ghost"
+                          size="sm"
+                          label={`Delete ${item.label?.en || 'link'}`}
+                          onClick={() => void remove(item._id, item.label?.en ?? '')}
+                        />
+                      </div>
+                    </Td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
-        </table>
-      </div>
-      <Modal open={Boolean(editing)} title={editing?.id ? 'Edit link' : 'Add link'} onClose={() => setEditing(null)}>
-        {editing ? (
-          <div className="space-y-4">
+        </Table>
+      </TableContainer>
+      )}
+
+      <Modal
+        open={Boolean(editing)}
+        title={editing?.id ? 'Edit menu link' : 'Add menu link'}
+        onClose={() => setEditing(null)}
+        closeOnBackdrop={false}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button form="nav-form" type="submit" loading={saving} loadingText="Saving…">
+              Save link
+            </Button>
+          </>
+        }
+      >
+        {draft ? (
+          <form
+            id="nav-form"
+            className="space-y-4"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
             <BilingualInput
               label="Menu label"
               required
-              value={editing.draft.label}
-              onChange={(label) => setEditing({ ...editing, draft: { ...editing.draft, label } })}
+              value={draft.label}
+              onChange={(label) => patch({ label })}
             />
-            <FormField label="Path">
-              <FormInput
-                value={editing.draft.href}
-                placeholder="/contact"
-                onChange={(event) =>
-                  setEditing({ ...editing, draft: { ...editing.draft, href: event.target.value } })
-                }
-              />
-            </FormField>
-            <FormField label="Sort order">
-              <FormInput
-                type="number"
-                value={editing.draft.sortOrder}
-                onChange={(event) =>
-                  setEditing({
-                    ...editing,
-                    draft: { ...editing.draft, sortOrder: Number(event.target.value) || 0 },
-                  })
-                }
-              />
-            </FormField>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={editing.draft.isActive}
-                onChange={(event) =>
-                  setEditing({ ...editing, draft: { ...editing.draft, isActive: event.target.checked } })
-                }
-              />
-              Active
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={editing.draft.openInNewTab}
-                onChange={(event) =>
-                  setEditing({ ...editing, draft: { ...editing.draft, openInNewTab: event.target.checked } })
-                }
-              />
-              Open in new tab
-            </label>
-            <div className="flex justify-end gap-2">
-              <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>
-                Cancel
-              </button>
-              <button type="button" className="btn-primary" onClick={() => void save()}>
-                Save
-              </button>
+            {submitted && labelMissing && <p className="-mt-2 text-sm text-error">Enter the English label.</p>}
+            <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+              <FormField
+                label="Links to"
+                htmlFor="nav-href"
+                required
+                hint="A site path such as /contact, or a full https:// address."
+                error={submitted && hrefInvalid ? 'Use a path starting with / or an https:// address' : undefined}
+              >
+                <FormInput
+                  id="nav-href"
+                  value={draft.href}
+                  placeholder="/contact"
+                  aria-invalid={(submitted && hrefInvalid) || undefined}
+                  onChange={(event) => patch({ href: event.target.value })}
+                />
+              </FormField>
+              <FormField label="Order" htmlFor="nav-order" hint="Lower comes first.">
+                <FormInput
+                  id="nav-order"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={draft.sortOrder}
+                  onChange={(event) => patch({ sortOrder: Math.max(0, Math.trunc(Number(event.target.value) || 0)) })}
+                />
+              </FormField>
             </div>
-          </div>
+            <div className="space-y-2 rounded-lg border border-border-default p-3">
+              <label className="flex items-center gap-2 text-sm text-heading">
+                <input type="checkbox" className="h-4 w-4" checked={draft.isActive} onChange={(event) => patch({ isActive: event.target.checked })} />
+                Show in menu
+              </label>
+              <label className="flex items-center gap-2 text-sm text-heading">
+                <input type="checkbox" className="h-4 w-4" checked={draft.openInNewTab} onChange={(event) => patch({ openInNewTab: event.target.checked })} />
+                Open in a new tab
+              </label>
+            </div>
+          </form>
         ) : null}
       </Modal>
     </div>

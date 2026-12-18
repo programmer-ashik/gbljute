@@ -1,7 +1,7 @@
+import { requirePermission } from "../middlewares/permission.middleware.js";
 import { Router } from "express";
 import { uploadController } from "../controllers/upload.controller.js";
 import { authMiddleware } from "../middlewares/auth.middleware.js";
-import { authorize } from "../middlewares/authorize.middleware.js";
 import { handleDesignUpload, handleUpload } from "../middlewares/upload.middleware.js";
 import { writeLimiter } from "../middlewares/rate-limit.middleware.js";
 import { validate } from "../middlewares/validate.middleware.js";
@@ -12,7 +12,7 @@ const router = Router();
 router.post(
   "/product-images",
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:edit"),
   writeLimiter,
   handleUpload,
   uploadController.uploadProductImages,
@@ -21,7 +21,7 @@ router.post(
 router.post(
   "/category-images",
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:edit"),
   writeLimiter,
   handleUpload,
   uploadController.uploadCategoryImages,
@@ -30,7 +30,7 @@ router.post(
 router.post(
   "/images",
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:edit", "content:edit"),
   handleUpload,
   uploadController.uploadImages,
 );
@@ -45,7 +45,7 @@ router.post(
 router.post(
   "/delete",
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:edit", "content:edit"),
   writeLimiter,
   validate(deleteUploadsSchema),
   uploadController.deleteImages,

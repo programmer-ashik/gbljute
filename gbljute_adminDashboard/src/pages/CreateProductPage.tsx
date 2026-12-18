@@ -57,9 +57,9 @@ export function CreateProductPage() {
 
   return (
     <ProductForm
-      title='Create Product'
-      subtitle='All catalog fields from the product API: bilingual content, variants, images, SEO, and status'
-      submitLabel='Translate & Create Product'
+      title='Add product'
+      subtitle='Write the content in English; Spanish, Dutch, German and Arabic are translated after saving.'
+      submitLabel='Create product'
       isSubmitting={isLoading || stage !== null}
       submitProgress={stage === "saving" ? `Saving product… ${elapsedSeconds}s` : stage === "translating" ? `Translating product… ${elapsedSeconds}s` : undefined}
       onSubmit={handleSubmit}

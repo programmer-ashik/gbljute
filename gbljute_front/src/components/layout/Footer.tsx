@@ -77,16 +77,27 @@ export function Footer({
               href={phone.href}
               className={itemClass}
             >
-              {phone.label}: {phone.number}
+              {phone.label}:{" "}
+              <span className='whitespace-nowrap'>{phone.number}</span>
             </CmsLink>
           ))}
           {contact.emails.map((email) => (
             <CmsLink
               key={email.address}
               href={`mailto:${email.address}`}
-              className={`${itemClass} break-all`}
+              className={`${itemClass} [overflow-wrap:anywhere]`}
             >
-              {email.address}
+              {/* Prefer breaking before "@" on narrow screens */}
+              {email.address.split("@").map((part, index) => (
+                <span key={index}>
+                  {index > 0 ? (
+                    <>
+                      <wbr />@
+                    </>
+                  ) : null}
+                  {part}
+                </span>
+              ))}
             </CmsLink>
           ))}
         </section>

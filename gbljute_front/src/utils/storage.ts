@@ -26,7 +26,22 @@ const removeStored = (key: string): void => {
   try { localStorage.removeItem(key); } catch { /* storage may be unavailable */ }
 };
 
-export const getAccessToken = (): string | null => getStored(AUTH_TOKEN_KEY);
+/**
+ * Session tokens. The access token is held in memory only, never in localStorage, so an
+ * injected script cannot lift a stored token. The refresh token stays in the server's
+ * httpOnly cookie; AuthInitializer restores the session on load via /users/refresh.
+ */
+let memoryAccessToken: string | null = null;
+
+// Remove tokens saved by older versions of the site.
+removeStored(AUTH_TOKEN_KEY);
+removeStored(AUTH_REFRESH_TOKEN_KEY);
+
+export const getAccessToken = (): string | null => memoryAccessToken;
+
+export const setAccessToken = (token: string | null): void => {
+  memoryAccessToken = token;
+};
 
 export const authHeaders = (extra: Record<string, string> = {}): Record<string, string> => {
   const token = getAccessToken();
@@ -36,18 +51,15 @@ export const authHeaders = (extra: Record<string, string> = {}): Record<string, 
   };
 };
 
-export const getRefreshToken = (): string | null => getStored(AUTH_REFRESH_TOKEN_KEY);
+/** Kept for existing callers; the refresh token now lives only in the httpOnly cookie. */
+export const getRefreshToken = (): string | null => null;
 
-export const setAuthTokens = (accessToken: string, refreshToken: string): void => {
-  if (!isBrowser()) return;
-  setStored(AUTH_TOKEN_KEY, accessToken);
-  setStored(AUTH_REFRESH_TOKEN_KEY, refreshToken);
+export const setAuthTokens = (accessToken: string, _refreshToken?: string): void => {
+  memoryAccessToken = accessToken;
 };
 
 export const clearAuthTokens = (): void => {
-  if (!isBrowser()) return;
-  removeStored(AUTH_TOKEN_KEY);
-  removeStored(AUTH_REFRESH_TOKEN_KEY);
+  memoryAccessToken = null;
 };
 
 export const readLanguage = (): Language => {

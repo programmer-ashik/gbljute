@@ -519,12 +519,14 @@ export class CmsService {
       catalogueRail: catalogueRail.length ? catalogueRail.map((item) => ({
         _id: String(item._id),
         image: item.image,
+        mobileImage: item.mobileImage || "",
         title: pickText(item.title, lang),
         subtitle: pickText(item.subtitle, lang),
         href: item.href,
       })) : railCategories.map((category) => ({
         _id: String(category._id),
         image: category.image || "",
+        mobileImage: "",
         title: category.translations?.[lang]?.name?.trim() || category.translations?.en?.name?.trim() || category.name,
         subtitle: "",
         href: `/catalogue?category=${encodeURIComponent(category.slug)}`,
@@ -618,13 +620,13 @@ export class CmsService {
     const payload = await expandTextFields(data, ["title", "subtitle"], existing as Record<string, unknown>);
     const doc = await CatalogueRailItem.findByIdAndUpdate(id, payload, { new: true, runValidators: true });
     if (!doc) throw new ApiError(404, "Catalogue rail item not found");
-    await destroyRemovedCloudinaryUrls([existing.image], [doc.image]);
+    await destroyRemovedCloudinaryUrls([existing.image, existing.mobileImage], [doc.image, doc.mobileImage]);
     return doc;
   }
   async deleteCatalogueRail(id: string) {
     const doc = await CatalogueRailItem.findByIdAndDelete(id);
     if (!doc) throw new ApiError(404, "Catalogue rail item not found");
-    await destroyRemovedCloudinaryUrls([doc.image], []);
+    await destroyRemovedCloudinaryUrls([doc.image, doc.mobileImage], []);
     return doc;
   }
   createBanner(data: Record<string, unknown>) {

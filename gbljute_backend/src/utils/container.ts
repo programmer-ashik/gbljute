@@ -6,16 +6,28 @@ export type ContainerDims = {
   height: number;
 };
 
+export type ContainerPayloads = {
+  twentyFoot: number;
+  fortyFoot: number;
+  fortyHighCube: number;
+};
+
 export type ContainerConfig = {
   twentyFoot: ContainerDims;
   fortyFoot: ContainerDims;
+  /** 40' high cube; optional so older saved settings still load. */
+  fortyHighCube?: ContainerDims;
   freeSpacePct: number;
+  /** Maximum cargo weight per container in kg. Typical ISO figures; carriers differ, so the admin can change them. */
+  payloadKg?: ContainerPayloads;
 };
 
-export const DEFAULT_CONTAINER_CONFIG: ContainerConfig = {
+export const DEFAULT_CONTAINER_CONFIG: Required<ContainerConfig> = {
   twentyFoot: { length: 589, width: 235, height: 239 },
   fortyFoot: { length: 1203, width: 235, height: 239 },
+  fortyHighCube: { length: 1203, width: 235, height: 269 },
   freeSpacePct: 20,
+  payloadKg: { twentyFoot: 28200, fortyFoot: 26700, fortyHighCube: 26500 },
 };
 
 export function containerCbm(dims: ContainerDims): number {

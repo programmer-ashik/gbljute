@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -7,8 +7,10 @@ import { slugify } from '@/utils';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput, FormTextarea } from '@/components/forms/FormInput';
 import { AnimatedSelect } from '@/components/ui/AnimatedSelect';
+import { TabPanel, Tabs } from '@/components/ui/Tabs';
 import { useUploadCategoryImagesMutation } from '@/services/api/endpoints/uploadApi';
 import { toast } from 'react-toastify';
+import { ImageGuideNote } from '@/components/media/ImageGuideNote';
 
 const optionalLongText = (message: string) =>
   z.string().refine((value) => {
@@ -95,6 +97,7 @@ export function CategoryForm({
   });
 
   const attributes = useFieldArray({ control, name: 'attributes' });
+  const [tab, setTab] = useState<'details' | 'images' | 'attributes'>('details');
   const nameEn = watch('nameEn');
   const slug = watch('slug');
   const selectedParent = watch('parentCategory');
@@ -139,8 +142,35 @@ export function CategoryForm({
     }),
   ];
 
+  const tabErrors = {
+    details: Boolean(errors.nameEn || errors.descriptionEn || errors.parentCategory || errors.slug || errors.sortOrder),
+    images: Boolean(errors.image || errors.images),
+    attributes: Boolean(errors.attributes),
+  };
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <form
+      onSubmit={handleSubmit(onSubmit, (invalid) => {
+        if (invalid.nameEn || invalid.descriptionEn || invalid.parentCategory || invalid.slug || invalid.sortOrder) setTab('details');
+        else if (invalid.image || invalid.images) setTab('images');
+        else if (invalid.attributes) setTab('attributes');
+      })}
+      className="space-y-4"
+    >
+      <Tabs
+        label="Category form sections"
+        sticky={false}
+        value={tab}
+        onChange={setTab}
+        className="!mb-2"
+        tabs={[
+          { id: 'details', label: 'Details', error: tabErrors.details },
+          { id: 'images', label: 'Images', count: (images.length ? images : image ? [image] : []).length, error: tabErrors.images },
+          { id: 'attributes', label: 'Attributes', count: attributes.fields.length, error: tabErrors.attributes },
+        ]}
+      />
+
+      <TabPanel id="details" active={tab === 'details'} className="space-y-4">
       <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
         Enter English only. Spanish, Dutch, German, and Arabic are generated automatically when you save.
       </p>
@@ -168,29 +198,6 @@ export function CategoryForm({
           placeholder="Optional — min 10 characters if filled"
           {...register('descriptionEn')}
         />
-      </FormField>
-
-      <FormField label="Category images" required={!selectedParent} error={errors.image?.message}>
-        <div className="flex flex-wrap gap-3">
-          {(images.length ? images : image ? [image] : []).map((url, index) => (
-            <div key={`${url}-${index}`} className="space-y-1">
-              <img src={url} alt={`Category image ${index + 1}`} className="h-20 w-20 rounded-lg object-cover" />
-              <button type="button" className="block text-sm text-red-600" onClick={() => setImages((images.length ? images : [image ?? '']).filter((_, i) => i !== index))}>Remove</button>
-            </div>
-          ))}
-        </div>
-        <label className="btn-secondary inline-flex cursor-pointer items-center">
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple className="sr-only" disabled={isUploading} onChange={async (event) => {
-            const files = Array.from(event.target.files ?? []);
-            event.target.value = '';
-            if (!files.length) return;
-            try {
-              const result = await uploadCategoryImages(files).unwrap();
-              setImages([...(images.length ? images : image ? [image] : []), ...result.data.map((asset) => asset.url)]);
-            } catch { toast.error('Category image upload failed'); }
-          }} />
-          {isUploading ? 'Uploading…' : 'Add images (WebP)'}
-        </label>
       </FormField>
 
       <FormField
@@ -225,9 +232,35 @@ export function CategoryForm({
         <input type="checkbox" {...register('isActive')} className="rounded border-slate-300" />
         Active
       </label>
+      </TabPanel>
 
-      <details className="space-y-3 rounded border p-3">
-        <summary>Category-specific attributes</summary>
+      <TabPanel id="images" active={tab === 'images'} className="space-y-4">
+      <FormField label="Category images" required={!selectedParent} error={errors.image?.message}>
+        <div className="flex flex-wrap gap-3">
+          {(images.length ? images : image ? [image] : []).map((url, index) => (
+            <div key={`${url}-${index}`} className="space-y-1">
+              <img src={url} alt={`Category image ${index + 1}`} className="h-20 w-20 rounded-lg object-cover" />
+              <button type="button" className="block text-sm text-red-600" onClick={() => setImages((images.length ? images : [image ?? '']).filter((_, i) => i !== index))}>Remove</button>
+            </div>
+          ))}
+        </div>
+        <label className="btn-secondary inline-flex cursor-pointer items-center">
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple className="sr-only" disabled={isUploading} onChange={async (event) => {
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = '';
+            if (!files.length) return;
+            try {
+              const result = await uploadCategoryImages(files).unwrap();
+              setImages([...(images.length ? images : image ? [image] : []), ...result.data.map((asset) => asset.url)]);
+            } catch { toast.error('Category image upload failed'); }
+          }} />
+          {isUploading ? 'Uploading…' : 'Add images (WebP)'}
+        </label>
+        <ImageGuideNote guide='category' className='mt-2' />
+      </FormField>
+      </TabPanel>
+
+      <TabPanel id="attributes" active={tab === 'attributes'} className="space-y-3">
         <p className="text-sm">Leave empty to inherit the parent or family definitions. Use a stable key for stored values.</p>
         {attributes.fields.map((f, i) => <fieldset key={f.id} className="grid gap-2 rounded border p-3">
           <legend>Attribute {i + 1}</legend>
@@ -245,7 +278,7 @@ export function CategoryForm({
         <button type="button" className="btn-secondary" onClick={() => attributes.append({
           key:'', label:'', type:'text', optionsText:'', buyerVisible:false, filterable:false, required:false, variantDefining:true,
         })}>Add attribute</button>
-      </details>
+      </TabPanel>
       <div className="flex justify-end gap-3 pt-2">
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isSubmitting}>
           Cancel

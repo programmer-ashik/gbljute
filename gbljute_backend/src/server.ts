@@ -16,6 +16,8 @@ import { localizeResponseMiddleware } from "./middlewares/localize.middleware.js
 import { loggerMiddleware } from "./middlewares/logger.middleware.js";
 import { sanitizeMiddleware } from "./middlewares/sanitize.middleware.js";
 import { apiLimiter } from "./middlewares/rate-limit.middleware.js";
+import { csrfMiddleware } from "./middlewares/csrf.middleware.js";
+import { priceLockMiddleware } from "./middlewares/price-lock.middleware.js";
 import {
   errorHandler,
   notFoundHandler,
@@ -51,12 +53,14 @@ app.use(languageMiddleware);
 app.use(localizeResponseMiddleware);
 app.use(apiLimiter);
 app.use(cors(corsOptions));
+app.use(csrfMiddleware);
 app.use(helmet());
 app.use(compression());
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(sanitizeMiddleware);
 app.use(loggerMiddleware);
+app.use(priceLockMiddleware);
 app.use(
   morgan(env.NODE_ENV === "production" ? "combined" : "dev", {
     stream: {

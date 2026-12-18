@@ -1,4 +1,5 @@
 import { reservedSkuKeys } from "../utils/sku-identity.js";
+import { CUSTOMIZATION_MODULES, CUSTOMIZATION_PRESETS } from "../constants/customization.js";
 import mongoose, { Schema, Document, Model } from "mongoose";
 import { Category } from "./category.model.js";
 import {
@@ -308,12 +309,42 @@ const boxPricingSchema = new Schema<BoxPricing>(
   { _id: false },
 );
 
+const customizationChoiceSchema = new Schema(
+  {
+    key: { type: String, required: true, trim: true },
+    label: { type: localizedTextSchema, default: () => ({}) },
+    hex: { type: String, trim: true },
+    extraPrice: { type: Number, default: null, min: 0 },
+  },
+  { _id: false },
+);
+
+const customizationPartSchema = new Schema(
+  {
+    key: { type: String, required: true, trim: true },
+    label: { type: localizedTextSchema, default: () => ({}) },
+    choices: { type: [customizationChoiceSchema], default: [] },
+  },
+  { _id: false },
+);
+
 const customizationSchema = new Schema<CustomizationOptions>(
   {
     enabled: { type: Boolean, default: true },
     moq: { type: Number, default: DEFAULT_CUSTOMIZATION.moq, min: 1 },
     brandedSurcharge: { type: Number, default: 0, min: 0 },
     sides: { type: [customizationSideSchema], default: () => DEFAULT_CUSTOMIZATION.sides },
+    preset: { type: String, enum: CUSTOMIZATION_PRESETS, default: "custom" },
+    modules: { type: [{ type: String, enum: CUSTOMIZATION_MODULES }], default: [] },
+    colours: { type: [customizationChoiceSchema], default: [] },
+    materials: { type: [customizationChoiceSchema], default: [] },
+    parts: { type: [customizationPartSchema], default: [] },
+    printOptionKeys: { type: [String], default: [] },
+    sizeLimits: {
+      minCm: { type: Number, default: null, min: 0 },
+      maxCm: { type: Number, default: null, min: 0 },
+    },
+    estimateEnabled: { type: Boolean, default: false },
   },
   { _id: false },
 );

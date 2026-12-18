@@ -55,6 +55,7 @@ export interface HeroBanner {
 export interface CatalogueRailItem {
   _id: string;
   image: string;
+  mobileImage?: string;
   title: LocalizedText;
   subtitle: LocalizedText;
   href: string;

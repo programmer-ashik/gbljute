@@ -34,7 +34,8 @@ export function MegaMenu({ open, categories, language = 'en', onNavigate, placem
     if (!open) setExpandedId(null);
   }, [open]);
 
-  return <div className={`absolute left-1/2 z-50 w-[min(94vw,75rem)] -translate-x-1/2 ${placement === 'bottom' ? 'bottom-full' : 'top-full'}`}>
+  // The closed panel keeps its size (for the animation), so the wrapper must not catch clicks either.
+  return <div className={`absolute left-1/2 z-50 w-[min(94vw,75rem)] -translate-x-1/2 ${placement === 'bottom' ? 'bottom-full' : 'top-full'} ${open ? '' : 'pointer-events-none'}`}>
     <div className={`origin-bottom transition-all duration-200 ease-out motion-reduce:transition-none ${open ? 'visible translate-y-0 scale-y-100 opacity-100' : 'invisible pointer-events-none translate-y-2 scale-y-95 opacity-0'}`}>
       <div className="max-h-[min(70vh,38rem)] overflow-y-auto rounded-lg border border-neutral-700 bg-neutral-950 p-4 text-white shadow-2xl">
       <Link href="/categories" onClick={onNavigate} className="flex min-h-12 w-full items-center justify-between rounded-md px-4 text-sm font-semibold text-neutral-300 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{allCategoriesLabel[language]} <span aria-hidden>→</span></Link>

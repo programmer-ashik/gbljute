@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
   useGetAppSettingsQuery,
@@ -7,12 +7,24 @@ import {
 import { ImageField } from '@/components/media/ImageField';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput, FormTextarea } from '@/components/forms/FormInput';
+import {
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  PageHeader,
+  SkeletonText,
+} from '@/components/ui';
 import { API_BASE_URL } from '@/utils/constants';
 import { getAccessToken } from '@/utils/storage';
 import { getErrorMessage } from '@/utils';
 import type { AppSettings } from '@/types';
 
 type Template = NonNullable<AppSettings['quotationPdfTemplate']>;
+type TextKey = {
+  [K in keyof Template]: Template[K] extends string ? K : never;
+}[keyof Template];
 
 const empty: Template = {
   companyName: 'GBL Jute',
@@ -38,26 +50,41 @@ const empty: Template = {
   accentColor: '#3d5a45',
 };
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
 export function QuotationTemplatePage() {
-  const { data } = useGetAppSettingsQuery();
-  const [save, { isLoading }] = useUpdateQuotationPdfTemplateMutation();
+  const { data, isLoading: loading, isError, refetch } = useGetAppSettingsQuery();
+  const [save, { isLoading: saving }] = useUpdateQuotationPdfTemplateMutation();
   const [form, setForm] = useState<Template>(empty);
+  const [baseline, setBaseline] = useState<Template>(empty);
   const [previewing, setPreviewing] = useState(false);
 
   useEffect(() => {
-    if (data?.data.quotationPdfTemplate) {
-      setForm({ ...empty, ...data.data.quotationPdfTemplate });
-    }
+    if (!data?.data) return;
+    const stored = { ...empty, ...data.data.quotationPdfTemplate };
+    setForm(stored);
+    setBaseline(stored);
   }, [data]);
+
+  const ready = Boolean(data?.data);
+  const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(baseline), [form, baseline]);
+  const companyMissing = !form.companyName.trim();
+  const colourInvalid = Boolean(form.accentColor) && !HEX.test(form.accentColor);
+  const blocked = !ready || saving || previewing || companyMissing || colourInvalid;
 
   const set = <K extends keyof Template>(key: K, value: Template[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
   };
 
+  const persist = async () => {
+    await save(form).unwrap();
+    setBaseline(form);
+  };
+
   const onSave = async () => {
     try {
-      await save(form).unwrap();
-      toast.success('Quotation template saved. New PDFs will use this letterhead.');
+      await persist();
+      toast.success('Template saved. New quotation PDFs use this letterhead.');
     } catch (error) {
       toast.error(getErrorMessage(error, 'Could not save template'));
     }
@@ -66,15 +93,16 @@ export function QuotationTemplatePage() {
   const onPreview = async () => {
     setPreviewing(true);
     try {
-      await save(form).unwrap();
+      if (dirty) await persist();
       const token = getAccessToken();
       const response = await fetch(`${API_BASE_URL}/settings/quotation-template/preview`, {
         credentials: 'include',
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
-      if (!response.ok) throw new Error('preview');
-      const blob = await response.blob();
-      window.open(URL.createObjectURL(blob), '_blank', 'noopener,noreferrer');
+      if (!response.ok) throw new Error('Could not generate the preview PDF');
+      const url = URL.createObjectURL(await response.blob());
+      window.open(url, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
       toast.error(getErrorMessage(error, 'Could not preview PDF'));
     } finally {
@@ -82,131 +110,167 @@ export function QuotationTemplatePage() {
     }
   };
 
+  const text = (key: TextKey, label: string, opts: { type?: string; placeholder?: string; hint?: string; required?: boolean } = {}) => {
+    const id = `qt-${key}`;
+    const invalid = opts.required && !form[key].trim();
+    return (
+      <FormField label={label} htmlFor={id} hint={opts.hint} required={opts.required} error={invalid ? `${label} is required` : undefined}>
+        <FormInput
+          id={id}
+          type={opts.type ?? 'text'}
+          value={form[key]}
+          placeholder={opts.placeholder}
+          aria-invalid={invalid || undefined}
+          onChange={(e) => set(key, e.target.value)}
+        />
+      </FormField>
+    );
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">Quotation PDF template</h2>
-        <p className="mt-1 max-w-3xl text-sm text-slate-500">
-          Company letterhead for every quotation PDF: logo, address, commercial terms, and bank
-          details. Product lines always print as a table with title, image, materials, size, unit,
-          carton packing, CBM, FOB set price, 40&apos; HQ capacity, and comments.
-        </p>
-      </div>
+      <PageHeader
+        title="Quotation PDF template"
+        description="The letterhead, commercial terms and bank details printed on every quotation PDF. Product lines always print as a table: title, image, materials, size, unit, carton packing, CBM, FOB set price, 40′ HQ capacity and comments."
+        breadcrumbs={[{ label: 'Documents' }, { label: 'Quotation PDF' }]}
+      />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-        <h3 className="text-lg font-semibold">Company letterhead</h3>
-        <div className="flex flex-wrap items-start gap-6">
-          <div className="w-full max-w-md">
-            <ImageField
-              label="Company logo"
-              url={form.logoUrl}
-              onChange={(logoUrl) => set('logoUrl', logoUrl)}
+      {isError && (
+        <Alert
+          tone="danger"
+          title="Could not load the saved template"
+          action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Try again</Button>}
+        >
+          Saving is turned off until the current template loads, so nothing is overwritten.
+        </Alert>
+      )}
+
+      {loading ? (
+        <Card><CardBody><SkeletonText lines={8} /></CardBody></Card>
+      ) : (
+        <>
+          <Card>
+            <CardHeader headingLevel={2} title="Company letterhead" description="Shown at the top of every page." />
+            <CardBody className="space-y-5">
+              <div className="max-w-md">
+                <ImageField
+                  label="Company logo"
+                  guide="quotationLogo"
+                  url={form.logoUrl}
+                  onChange={(logoUrl) => set('logoUrl', logoUrl)}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {text('companyName', 'Company name', { required: true })}
+                {text('documentTitle', 'Document title', { placeholder: 'Quotation' })}
+                {text('phone', 'Phone', { type: 'tel' })}
+                {text('email', 'Email', { type: 'email' })}
+                {text('website', 'Website', { type: 'url', placeholder: 'https://' })}
+                {text('taxId', 'VAT / tax ID')}
+              </div>
+              <FormField label="Company address" htmlFor="qt-address">
+                <FormTextarea
+                  id="qt-address"
+                  rows={3}
+                  value={form.address}
+                  onChange={(e) => set('address', e.target.value)}
+                  placeholder="Street, city, country"
+                />
+              </FormField>
+              <FormField
+                label="Accent colour"
+                htmlFor="qt-accentColor"
+                hint="Used for headings and table rules. Hex format, e.g. #1f3d2b."
+                error={colourInvalid ? 'Use a hex colour such as #1f3d2b' : undefined}
+              >
+                <div className="flex max-w-xs items-center gap-3">
+                  <input
+                    type="color"
+                    aria-label="Pick accent colour"
+                    value={HEX.test(form.accentColor) ? form.accentColor : '#3d5a45'}
+                    onChange={(e) => set('accentColor', e.target.value)}
+                    className="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-border-default bg-surface-card p-1"
+                  />
+                  <FormInput
+                    id="qt-accentColor"
+                    value={form.accentColor}
+                    aria-invalid={colourInvalid || undefined}
+                    onChange={(e) => set('accentColor', e.target.value)}
+                  />
+                </div>
+              </FormField>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader headingLevel={2} title="Commercial terms" description="Printed below the product table." />
+            <CardBody className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {text('incoterms', 'Incoterms', { placeholder: 'FOB' })}
+                {text('currencyNote', 'Price note')}
+                {text('paymentTerms', 'Payment terms')}
+                {text('leadTime', 'Lead time')}
+                {text('preparedBy', 'Prepared by', { hint: 'Name or team shown as the sender.' })}
+                {text('footerNote', 'Footer note')}
+              </div>
+              <FormField label="Terms and conditions" htmlFor="qt-terms">
+                <FormTextarea id="qt-terms" rows={5} value={form.terms} onChange={(e) => set('terms', e.target.value)} />
+              </FormField>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              headingLevel={2}
+              title="Bank details"
+              description="For deposit and balance payments."
+              actions={
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-heading">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    checked={form.showBankDetails}
+                    onChange={(e) => set('showBankDetails', e.target.checked)}
+                  />
+                  Show on PDF
+                </label>
+              }
             />
-          </div>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Company name" required>
-            <FormInput value={form.companyName} onChange={(e) => set('companyName', e.target.value)} />
-          </FormField>
-          <FormField label="Document title">
-            <FormInput value={form.documentTitle} onChange={(e) => set('documentTitle', e.target.value)} />
-          </FormField>
-          <FormField label="Phone">
-            <FormInput value={form.phone} onChange={(e) => set('phone', e.target.value)} />
-          </FormField>
-          <FormField label="Email">
-            <FormInput type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
-          </FormField>
-          <FormField label="Website">
-            <FormInput value={form.website} onChange={(e) => set('website', e.target.value)} />
-          </FormField>
-          <FormField label="VAT / Tax ID">
-            <FormInput value={form.taxId} onChange={(e) => set('taxId', e.target.value)} />
-          </FormField>
-        </div>
-        <FormField label="Company address">
-          <FormTextarea
-            rows={3}
-            value={form.address}
-            onChange={(e) => set('address', e.target.value)}
-            placeholder="Street, city, country"
-          />
-        </FormField>
-        <FormField label="Accent color">
-          <div className="flex items-center gap-3">
-            <input
-              type="color"
-              value={form.accentColor || '#3d5a45'}
-              onChange={(e) => set('accentColor', e.target.value)}
-              className="h-10 w-14 cursor-pointer rounded border border-slate-200"
-            />
-            <FormInput value={form.accentColor} onChange={(e) => set('accentColor', e.target.value)} />
-          </div>
-        </FormField>
-      </div>
+            <CardBody>
+              {!form.showBankDetails && (
+                <p className="mb-4 text-sm text-secondary-text">Hidden on the PDF. The details stay saved here.</p>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                {text('bankName', 'Bank name')}
+                {text('bankAccount', 'Account number')}
+                {text('bankIban', 'IBAN')}
+                {text('bankSwift', 'SWIFT / BIC')}
+              </div>
+            </CardBody>
+          </Card>
+        </>
+      )}
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-        <h3 className="text-lg font-semibold">Commercial terms on the PDF</h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Incoterms">
-            <FormInput value={form.incoterms} onChange={(e) => set('incoterms', e.target.value)} />
-          </FormField>
-          <FormField label="Price note">
-            <FormInput value={form.currencyNote} onChange={(e) => set('currencyNote', e.target.value)} />
-          </FormField>
-          <FormField label="Payment terms">
-            <FormInput value={form.paymentTerms} onChange={(e) => set('paymentTerms', e.target.value)} />
-          </FormField>
-          <FormField label="Lead time">
-            <FormInput value={form.leadTime} onChange={(e) => set('leadTime', e.target.value)} />
-          </FormField>
-          <FormField label="Prepared by">
-            <FormInput value={form.preparedBy} onChange={(e) => set('preparedBy', e.target.value)} />
-          </FormField>
-          <FormField label="Footer note">
-            <FormInput value={form.footerNote} onChange={(e) => set('footerNote', e.target.value)} />
-          </FormField>
+      <div className="sticky bottom-0 z-20 rounded-xl border border-border-default bg-surface-card/95 px-5 py-3 shadow-popover backdrop-blur">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <p className="mr-auto text-sm text-secondary-text" aria-live="polite">
+            {!ready ? 'Waiting for the saved template…' : dirty ? 'Unsaved changes' : 'All changes saved'}
+          </p>
+          <Button
+            variant="secondary"
+            icon="eye"
+            disabled={blocked}
+            loading={previewing}
+            loadingText="Opening…"
+            onClick={() => void onPreview()}
+            title={dirty ? 'Saves your changes, then opens a sample PDF' : 'Opens a sample PDF'}
+          >
+            {dirty ? 'Save and preview' : 'Preview PDF'}
+          </Button>
+          <Button disabled={blocked || !dirty} loading={saving && !previewing} loadingText="Saving…" onClick={() => void onSave()}>
+            Save template
+          </Button>
         </div>
-        <FormField label="Terms & conditions">
-          <FormTextarea rows={4} value={form.terms} onChange={(e) => set('terms', e.target.value)} />
-        </FormField>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold">Bank details</h3>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.showBankDetails}
-              onChange={(e) => set('showBankDetails', e.target.checked)}
-            />
-            Show on PDF
-          </label>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Bank name">
-            <FormInput value={form.bankName} onChange={(e) => set('bankName', e.target.value)} />
-          </FormField>
-          <FormField label="Account number">
-            <FormInput value={form.bankAccount} onChange={(e) => set('bankAccount', e.target.value)} />
-          </FormField>
-          <FormField label="IBAN">
-            <FormInput value={form.bankIban} onChange={(e) => set('bankIban', e.target.value)} />
-          </FormField>
-          <FormField label="SWIFT / BIC">
-            <FormInput value={form.bankSwift} onChange={(e) => set('bankSwift', e.target.value)} />
-          </FormField>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-3">
-        <button type="button" className="btn-secondary" disabled={isLoading || previewing} onClick={() => void onPreview()}>
-          {previewing ? 'Opening…' : 'Preview PDF'}
-        </button>
-        <button type="button" className="btn-primary" disabled={isLoading} onClick={() => void onSave()}>
-          Save template
-        </button>
       </div>
     </div>
   );

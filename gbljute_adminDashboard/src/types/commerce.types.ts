@@ -75,10 +75,16 @@ export interface AppSettings {
   _id: string;
   cataloguePdfTemplate?: { coverTitle: string; coverSubtitle: string; introduction: string; serviceTitle: string; serviceText: string; backTitle: string; backText: string; backContactLine: string; backLinkLabel: string; selectedCategories: string[]; accentColor: string };
   businessMode: { b2b: boolean; b2c: boolean };
+  /** Who can see prices: approved trade buyers only, or everyone. */
+  pricing?: { visibility: 'approved' | 'public' };
   container: {
     twentyFoot: BoxSize;
     fortyFoot: BoxSize;
+    /** 40′ high cube; older saved settings may not have it yet. */
+    fortyHighCube?: BoxSize;
     freeSpacePct: number;
+    /** Maximum cargo weight per container, kg. */
+    payloadKg?: { twentyFoot: number; fortyFoot: number; fortyHighCube: number };
   };
   quotation: {
     prefix: string;

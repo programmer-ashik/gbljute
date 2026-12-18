@@ -4,10 +4,12 @@ import { useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { replaceQuoteItems } from '@/store';
-import { useLazyGetProductByIdQuery } from '@/services/api';
+import { useGetAppSettingsQuery, useLazyGetProductByIdQuery } from '@/services/api';
 import { t } from '@/i18n/dictionary';
+import { LOCALE_INTL } from '@/i18n/locales';
+import { convertFromEur, normalizeFxRates } from '@/utils/money';
 import {
-  CONTAINERS,
+  containersFromSettings,
   calcLineMetrics,
   currentWholesaleLoad,
   emptyCalcLine,
@@ -16,6 +18,7 @@ import {
   type QtyMode,
   type WholesaleCalcLine,
 } from '@/utils/cbm';
+import { quoteItemName, quoteLineKey, quoteVariantLabel } from '@/utils/quoteLine';
 import { calcLineFromQuoteAndProduct } from '@/utils/quoteDraft';
 import { downloadWholesaleQuotePdf } from '@/utils/wholesaleQuotePdf';
 import type { Language, Product, QuoteDraftItem, UnitType } from '@/types';
@@ -23,10 +26,6 @@ import type { Language, Product, QuoteDraftItem, UnitType } from '@/types';
 const UNIT_OPTIONS: UnitType[] = ['piece', 'set', 'dozen'];
 const QTY_MODES: QtyMode[] = ['units', 'cartons'];
 const fieldClass = 'w-full border border-line bg-transparent px-2 py-1.5 text-sm outline-none';
-
-function money(value: number) {
-  return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
 
 function num(value: string) {
   const next = Number(value);
@@ -38,20 +37,50 @@ export function WholesaleCalculator({ language }: { language: Language }) {
   const dispatch = useAppDispatch();
   const quoteItems = useAppSelector((state) => state.quote.items);
   const [getProductById] = useLazyGetProductByIdQuery();
+  const { data: settingsData } = useGetAppSettingsQuery();
+  const settings = settingsData?.data;
+  const locale = LOCALE_INTL[language];
+  // Containers come from Settings → Containers in the admin; quotations use the admin's quotation currency.
+  const containers = useMemo(() => containersFromSettings(settings?.container), [settings?.container]);
+  const currency = settings?.importConfig?.currency ?? 'EUR';
+  const rates = normalizeFxRates(settings?.fxRates);
+  const money = (value: number) =>
+    new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value);
+  const number = (value: number, digits = 0) =>
+    value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  // Product prices are stored in EUR; show and calculate in the quotation currency.
+  const inCurrency = (line: WholesaleCalcLine): WholesaleCalcLine => ({
+    ...line,
+    fobPerUnit: Math.round(convertFromEur(line.fobPerUnit, currency, rates) * 100) / 100,
+  });
+  const unitLabel: Record<UnitType, string> = {
+    piece: copy.quote.unitPiece,
+    set: copy.quote.unitSet,
+    dozen: copy.quote.unitDozen,
+  };
+  const containerNote = copy.quote.containerNote
+    .replace('{free}', number(containers[0]?.freeSpacePct ?? 0))
+    .replace('{payloads}', containers.map((item) => `${item.label} ${number(item.maxWeightKg)} kg`).join(' · '));
   const [open, setOpen] = useState(false);
   const [containerId, setContainerId] = useState<ContainerId>('fortyFoot');
   const [rows, setRows] = useState<WholesaleCalcLine[]>([emptyCalcLine()]);
   const [downloading, setDownloading] = useState(false);
   const hydrateGen = useRef(0);
 
-  const container = CONTAINERS.find((item) => item.id === containerId) ?? CONTAINERS[1]!;
+  const container = containers.find((item) => item.id === containerId) ?? containers[1]!;
   const current = useMemo(() => currentWholesaleLoad(rows, container), [rows, container]);
   const optimized = useMemo(() => optimizeWholesaleLoad(rows, container), [rows, container]);
+
+  // Calculator rows are per quote line (product + configuration), named in the current language.
+  const localized = (item: QuoteDraftItem): QuoteDraftItem => {
+    const variant = quoteVariantLabel(item, language);
+    return { ...item, key: quoteLineKey(item), name: variant ? `${quoteItemName(item, language)} · ${variant}` : quoteItemName(item, language) };
+  };
 
   const seedRows = (items: QuoteDraftItem[], products: Record<string, Product> = {}) => {
     const mapped = items
       .filter((item) => item.productId)
-      .map((item) => calcLineFromQuoteAndProduct(item, products[item.productId]));
+      .map((item) => inCurrency(calcLineFromQuoteAndProduct(localized(item), products[item.productId])));
     setRows(mapped.length ? mapped : [emptyCalcLine()]);
   };
 
@@ -61,13 +90,14 @@ export function WholesaleCalculator({ language }: { language: Language }) {
     seedRows(items);
     setOpen(true);
     if (!items.length) return;
+    const productIds = [...new Set(items.map((item) => item.productId))];
     void Promise.all(
-      items.map(async (item) => {
+      productIds.map(async (productId) => {
         try {
-          const result = await getProductById({ id: item.productId, lang: language }).unwrap();
-          return [item.productId, result.data] as const;
+          const result = await getProductById({ id: productId, lang: language }).unwrap();
+          return [productId, result.data] as const;
         } catch {
-          return [item.productId, undefined] as const;
+          return [productId, undefined] as const;
         }
       }),
     ).then((entries) => {
@@ -77,13 +107,13 @@ export function WholesaleCalculator({ language }: { language: Language }) {
         if (product) products[id] = product;
       }
       setRows((currentRows) => {
-        if (!currentRows.some((row) => row.id && items.some((item) => item.productId === row.id))) {
+        if (!currentRows.some((row) => row.id && items.some((item) => quoteLineKey(item) === row.id))) {
           return currentRows;
         }
         return currentRows.map((row) => {
-          const item = items.find((entry) => entry.productId === row.id);
+          const item = items.find((entry) => quoteLineKey(entry) === row.id);
           if (!item) return row;
-          const filled = calcLineFromQuoteAndProduct(item, products[row.id]);
+          const filled = inCurrency(calcLineFromQuoteAndProduct(localized(item), products[item.productId]));
           return {
             ...row,
             unitsPerCarton:
@@ -113,36 +143,29 @@ export function WholesaleCalculator({ language }: { language: Language }) {
     });
   };
 
+  /**
+   * Write the best mix back to the quotation. Only products already in the quotation
+   * are updated: rows typed by hand are estimates and have no product to order, and
+   * products the mix could not use (no carton size or price) keep their quantity.
+   */
   const applyMix = () => {
-    if (!optimized.lines.length) {
+    const planned = new Map(optimized.lines.map((line) => [line.id, line]));
+    const productRows = rows.filter((row) => row.productId && planned.has(row.id));
+    if (!productRows.length) {
       toast.error(copy.quote.noPacking);
       return;
     }
-    const byId = new Map(quoteItems.map((item) => [item.productId, item]));
-    const next: QuoteDraftItem[] = optimized.lines.map((line) => {
-      const existing = byId.get(line.id);
-      const source = rows.find((row) => row.id === line.id);
-      const metrics = source ? calcLineMetrics(source) : null;
-      if (existing) {
-        return { ...existing, quantity: line.units };
-      }
-      return {
-        productId: line.id,
-        name: line.name,
-        quantity: line.units,
-        unitType: line.unitType,
-        nativeUnitType: line.unitType,
-        unitPrice: source?.fobPerUnit ?? 0,
-        cbmPerUnit: metrics && metrics.unitsPerCarton ? metrics.cartonCbm / metrics.unitsPerCarton : 0,
-        boxSize: source
-          ? { length: source.lengthCm, width: source.widthCm, height: source.heightCm }
-          : undefined,
-        unitsPerBox: source?.unitsPerCarton,
-        cartonWeightKg: source?.cartonWeightKg,
-      };
+    const next: QuoteDraftItem[] = quoteItems.map((item) => {
+      const row = productRows.find((entry) => entry.id === quoteLineKey(item));
+      const line = row ? planned.get(row.id) : undefined;
+      return line ? { ...item, quantity: line.units, unitType: line.unitType } : item;
     });
     dispatch(replaceQuoteItems(next));
+    const skippedManual = rows.some((row) => !row.productId && planned.has(row.id));
+    const unchanged = quoteItems.length - productRows.length;
     toast.success(copy.quote.applyMix);
+    if (skippedManual) toast.info(copy.quote.manualRowsSkipped);
+    if (unchanged > 0) toast.info(copy.quote.mixKeptOthers.replace('{count}', String(unchanged)));
     setOpen(false);
   };
 
@@ -159,6 +182,9 @@ export function WholesaleCalculator({ language }: { language: Language }) {
         current,
         optimized,
         rows: named,
+        language,
+        currency,
+        unitLabel,
       });
     } catch {
       toast.error(copy.quote.previewFailed);
@@ -183,7 +209,7 @@ export function WholesaleCalculator({ language }: { language: Language }) {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
               <div>
                 <p className="text-sm font-semibold">{copy.quote.cbmTitle}</p>
-                <p className="mt-1 text-xs text-ink-muted">{copy.quote.stowageNote}</p>
+                <p className="mt-1 text-xs text-ink-muted">{containerNote}</p>
               </div>
               <button
                 type="button"
@@ -196,7 +222,7 @@ export function WholesaleCalculator({ language }: { language: Language }) {
 
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <div className="flex flex-wrap gap-2">
-                {CONTAINERS.map((item) => (
+                {containers.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -207,7 +233,7 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                         : 'border border-line text-ink-muted'
                     }`}
                   >
-                    {item.label} · {item.usableCbm} CBM · {item.maxWeightKg / 1000}t
+                    {item.label} · {number(item.usableCbm, 1)} CBM · {number(item.maxWeightKg)} kg
                   </button>
                 ))}
               </div>
@@ -219,9 +245,9 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                       <th className="px-2 py-2">{copy.quote.products}</th>
                       <th className="px-2 py-2">{copy.quote.unit}</th>
                       <th className="px-2 py-2">{copy.quote.carton}</th>
-                      <th className="px-2 py-2">L × W × H</th>
+                      <th className="px-2 py-2">{copy.quote.cartonSize}</th>
                       <th className="px-2 py-2">{copy.quote.cartonWeight}</th>
-                      <th className="px-2 py-2">{copy.quote.fobPrice}</th>
+                      <th className="px-2 py-2">{copy.quote.fobPrice} ({currency})</th>
                       <th className="px-2 py-2">{copy.quote.desiredQty}</th>
                       <th className="px-2 py-2">{copy.quote.cbm}</th>
                       <th className="px-2 py-2"> </th>
@@ -250,7 +276,7 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                             >
                               {UNIT_OPTIONS.map((unit) => (
                                 <option key={unit} value={unit}>
-                                  {unit}
+                                  {unitLabel[unit]}
                                 </option>
                               ))}
                             </select>
@@ -266,7 +292,7 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                             />
                           </td>
                           <td className="px-2 py-2 text-xs text-ink-muted">
-                            {metrics.unitsPerCarton} / ctn
+                            {metrics.unitsPerCarton} {copy.quote.perCarton}
                           </td>
                           <td className="px-2 py-2">
                             <div className="flex gap-1">
@@ -351,8 +377,8 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                             </select>
                           </td>
                           <td className="px-2 py-2 text-xs text-ink-muted">
-                            {metrics.cartonCbm.toFixed(4)}
-                            <div>${money(metrics.valueDensity)}</div>
+                            {number(metrics.cartonCbm, 4)}
+                            <div>{money(metrics.valueDensity)} / CBM</div>
                           </td>
                           <td className="px-2 py-2">
                             <button
@@ -387,6 +413,8 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                   weightPct={current.weightPct}
                   limitCbm={container.usableCbm}
                   limitKg={container.maxWeightKg}
+                  money={money}
+                  number={number}
                 />
                 <SummaryCard
                   title={`${copy.quote.bestMix} · ${container.label}`}
@@ -397,6 +425,8 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                   weightPct={optimized.weightPct}
                   limitCbm={container.usableCbm}
                   limitKg={container.maxWeightKg}
+                  money={money}
+                  number={number}
                   accent
                 />
                 <div className="border border-line p-4 text-sm">
@@ -404,9 +434,9 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                     {copy.quote.usableVolume}
                   </p>
                   <p className="mt-2 font-medium">
-                    {container.usableCbm} CBM / {container.maxWeightKg.toLocaleString()} kg
+                    {number(container.usableCbm, 2)} CBM / {number(container.maxWeightKg)} kg
                   </p>
-                  <p className="mt-3 text-xs text-ink-muted">{copy.quote.stowageNote}</p>
+                  <p className="mt-3 text-xs text-ink-muted">{containerNote}</p>
                 </div>
               </div>
 
@@ -415,10 +445,10 @@ export function WholesaleCalculator({ language }: { language: Language }) {
                   {optimized.lines.map((line) => (
                     <li key={line.id} className="flex flex-wrap justify-between gap-3 py-2">
                       <span>
-                        {line.name} · {line.cartons} ctn · {line.units} {line.unitType}
+                        {line.name} · {number(line.cartons)} {copy.quote.cartons} · {number(line.units)} {unitLabel[line.unitType]}
                       </span>
                       <span className="text-ink-muted">
-                        {line.cbm.toFixed(4)} CBM · {line.weightKg.toFixed(0)} kg · ${money(line.fobValue)}
+                        {number(line.cbm, 4)} CBM · {number(line.weightKg)} kg · {money(line.fobValue)}
                       </span>
                     </li>
                   ))}
@@ -459,6 +489,8 @@ function SummaryCard({
   weightPct,
   limitCbm,
   limitKg,
+  money,
+  number,
   accent,
 }: {
   title: string;
@@ -469,18 +501,20 @@ function SummaryCard({
   weightPct: number;
   limitCbm: number;
   limitKg: number;
+  money: (value: number) => string;
+  number: (value: number, digits?: number) => string;
   accent?: boolean;
 }) {
   const over = cbm > limitCbm || weight > limitKg;
   return (
     <div className={`border p-4 text-sm ${accent ? 'border-sage-dark bg-sand/50' : 'border-line'}`}>
       <p className="text-xs uppercase tracking-[0.14em] text-ink-muted">{title}</p>
-      <p className="mt-2 font-medium">${money(value)} FOB</p>
+      <p className="mt-2 font-medium">{money(value)} FOB</p>
       <p className={`mt-1 ${over ? 'text-jute' : 'text-ink-muted'}`}>
-        {cbm.toFixed(4)} / {limitCbm} CBM ({fill.toFixed(1)}%)
+        {number(cbm, 2)} / {number(limitCbm, 2)} CBM ({number(fill, 1)}%)
       </p>
       <p className={`mt-1 ${over ? 'text-jute' : 'text-ink-muted'}`}>
-        {weight.toFixed(0)} / {limitKg.toLocaleString()} kg ({weightPct.toFixed(1)}%)
+        {number(weight)} / {number(limitKg)} kg ({number(weightPct, 1)}%)
       </p>
     </div>
   );
