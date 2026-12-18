@@ -1,5 +1,6 @@
 import { User, type UserRole } from "../models/user.model.js";
 import { ApiError } from "./api-error.js";
+import { getPermissions, isSubset } from "./permissions.js";
 
 /** What an admin is about to do to another account. */
 export type UserChange =
@@ -11,17 +12,39 @@ export type UserChange =
  * these actions too, but the server must refuse them on its own:
  * - nobody can delete, deactivate or change the role of their own account;
  * - only a super admin can grant the super admin role or change a super admin's account;
- * - the last active super admin can never be removed, deactivated or demoted.
+ * - the last active super admin can never be removed, deactivated or demoted;
+ * - staff accounts (and making someone staff) need the "Staff & roles: edit" permission,
+ *   and nobody can act on an account that has rights they do not have themselves.
  */
 export async function assertCanManageUser(
-  actor: { id: string; role: UserRole } | undefined,
+  actor: { id: string; role: UserRole; staffRoleId?: string | null } | undefined,
   targetId: string,
   change: UserChange,
 ): Promise<void> {
   if (!actor) throw new ApiError(401, "Unauthorized", "UNAUTHORIZED");
 
-  const target = await User.findById(targetId).select("role isActive").lean();
+  const target = await User.findById(targetId).select("role isActive staffRole").lean();
   if (!target) throw new ApiError(404, "User not found");
+
+  const touchesStaff =
+    target.role !== "customer" || (change.kind === "update" && change.role !== undefined && change.role !== "customer");
+  if (touchesStaff && actor.role !== "super_admin") {
+    const actorPermissions = await getPermissions(actor);
+    if (!actorPermissions.includes("staff:edit")) {
+      throw new ApiError(403, "Managing staff accounts needs the Staff & roles permission.", "PERMISSION_DENIED");
+    }
+    const targetPermissions = await getPermissions({
+      role: target.role,
+      staffRoleId: target.staffRole ? String(target.staffRole) : null,
+    });
+    if (!isSubset(targetPermissions, actorPermissions)) {
+      throw new ApiError(403, "This person has rights you do not have. Ask a super admin.", "PERMISSION_ESCALATION");
+    }
+    // A new admin without a role would get full access: only a super admin may do that.
+    if (change.kind === "update" && change.role === "admin" && target.role !== "admin") {
+      throw new ApiError(403, "Only a super admin can make someone an admin. Give them a staff role instead.", "PERMISSION_ESCALATION");
+    }
+  }
 
   const isSelf = String(target._id) === actor.id;
   const removesAccess =

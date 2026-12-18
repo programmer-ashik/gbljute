@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import {
   useDeleteUserMutation,
   useGetUsersQuery,
+  useResetUserTwoFactorMutation,
   useSetBuyerStatusMutation,
   useUpdateUserMutation,
 } from '@/services/api';
@@ -28,6 +29,7 @@ import {
 import { FormInput, FormTextarea } from '@/components/forms/FormInput';
 import { FormField } from '@/components/forms/FormField';
 import { CustomerDrawer } from '@/components/customers/CustomerDrawer';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const PAGE_SIZE = 10;
 const STAFF_ROLES = ['admin', 'super_admin'];
@@ -78,6 +80,7 @@ export function UsersPage() {
   const [setBuyerStatus, { isLoading: reviewing }] = useSetBuyerStatusMutation();
   const [updateUser] = useUpdateUserMutation();
   const [deleteUser] = useDeleteUserMutation();
+  const [resetTwoFactor] = useResetUserTwoFactorMutation();
 
   const users = data?.data.data ?? [];
   const total = data?.data.total ?? 0;
@@ -103,6 +106,23 @@ export function UsersPage() {
       toast.success('Account deleted');
     } catch (error) {
       toast.error(getErrorMessage(error, 'Failed to delete account'));
+    }
+  };
+
+  const resetUserTwoFactor = async (user: User) => {
+    const ok = await confirm({
+      title: `Reset two-step verification for ${user.name || user.email}?`,
+      message:
+        'Use this only when they have lost their phone and recovery codes, and you have confirmed who they are. They will be signed out everywhere and can sign in with their password only until they set it up again.',
+      confirmLabel: 'Reset two-step verification',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await resetTwoFactor(user._id).unwrap();
+      toast.success('Two-step verification reset. Ask them to set it up again straight away.');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Could not reset two-step verification'));
     }
   };
 
@@ -346,7 +366,9 @@ export function UsersPage() {
                         {isCustomer ? (
                           <Badge tone={buyerTone[buyerState]} dot>{buyerLabel[buyerState]}</Badge>
                         ) : (
-                          <span className="text-xs text-muted-text">Staff: sees prices</span>
+                          <Badge tone={user.twoFactorEnabled ? 'success' : 'warning'}>
+                            {user.twoFactorEnabled ? 'Staff · 2-step on' : 'Staff · 2-step off'}
+                          </Badge>
                         )}
                       </td>
                       <td>
@@ -360,9 +382,11 @@ export function UsersPage() {
                       <td>
                         <div className="flex items-center justify-end gap-0.5">
                           {isCustomer && buyerState === 'pending' && (
+                            <EditOnly>
                             <Button size="sm" variant="secondary" icon="check" disabled={reviewing} onClick={() => void approve(user)}>
                               Approve
                             </Button>
+                            </EditOnly>
                           )}
                           <IconButton icon="eye" size="sm" label={`Open profile of ${user.name || user.email}`} onClick={() => setDrawerId(user._id)} />
                           <ActionDropdown
@@ -371,6 +395,12 @@ export function UsersPage() {
                             items={[
                               { label: 'View profile', icon: 'user', onClick: () => setDrawerId(user._id) },
                               { label: 'Email', icon: 'mail', onClick: () => window.open(`mailto:${user.email}`) },
+                              {
+                                label: 'Reset two-step verification',
+                                icon: 'shield',
+                                hidden: currentRole !== 'super_admin' || isSelf || !user.twoFactorEnabled,
+                                onClick: () => void resetUserTwoFactor(user),
+                              },
                               {
                                 label: 'Approve as trade buyer',
                                 icon: 'checkCircle',

@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
 import { navGroups, publicSiteUrl } from '@/config/navigation';
+import { usePermissions } from '@/hooks/usePermissions';
 import { BrandMark } from './BrandMark';
 
 interface SidebarProps {
@@ -12,6 +13,11 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onNavigate, onToggleCollapse }: SidebarProps) {
+  // Only the areas this account's role allows (the server enforces the same rules).
+  const { can } = usePermissions();
+  const visibleGroups = navGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.area || can(item.area)) }))
+    .filter((group) => group.items.length > 0);
   return (
     <aside
       className={`flex h-full min-h-0 flex-col bg-sidebar text-sidebar-text transition-[width] duration-200 ${collapsed ? 'w-[4.5rem]' : 'w-64'}`}
@@ -30,7 +36,7 @@ export function Sidebar({ collapsed, onNavigate, onToggleCollapse }: SidebarProp
       {/* Menu */}
       <nav aria-label="Main" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
         <ul className="space-y-5">
-          {navGroups.map((group, groupIndex) => (
+          {visibleGroups.map((group, groupIndex) => (
             <li key={group.label}>
               {collapsed ? (
                 groupIndex > 0 && <div aria-hidden="true" className="mx-3 mb-3 border-t border-white/10" />

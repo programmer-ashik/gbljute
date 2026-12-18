@@ -27,6 +27,7 @@ import {
   Skeleton,
   useConfirm,
 } from '@/components/ui';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const POSITIONS: DesignPosition[] = ['front', 'back', 'side', 'handle'];
 
@@ -150,9 +151,11 @@ export function TemplatesPage() {
         title="Design templates"
         description="Print artwork buyers can pick when they customise a product."
         actions={
+          <EditOnly>
           <Button icon="plus" onClick={openNew}>
             New template
           </Button>
+          </EditOnly>
         }
       />
 
@@ -186,7 +189,7 @@ export function TemplatesPage() {
             icon="palette"
             title="No design templates yet"
             description="Add logos, patterns or prints that buyers can place on customisable bags."
-            action={<Button size="sm" icon="plus" onClick={openNew}>New template</Button>}
+            action={<EditOnly><Button size="sm" icon="plus" onClick={openNew}>New template</Button></EditOnly>}
           />
         </div>
       ) : (

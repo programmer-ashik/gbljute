@@ -1,3 +1,4 @@
+import { requirePermission } from "../middlewares/permission.middleware.js";
 import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../utils/async-handler.js";
@@ -6,7 +7,6 @@ import { catalogueQrSvg, catalogueQrUrl } from "../services/family-catalogue-qr.
 import { streamFamilyCataloguePdf } from "../services/family-catalogue-pdf.service.js";
 import { Product } from "../models/product.model.js";
 import { authMiddleware } from "../middlewares/auth.middleware.js";
-import { authorize } from "../middlewares/authorize.middleware.js";
 import { ApiError } from "../utils/api-error.js";
 import { cataloguePriceCode } from "../utils/catalogue-price-code.js";
 import { readCatalogue } from "../services/family-catalogue.service.js";
@@ -98,7 +98,7 @@ router.post(
   "/template-images",
   writeLimiter,
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:edit"),
   handleCatalogueTemplateImageUpload,
   asyncHandler(async (req, res) => {
     if (!req.file?.buffer) {
@@ -112,7 +112,7 @@ router.post(
   "/manual-pdfs",
   writeLimiter,
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:edit"),
   handleCatalogueManualPdfUpload,
   validate(z.object({ body: z.object({ category: z.string().trim().max(200).optional() }).strict() })),
   asyncHandler(async (req, res) => {
@@ -144,7 +144,7 @@ router.delete(
   "/manual-pdfs/:category?",
   writeLimiter,
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:edit"),
   validate(z.object({ params: z.object({ category: z.string().max(200).optional() }).strict() })),
   asyncHandler(async (req, res) => {
     const category = typeof req.params.category === "string" ? req.params.category : undefined;
@@ -153,7 +153,7 @@ router.delete(
   }),
 );
 router.get("/config", asyncHandler(async (_req, res) => { res.json(await readEditorialConfig()); }));
-router.put("/config", writeLimiter, authMiddleware, authorize("admin"), validate(z.object({ body: configSchema })), asyncHandler(async (req, res) => {
+router.put("/config", writeLimiter, authMiddleware, requirePermission("products:edit"), validate(z.object({ body: configSchema })), asyncHandler(async (req, res) => {
   res.json(await updateEditorialConfig(configSchema.parse(req.body)));
 }));
 router.get("/pages", validate(z.object({ query: z.object({ category: z.string().max(200).optional() }).strict() })), asyncHandler(async (req, res) => {
@@ -169,26 +169,26 @@ const designRequest = z.object({
   language: z.enum(SUPPORTED_LOCALES).default("en"),
   category: z.string().trim().max(200).optional(),
 }).strict();
-router.get("/design", authMiddleware, authorize("admin"), asyncHandler(async (_req, res) => {
+router.get("/design", authMiddleware, requirePermission("products:view"), asyncHandler(async (_req, res) => {
   res.json({ success: true, data: await readCatalogueDesignAdmin() });
 }));
-router.put("/design", writeLimiter, authMiddleware, authorize("admin"),
+router.put("/design", writeLimiter, authMiddleware, requirePermission("products:edit"),
   validate(z.object({ body: z.object({ design: catalogueDesignSchema }).strict() })),
   asyncHandler(async (req, res) => {
     const { design } = z.object({ design: catalogueDesignSchema }).parse(req.body);
     res.json({ success: true, data: await saveCatalogueDesign(design, req.user?.id) });
   }));
-router.post("/design/restore/:index", writeLimiter, authMiddleware, authorize("admin"),
+router.post("/design/restore/:index", writeLimiter, authMiddleware, requirePermission("products:edit"),
   validate(z.object({ params: z.object({ index: z.coerce.number().int().min(0).max(9) }).strict() })),
   asyncHandler(async (req, res) => {
     res.json({ success: true, data: await restoreCatalogueDesign(Number(req.params.index), req.user?.id) });
   }));
-router.post("/design/preview", authMiddleware, authorize("admin"), validate(z.object({ body: designRequest })),
+router.post("/design/preview", authMiddleware, requirePermission("products:edit"), validate(z.object({ body: designRequest })),
   asyncHandler(async (req, res) => {
     const { design, language, category } = designRequest.parse(req.body);
     res.type("html").send(await buildDesignPreviewHtml(design, language, category || undefined));
   }));
-router.post("/design/test-pdf", writeLimiter, authMiddleware, authorize("admin"), validate(z.object({ body: designRequest })),
+router.post("/design/test-pdf", writeLimiter, authMiddleware, requirePermission("products:edit"), validate(z.object({ body: designRequest })),
   asyncHandler(async (req, res) => {
     const { design, language, category } = designRequest.parse(req.body);
     const bytes = await renderDesignPdf(design, language, category || undefined);
@@ -198,7 +198,7 @@ router.post("/design/test-pdf", writeLimiter, authMiddleware, authorize("admin")
 router.get("/template", asyncHandler(async (_req, res) => {
   res.json(await readCatalogueTemplate());
 }));
-router.get("/staff/prices", authMiddleware, authorize("admin", "super_admin"),
+router.get("/staff/prices", authMiddleware, requirePermission("products:view"),
   validate(z.object({ query: z.object({ skus: z.string().max(2000) }).strict() })),
   asyncHandler(async (req, res) => {
     const skus = String(req.query.skus).split(",").map(s => s.trim()).filter(Boolean);
@@ -224,7 +224,7 @@ router.get("/qr.svg", validate(z.object({ query: z.object({
   if(q.download==="true")res.set("Content-Disposition",'attachment; filename="catalogue-qr.svg"');
   res.send(await catalogueQrSvg(url));
 }));
-router.get("/staff/pdf", authMiddleware, authorize("admin", "super_admin"),
+router.get("/staff/pdf", authMiddleware, requirePermission("products:view"),
   validate(z.object({ query: z.object({ category: z.string().max(200).optional() }).strict() })),
   asyncHandler(async (req, res) => {
     await streamFamilyCataloguePdf(res, req.language ?? "en", req.query.category as string | undefined, undefined, true);

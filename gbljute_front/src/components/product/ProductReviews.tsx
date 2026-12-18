@@ -27,9 +27,9 @@ export function ProductReviews({
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const copy = t(language);
   const locale = LOCALE_INTL[language];
-  const { data } = useGetProductReviewsQuery({ productId, limit: 50 });
+  const { data, isSuccess } = useGetProductReviewsQuery({ productId, limit: 50 });
   const [createReview, { isLoading }] = useCreateProductReviewMutation();
-  const reviews = data?.data.data ?? [];
+  const reviews = useMemo(() => data?.data.data ?? [], [data]);
   const [open, setOpen] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -144,7 +144,8 @@ export function ProductReviews({
       </div>
 
       {reviews.length === 0 ? (
-        <p className="mt-4 text-sm text-ink-muted">{copy.product.noReviews}</p>
+        // Only claim "no reviews" once the list really loaded empty, not after a failed request.
+        isSuccess ? <p className="mt-4 text-sm text-ink-muted">{copy.product.noReviews}</p> : null
       ) : (
         <div className="mt-5 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
           <div className="hidden space-y-1.5 self-start lg:block">

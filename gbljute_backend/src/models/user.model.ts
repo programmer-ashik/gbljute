@@ -46,6 +46,21 @@ export interface IUser extends Document {
   buyerReviewedBy?: mongoose.Types.ObjectId;
   /** Shown to the buyer in the decision email. */
   buyerReviewNote?: string;
+  /** Staff two-factor sign-in. The secret fields are never selected by default. */
+  twoFactorEnabled?: boolean;
+  twoFactorEnabledAt?: Date;
+  twoFactorSecret?: string;
+  twoFactorPendingSecret?: string;
+  twoFactorRecoveryCodes?: string[];
+  twoFactorLastStep?: number;
+  twoFactorFailures?: number;
+  twoFactorLockedUntil?: Date;
+  /** Staff only: the role that sets permissions. Admins without one keep full access. */
+  staffRole?: mongoose.Types.ObjectId | null;
+  /** Staff invitations: the account exists but has no usable password until accepted. */
+  invitedAt?: Date;
+  invitedBy?: mongoose.Types.ObjectId;
+  invitationAcceptedAt?: Date;
   isActive: boolean;
   marketingEmailsEnabled: boolean;
   tokenVersion: number;
@@ -117,6 +132,20 @@ const userSchema = new Schema<IUser>(
     buyerReviewedAt: { type: Date },
     buyerReviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
     buyerReviewNote: { type: String, trim: true, maxlength: 1000 },
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactorEnabledAt: { type: Date },
+    // Encrypted (AES-256-GCM); see utils/totp.ts.
+    twoFactorSecret: { type: String, select: false },
+    twoFactorPendingSecret: { type: String, select: false },
+    // SHA-256 hashes of the unused recovery codes.
+    twoFactorRecoveryCodes: { type: [String], select: false, default: undefined },
+    twoFactorLastStep: { type: Number, select: false },
+    twoFactorFailures: { type: Number, select: false },
+    twoFactorLockedUntil: { type: Date, select: false },
+    staffRole: { type: Schema.Types.ObjectId, ref: "StaffRole", default: null },
+    invitedAt: { type: Date },
+    invitedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    invitationAcceptedAt: { type: Date },
     isActive: { type: Boolean, default: true },
     marketingEmailsEnabled: { type: Boolean, default: true },
     tokenVersion: { type: Number, default: 0 },

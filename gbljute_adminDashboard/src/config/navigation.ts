@@ -1,4 +1,5 @@
 import type { IconName } from '@/components/ui/Icon';
+import type { PermissionArea } from '@/types';
 
 /**
  * Single source of truth for the admin menu.
@@ -17,6 +18,8 @@ export interface NavItem {
   end?: boolean;
   /** Extra words for the search box. */
   keywords?: string;
+  /** Permission area needed to see the page ("view"). None: everyone with admin access. */
+  area?: PermissionArea;
 }
 
 export interface NavGroup {
@@ -32,53 +35,54 @@ export const navGroups: NavGroup[] = [
   {
     label: 'Sales',
     items: [
-      { to: '/quotations', label: 'Quotations', icon: 'clipboard', end: true, keywords: 'rfq boq quote request' },
-      { to: '/orders', label: 'Orders', icon: 'truck', keywords: 'sales shipment' },
+      { to: '/quotations', label: 'Quotations', icon: 'clipboard', end: true, keywords: 'rfq boq quote request', area: 'quotations' },
+      { to: '/orders', label: 'Orders', icon: 'truck', keywords: 'sales shipment', area: 'orders' },
     ],
   },
   {
     label: 'Buyers',
     items: [
-      { to: '/users', label: 'Customers', icon: 'users', keywords: 'buyers users accounts' },
-      { to: '/carts', label: 'Carts & wishlists', icon: 'cart', keywords: 'abandoned follow up wishlist' },
+      { to: '/users', label: 'Customers', icon: 'users', keywords: 'buyers users accounts', area: 'customers' },
+      { to: '/carts', label: 'Carts & wishlists', icon: 'cart', keywords: 'abandoned follow up wishlist', area: 'orders' },
     ],
   },
   {
     label: 'Catalogue',
     items: [
-      { to: '/products', label: 'Products', icon: 'package', keywords: 'items sku stock' },
-      { to: '/categories', label: 'Categories', icon: 'tag', keywords: 'families collections' },
-      { to: '/reviews', label: 'Reviews', icon: 'star', keywords: 'ratings feedback' },
-      { to: '/templates', label: 'Design templates', icon: 'palette', keywords: 'print artwork customization logo' },
+      { to: '/products', label: 'Products', icon: 'package', keywords: 'items sku stock', area: 'products' },
+      { to: '/categories', label: 'Categories', icon: 'tag', keywords: 'families collections', area: 'products' },
+      { to: '/reviews', label: 'Reviews', icon: 'star', keywords: 'ratings feedback', area: 'reviews' },
+      { to: '/templates', label: 'Design templates', icon: 'palette', keywords: 'print artwork customization logo', area: 'products' },
     ],
   },
   {
     label: 'Documents',
     items: [
-      { to: '/front-templates', label: 'Front templates', icon: 'layers', keywords: 'catalogue presentation upload pdf' },
-      { to: '/book-view', label: 'Book view editor', icon: 'book', keywords: 'flipbook catalogue book' },
-      { to: '/pdf-template', label: 'Catalogue PDF', icon: 'download', keywords: 'pdf template download catalogue' },
-      { to: '/quotations/template', label: 'Quotation PDF', icon: 'fileText', keywords: 'quote pdf template' },
+      { to: '/front-templates', label: 'Front templates', icon: 'layers', keywords: 'catalogue presentation upload pdf', area: 'products' },
+      { to: '/book-view', label: 'Book view editor', icon: 'book', keywords: 'flipbook catalogue book', area: 'products' },
+      { to: '/pdf-template', label: 'Catalogue PDF', icon: 'download', keywords: 'pdf template download catalogue', area: 'products' },
+      { to: '/quotations/template', label: 'Quotation PDF', icon: 'fileText', keywords: 'quote pdf template', area: 'settings' },
     ],
   },
   {
     label: 'Website',
     items: [
-      { to: '/website', label: 'Logo & contact', icon: 'globe', end: true, keywords: 'site settings address phone email' },
-      { to: '/website/nav', label: 'Navigation', icon: 'menu', keywords: 'menu links header footer' },
-      { to: '/website/social', label: 'Social links', icon: 'link', keywords: 'instagram linkedin facebook' },
-      { to: '/website/banners', label: 'Banners', icon: 'image', keywords: 'hero slider home' },
-      { to: '/website/catalogue-rail', label: 'Catalogue rail', icon: 'panelLeft', keywords: 'home cards' },
-      { to: '/website/blog', label: 'Blog', icon: 'newspaper', keywords: 'posts articles news' },
-      { to: '/website/certificates', label: 'Certificates', icon: 'award', keywords: 'certifications compliance' },
-      { to: '/website/partners', label: 'Partners', icon: 'handshake', keywords: 'logos clients' },
+      { to: '/website', label: 'Logo & contact', icon: 'globe', end: true, keywords: 'site settings address phone email', area: 'content' },
+      { to: '/website/nav', label: 'Navigation', icon: 'menu', keywords: 'menu links header footer', area: 'content' },
+      { to: '/website/social', label: 'Social links', icon: 'link', keywords: 'instagram linkedin facebook', area: 'content' },
+      { to: '/website/banners', label: 'Banners', icon: 'image', keywords: 'hero slider home', area: 'content' },
+      { to: '/website/catalogue-rail', label: 'Catalogue rail', icon: 'panelLeft', keywords: 'home cards', area: 'content' },
+      { to: '/website/blog', label: 'Blog', icon: 'newspaper', keywords: 'posts articles news', area: 'content' },
+      { to: '/website/certificates', label: 'Certificates', icon: 'award', keywords: 'certifications compliance', area: 'content' },
+      { to: '/website/partners', label: 'Partners', icon: 'handshake', keywords: 'logos clients', area: 'content' },
     ],
   },
   {
     label: 'Settings',
     items: [
       { to: '/settings', label: 'General settings', icon: 'settings', keywords: 'account b2b b2c containers' },
-      { to: '/import-cost', label: 'Import costs', icon: 'calculator', keywords: 'vat freight duty hs insurance landed' },
+      { to: '/staff', label: 'Staff & roles', icon: 'shield', keywords: 'team permissions roles access invite users', area: 'staff' },
+      { to: '/import-cost', label: 'Import costs', icon: 'calculator', keywords: 'vat freight duty hs insurance landed', area: 'settings' },
     ],
   },
 ];

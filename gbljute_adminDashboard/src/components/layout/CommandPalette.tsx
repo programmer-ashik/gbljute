@@ -12,6 +12,7 @@ import {
 } from '@headlessui/react';
 import { Icon } from '@/components/ui/Icon';
 import { allNavItems } from '@/config/navigation';
+import { usePermissions } from '@/hooks/usePermissions';
 
 type Item = (typeof allNavItems)[number];
 
@@ -24,15 +25,17 @@ interface CommandPaletteProps {
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const { can } = usePermissions();
 
   const results = useMemo(() => {
     const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return allNavItems;
-    return allNavItems.filter((item) => {
+    const allowed = allNavItems.filter((item) => !item.area || can(item.area));
+    if (words.length === 0) return allowed;
+    return allowed.filter((item) => {
       const haystack = `${item.label} ${item.group} ${item.keywords ?? ''}`.toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
-  }, [query]);
+  }, [query, can]);
 
   const close = () => {
     onClose();

@@ -58,6 +58,9 @@ export const commerceApi = apiSlice.injectEndpoints({
       query: (body) => ({ url: '/settings/import-config', method: 'PATCH', body }),
       invalidatesTags: ['AppSettings'],
     }),
+    sendTestEmail: builder.mutation<ApiSuccessResponse<{ to: string }>, void>({
+      query: () => ({ url: '/settings/email-config/test', method: 'POST' }),
+    }),
     updateEmailConfig: builder.mutation<
       ApiSuccessResponse<AppSettings>,
       NonNullable<AppSettings['emailConfig']>
@@ -192,6 +195,7 @@ export const {
   useUpdateQuotationSettingsMutation,
   useUpdateImportLiteSettingsMutation,
   useUpdateEmailConfigMutation,
+  useSendTestEmailMutation,
   useUpdateFxRatesMutation,
   useUpdateQuotationPdfTemplateMutation,
   useGetImportConfigQuery,

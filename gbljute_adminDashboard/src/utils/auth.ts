@@ -27,5 +27,8 @@ export const normalizeUser = (user: User | MongooseUserEnvelope): User => {
 
 export const hasAdminAccess = (user: User | MongooseUserEnvelope | null | undefined): boolean => {
   const role = getUserRole(user);
-  return Boolean(role && (ADMIN_ROLES as readonly string[]).includes(role));
+  if (role && (ADMIN_ROLES as readonly string[]).includes(role)) return true;
+  // Vendor accounts get in only when a staff role gives them something to do.
+  const permissions = (user as User | null | undefined)?.permissions;
+  return role === 'vendor' && Array.isArray(permissions) && permissions.length > 0;
 };

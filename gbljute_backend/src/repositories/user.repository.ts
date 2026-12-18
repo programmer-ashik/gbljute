@@ -51,6 +51,23 @@ export class UserRepository {
     return (await this.model.exists(filter)) !== null;
   }
 
+  /** Includes the password hash and two-factor secrets: never return this to a client. */
+  async findWithSecrets(id: string): Promise<IUser | null> {
+    return this.model
+      .findById(id)
+      .select(
+        "+password +twoFactorSecret +twoFactorPendingSecret +twoFactorRecoveryCodes +twoFactorLastStep +twoFactorFailures +twoFactorLockedUntil",
+      )
+      .lean() as unknown as Promise<IUser | null>;
+  }
+
+  /** Conditional update, for one-time values (recovery codes, used TOTP steps). */
+  async updateWhere(filter: FilterQuery<IUser>, data: UpdateQuery<IUser>): Promise<IUser | null> {
+    return this.model
+      .findOneAndUpdate(filter, data, { new: true })
+      .lean() as unknown as Promise<IUser | null>;
+  }
+
   async findByEmailWithPassword(email: string): Promise<IUser | null> {
     return this.model
       .findOne({ email })

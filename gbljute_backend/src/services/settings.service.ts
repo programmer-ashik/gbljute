@@ -6,6 +6,7 @@ import {
   type ICataloguePdfTemplate,
   type IAppSettings,
   type IQuotationPdfTemplate,
+  type IPrintOption,
 } from "../models/settings.model.js";
 import { Product } from "../models/product.model.js";
 import { Category } from "../models/category.model.js";
@@ -69,6 +70,14 @@ export class SettingsService {
   async updateCataloguePdfTemplate(body: Partial<ICataloguePdfTemplate>) {
     const settings = await this.get();
     settings.cataloguePdfTemplate = { ...defaultCataloguePdfTemplate(), ...settings.cataloguePdfTemplate, ...body };
+    await settings.save();
+    return settings;
+  }
+
+  async updatePrintOptions(printOptions: IPrintOption[]) {
+    const settings = await this.get();
+    settings.printOptions = printOptions;
+    settings.markModified("printOptions");
     await settings.save();
     return settings;
   }

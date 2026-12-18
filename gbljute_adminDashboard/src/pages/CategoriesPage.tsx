@@ -44,6 +44,7 @@ import {
   filterCategoryTree,
   flattenTree,
 } from '@/components/categories/categoryTree';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const PAGE_SIZE = 8;
 
@@ -327,9 +328,11 @@ export function CategoriesPage() {
         title="Categories"
         description="Main categories, subcategories and deeper levels. Main categories need an image for the shop menu."
         actions={
+          <EditOnly>
           <Button icon="plus" onClick={() => openCreateModal()}>
             Add category
           </Button>
+          </EditOnly>
         }
       />
 

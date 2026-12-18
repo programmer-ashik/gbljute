@@ -13,6 +13,8 @@ import {
   ProductsPage,
   ReviewsPage,
   SettingsPage,
+  StaffPage,
+  AcceptInvitePage,
   SiteSettingsPage,
   BannersPage,
   CatalogueRailPage,
@@ -35,6 +37,7 @@ function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/accept-invite" element={<AcceptInvitePage />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
@@ -64,6 +67,7 @@ function App() {
           <Route path="website/certificates" element={<CertificatesPage />} />
           <Route path="website/partners" element={<PartnersPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="staff" element={<StaffPage />} />
         </Route>
       </Route>
 

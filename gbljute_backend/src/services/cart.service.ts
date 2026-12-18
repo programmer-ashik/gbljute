@@ -3,6 +3,7 @@ import { ProductRepository } from "../repositories/product.repository.js";
 import { UserRepository } from "../repositories/user.repository.js";
 import { emailService } from "./email.service.js";
 import { ApiError } from "../utils/api-error.js";
+import { randomUUID } from "node:crypto";
 import { ICartItemVariant } from "../models/cart.model.js";
 import {
   DEFAULT_BOX_PRICING,
@@ -30,6 +31,11 @@ export class CartService {
         isAbandoned: false,
       });
     }
+    // Carts saved before lines had ids: give each line one, once.
+    if (cart.items.some((item) => !item.lineId)) {
+      const items = cart.items.map((item) => (item.lineId ? item : { ...item, lineId: randomUUID() }));
+      return (await this.cartRepo.update(String(cart._id), { items })) ?? { ...cart, items };
+    }
     return cart;
   }
 
@@ -49,7 +55,7 @@ export class CartService {
     }
 
     const variantData = product.variants.find((item) => item.sku === variant.sku);
-    if (!variantData || variantData.stock < quantity) {
+    if (!variantData) {
       throw new ApiError(400, "Insufficient stock");
     }
 
@@ -76,6 +82,13 @@ export class CartService {
 
     const cart = await this.getCart(userId);
     const items = [...cart.items];
+    // Stock is shared by every line of the SKU (blank and branded).
+    const inCart = items
+      .filter((item) => item.variant.sku === variant.sku)
+      .reduce((sum, item) => sum + item.quantity, 0);
+    if (variantData.stock < inCart + quantity) {
+      throw new ApiError(400, "Insufficient stock");
+    }
     const existingIndex = items.findIndex(
       (item) =>
         String(item.product) === productId &&
@@ -86,9 +99,6 @@ export class CartService {
 
     if (existingIndex >= 0) {
       const nextQuantity = items[existingIndex].quantity + quantity;
-      if (variantData.stock < nextQuantity) {
-        throw new ApiError(400, "Insufficient stock");
-      }
       const nextPrice = resolveUnitPrice({
         variantPrice: variantData.price,
         quantity: nextQuantity,
@@ -100,6 +110,7 @@ export class CartService {
       });
       items[existingIndex] = {
         ...items[existingIndex],
+        lineId: items[existingIndex].lineId || randomUUID(),
         quantity: nextQuantity,
         price: nextPrice.unitPrice,
         variant: {
@@ -111,6 +122,7 @@ export class CartService {
       };
     } else {
       items.push({
+        lineId: randomUUID(),
         product: productId as never,
         variant: {
           sku: variantData.sku,
@@ -135,29 +147,45 @@ export class CartService {
     });
   }
 
-  async updateItemQuantity(userId: string, sku: string, quantity: number) {
+  /**
+   * The line a request means: by line id, or by SKU for clients that do not send line ids yet.
+   * A SKU that has two lines (blank and branded) is ambiguous, so the client must send the line id.
+   */
+  private findLine<T extends { lineId?: string; variant: { sku: string } }>(items: T[], key: string): T {
+    const byId = items.find((entry) => entry.lineId && entry.lineId === key);
+    if (byId) return byId;
+    const bySku = items.filter((entry) => entry.variant.sku === key);
+    if (bySku.length === 1) return bySku[0];
+    if (bySku.length > 1) {
+      throw new ApiError(409, "This product is in the cart more than once. Reload the cart and try again.", "CART_LINE_AMBIGUOUS");
+    }
+    throw new ApiError(404, "Cart item not found");
+  }
+
+  async updateItemQuantity(userId: string, key: string, quantity: number) {
     const cart = await this.cartRepo.findOne({ user: userId });
     if (!cart) {
       throw new ApiError(404, "Cart not found");
     }
 
-    const item = cart.items.find((entry) => entry.variant.sku === sku);
-    if (!item) {
-      throw new ApiError(404, "Cart item not found");
-    }
+    const item = this.findLine(cart.items, key);
 
     if (quantity < 1) {
-      return this.removeItem(userId, sku);
+      return this.removeItem(userId, key);
     }
 
+    const sku = item.variant.sku;
     const product = await this.productRepo.findById(String(item.product));
     const variantData = product?.variants.find((entry) => entry.sku === sku);
-    if (!product || !variantData || variantData.stock < quantity) {
+    const otherLines = cart.items
+      .filter((entry) => entry !== item && entry.variant.sku === sku)
+      .reduce((sum, entry) => sum + entry.quantity, 0);
+    if (!product || !variantData || variantData.stock < otherLines + quantity) {
       throw new ApiError(400, "Insufficient stock");
     }
 
     const items = cart.items.map((entry) => {
-      if (entry.variant.sku !== sku) return entry;
+      if (entry !== item) return entry;
       const customized = entry.variant.customization === "branded";
       const priced = resolveUnitPrice({
         variantPrice: variantData.price,
@@ -179,14 +207,15 @@ export class CartService {
     });
   }
 
-  async removeItem(userId: string, sku: string) {
+  async removeItem(userId: string, key: string) {
     const cart = await this.cartRepo.findOne({ user: userId });
     if (!cart) {
       throw new ApiError(404, "Cart not found");
     }
 
+    const line = this.findLine(cart.items, key);
     return this.cartRepo.update(String(cart._id), {
-      items: cart.items.filter((item) => item.variant.sku !== sku),
+      items: cart.items.filter((item) => item !== line),
       lastActivity: new Date(),
     });
   }

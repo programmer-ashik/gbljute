@@ -15,6 +15,7 @@ const buildUsersQuery = (params: UsersQueryParams = {}): string => {
   if (params.role) searchParams.set('role', params.role);
   if (params.isActive !== undefined) searchParams.set('isActive', String(params.isActive));
   if (params.buyerStatus) searchParams.set('buyerStatus', params.buyerStatus);
+  if (params.staff) searchParams.set('staff', 'true');
   const query = searchParams.toString();
   return query ? `?${query}` : '';
 };

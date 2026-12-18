@@ -8,7 +8,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc && node -e \"import { cpSync } from 'node:fs'; cpSync('src/templates', 'dist/templates', { recursive: true });\"",
     "start": "node dist/server.js",
-    "test": "npm run build && node --test tests/phase1.test.mjs tests/product-translation-deferred.test.mjs tests/category-translation.test.mjs tests/product-category-localization.test.mjs",
+    "test": "npm run build && node --test tests/phase1.test.mjs tests/product-translation-deferred.test.mjs tests/category-translation.test.mjs tests/product-category-localization.test.mjs tests/two-factor.test.mjs tests/permissions.test.mjs tests/customization.test.mjs",
     "test:phase1:integration": "npm run build && node --test tests/phase1.integration.mjs",
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/seed/seed.ts",

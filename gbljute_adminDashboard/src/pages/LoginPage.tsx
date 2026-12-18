@@ -6,7 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { setCredentials } from '@/store';
-import { useLoginMutation } from '@/services/api';
+import { useLoginMutation, useLoginTwoFactorMutation } from '@/services/api';
+import type { AuthResponse } from '@/types';
 import { getErrorMessage, hasAdminAccess, normalizeUser } from '@/utils';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput } from '@/components/forms/FormInput';
@@ -37,6 +38,11 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // Second step, when the account has two-factor sign-in on.
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [verifyTwoFactor, { isLoading: verifying }] = useLoginTwoFactorMutation();
 
   const {
     register,
@@ -51,24 +57,54 @@ export function LoginPage() {
     return <Navigate to={redirectTarget(location.state)} replace />;
   }
 
+  const finishSignIn = (session: AuthResponse) => {
+    const nextUser = normalizeUser(session.user);
+    if (!hasAdminAccess(nextUser)) {
+      setFormError('This account does not have admin access.');
+      return;
+    }
+    dispatch(setCredentials({ user: nextUser, accessToken: session.accessToken, refreshToken: session.refreshToken }));
+    toast.success(`Welcome back${nextUser.name ? `, ${nextUser.name.split(' ')[0]}` : ''}.`);
+    navigate(redirectTarget(location.state), { replace: true });
+  };
+
   const onSubmit = async (values: LoginFormValues) => {
     setFormError(null);
     try {
       const response = await login(values).unwrap();
-      const { user: loggedInUser, accessToken, refreshToken } = response.data;
-      const nextUser = normalizeUser(loggedInUser);
-
-      if (!hasAdminAccess(nextUser)) {
-        setFormError('This account does not have admin access.');
+      if ('twoFactorRequired' in response.data) {
+        setChallenge(response.data.challengeToken);
+        setCode('');
+        setUseRecovery(false);
         return;
       }
-
-      dispatch(setCredentials({ user: nextUser, accessToken, refreshToken }));
-      toast.success(`Welcome back${nextUser.name ? `, ${nextUser.name.split(' ')[0]}` : ''}.`);
-      navigate(redirectTarget(location.state), { replace: true });
+      finishSignIn(response.data);
     } catch (error) {
       setFormError(getErrorMessage(error, 'Sign-in failed. Check your email and password.'));
     }
+  };
+
+  const onVerify = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!challenge) return;
+    setFormError(null);
+    try {
+      const response = await verifyTwoFactor({ challengeToken: challenge, code: code.trim() }).unwrap();
+      finishSignIn(response.data);
+    } catch (error) {
+      const message = getErrorMessage(error, 'That code did not work. Try again.');
+      if ((error as { data?: { code?: string } })?.data?.code === 'TWO_FACTOR_EXPIRED') {
+        setChallenge(null);
+      }
+      setFormError(message);
+      setCode('');
+    }
+  };
+
+  const backToPassword = () => {
+    setChallenge(null);
+    setCode('');
+    setFormError(null);
   };
 
   const trackCapsLock = (event: React.KeyboardEvent<HTMLInputElement>) =>
@@ -115,6 +151,67 @@ export function LoginPage() {
             <p className="font-display text-lg font-semibold text-heading">GBL Jute Admin</p>
           </div>
 
+          {challenge ? (
+            <>
+              <h1 className="text-page-title">Two-step verification</h1>
+              <p className="mt-1.5 text-sm text-secondary-text">
+                {useRecovery
+                  ? 'Enter one of the recovery codes you saved when you set up two-step verification. Each code works once.'
+                  : 'Open your authenticator app and enter the 6-digit code for GBL Jute Admin.'}
+              </p>
+              <form onSubmit={onVerify} noValidate className="mt-8 space-y-5">
+                {formError && <Alert tone="danger">{formError}</Alert>}
+                <FormField label={useRecovery ? 'Recovery code' : 'Verification code'} htmlFor="login-code" required>
+                  <FormInput
+                    id="login-code"
+                    key={useRecovery ? 'recovery' : 'totp'}
+                    autoFocus
+                    autoComplete="one-time-code"
+                    inputMode={useRecovery ? 'text' : 'numeric'}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={useRecovery ? 12 : 6}
+                    placeholder={useRecovery ? 'xxxx-xxxx' : '123456'}
+                    className={useRecovery ? 'font-mono' : 'font-mono text-lg tracking-[0.4em]'}
+                    value={code}
+                    onChange={(event) =>
+                      setCode(useRecovery ? event.target.value : event.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                  />
+                </FormField>
+                <Button
+                  type="submit"
+                  fullWidth
+                  loading={verifying}
+                  loadingText="Checking…"
+                  disabled={useRecovery ? code.trim().length < 8 : code.length !== 6}
+                  className="h-10"
+                >
+                  Verify and sign in
+                </Button>
+                <div className="flex flex-wrap justify-between gap-2 text-sm">
+                  <button
+                    type="button"
+                    className="font-medium text-primary-700 hover:underline"
+                    onClick={() => {
+                      setUseRecovery((value) => !value);
+                      setCode('');
+                      setFormError(null);
+                    }}
+                  >
+                    {useRecovery ? 'Use the authenticator app' : 'Use a recovery code'}
+                  </button>
+                  <button type="button" className="text-secondary-text hover:text-heading" onClick={backToPassword}>
+                    Back
+                  </button>
+                </div>
+              </form>
+              <p className="mt-8 text-xs leading-relaxed text-muted-text">
+                Lost your phone and your recovery codes? A super admin can reset two-step verification for your account.
+              </p>
+            </>
+          ) : (
+          <>
           <h1 className="text-page-title">Sign in</h1>
           <p className="mt-1.5 text-sm text-secondary-text">Use your staff account to continue.</p>
 
@@ -173,6 +270,8 @@ export function LoginPage() {
           <p className="mt-8 text-xs leading-relaxed text-muted-text">
             Forgot your password or need an account? Ask the site administrator.
           </p>
+          </>
+          )}
         </div>
       </main>
     </div>

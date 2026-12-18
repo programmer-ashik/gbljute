@@ -28,6 +28,7 @@ import {
 import { publicSiteUrl } from '@/config/navigation';
 import { getErrorMessage } from '@/utils';
 import type { DutyRate, ImportCostConfig } from '@/types';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 type Rates = Pick<
   ImportCostConfig,
@@ -270,9 +271,11 @@ export function ImportCostPage() {
                 Discard
               </Button>
             )}
+            <EditOnly>
             <Button size="sm" disabled={!dirty || invalid || saving} loading={saving} loadingText="Saving…" onClick={() => void save()}>
               Save rates
             </Button>
+            </EditOnly>
           </CardFooter>
         </Card>
       )}
@@ -365,6 +368,7 @@ export function ImportCostPage() {
                         <Td align="right" className="tabular-nums">{rate.dutyPercentage}%</Td>
                         <Td className="text-secondary-text">{rate.description || '—'}</Td>
                         <Td align="right">
+                          <EditOnly>
                           <div className="inline-flex gap-1">
                             <IconButton
                               icon="pencil"
@@ -385,6 +389,7 @@ export function ImportCostPage() {
                               onClick={() => void removeDuty(rate)}
                             />
                           </div>
+                          </EditOnly>
                         </Td>
                       </tr>
                     ))

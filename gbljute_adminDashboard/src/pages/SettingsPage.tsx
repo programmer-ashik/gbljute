@@ -8,6 +8,7 @@ import {
   useUpdateContainerSettingsMutation,
   useUpdateQuotationSettingsMutation,
   useUpdateEmailConfigMutation,
+  useSendTestEmailMutation,
   useUpdateFxRatesMutation,
   useUpdatePricingMutation,
 } from '@/services/api';
@@ -28,7 +29,9 @@ import {
   Tabs,
 } from '@/components/ui';
 import type { AppSettings } from '@/types';
+import { TwoFactorCard } from '@/components/security/TwoFactorCard';
 import { getErrorMessage } from '@/utils';
+import { usePermissions } from '@/hooks/usePermissions';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -63,6 +66,14 @@ function SectionFooter({
   onReset: () => void;
   label: string;
 }) {
+  const { canEdit } = usePermissions();
+  if (!canEdit('settings')) {
+    return (
+      <CardFooter>
+        <span className="mr-auto text-sm text-secondary-text">View only. Your role cannot change these settings.</span>
+      </CardFooter>
+    );
+  }
   return (
     <CardFooter>
       <span className={`mr-auto text-sm ${invalidMessage ? 'text-error' : 'text-secondary-text'}`} aria-live="polite">
@@ -85,7 +96,7 @@ const fmt = (value: number, digits = 2) =>
   Number.isFinite(value) ? value.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
 
 const sections = [
-  ['profile', 'Your account'],
+  ['profile', 'Account and security'],
   ['business', 'Business mode'],
   ['pricing', 'Price visibility'],
   ['currency', 'Currency and payment'],
@@ -98,9 +109,13 @@ type SectionId = (typeof sections)[number][0];
 /* --------------------------------------------------------------------- page */
 
 export function SettingsPage() {
-  const { data, isLoading, isError, refetch } = useGetAppSettingsQuery();
-  const settings = data?.data;
+  const { can } = usePermissions();
+  const canSeeSettings = can('settings');
+  const { data, isLoading, isError, refetch } = useGetAppSettingsQuery(undefined, { skip: !canSeeSettings });
+  const settings = canSeeSettings ? data?.data : undefined;
+  const visibleSections = canSeeSettings ? sections : sections.filter(([id]) => id === 'profile');
   const [tab, setTab] = useState<SectionId>(() => {
+    if (!canSeeSettings) return 'profile';
     const hash = window.location.hash.slice(1);
     return sections.some(([id]) => id === hash) ? (hash as SectionId) : 'business';
   });
@@ -117,14 +132,17 @@ export function SettingsPage() {
         label="Settings sections"
         value={tab}
         onChange={setTab}
-        tabs={sections.map(([id, label]) => ({ id, label }))}
+        tabs={visibleSections.map(([id, label]) => ({ id, label }))}
       />
 
       <TabPanel id="profile" active={tab === 'profile'}>
-        <ProfileCard />
+        <div className="space-y-6">
+          <ProfileCard />
+          <TwoFactorCard />
+        </div>
       </TabPanel>
 
-      {tab !== 'profile' && isError && (
+      {canSeeSettings && tab !== 'profile' && isError && (
         <Alert
           tone="danger"
           title="Could not load the settings"
@@ -134,7 +152,7 @@ export function SettingsPage() {
         </Alert>
       )}
 
-      {tab !== 'profile' && isLoading && (
+      {canSeeSettings && tab !== 'profile' && isLoading && (
         <Card>
           <CardBody>
             <SkeletonText lines={10} />
@@ -656,8 +674,30 @@ function QuotationCard({ settings }: { settings: AppSettings }) {
   );
 }
 
+const EMAIL_PLACEHOLDERS: [string, string][] = [
+  ['{number}', 'Quotation number'],
+  ['{clientName}', 'Contact name'],
+  ['{company}', 'Company (or contact name)'],
+  ['{validDays}', 'Days the quote is valid'],
+  ['{validUntil}', 'Valid-until date'],
+];
+
+/** Mirrors the server's placeholder filling, for the preview only. */
+const previewText = (template: string, validDays: number) =>
+  template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    ({
+      number: 'QT-2026-0042',
+      clientName: 'Anna de Vries',
+      company: 'Natural Living B.V.',
+      validDays: String(validDays),
+      validUntil: new Intl.DateTimeFormat('en-GB', { dateStyle: 'long' }).format(new Date(Date.now() + validDays * 86_400_000)),
+    })[key] ?? match,
+  );
+
 function EmailCard({ settings }: { settings: AppSettings }) {
   const [update, { isLoading }] = useUpdateEmailConfigMutation();
+  const [sendTest, { isLoading: testing }] = useSendTestEmailMutation();
+  const validDays = settings.quotation?.validDays ?? 30;
   const draft = useDraft(
     {
       quotationSubject: settings.emailConfig?.quotationSubject ?? '',
@@ -684,14 +724,19 @@ function EmailCard({ settings }: { settings: AppSettings }) {
     }
   };
 
+  const test = async () => {
+    try {
+      const response = await sendTest().unwrap();
+      toast.success(`Test email sent to ${response.data.to}. Check the inbox and spam folder.`);
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'The test email could not be sent'));
+    }
+  };
+
   return (
     <Section id="email">
       <CardHeader headingLevel={2} title="Email" description="Quotation email text and the address for staff notifications." />
       <CardBody className="space-y-4">
-        <Alert tone="info" title="Saved, but not used yet">
-          Emails currently use the built-in templates, and staff notifications go to the admin address set on the
-          server. These fields are kept for when that is connected.
-        </Alert>
         <FormField label="Quotation email subject" htmlFor="e-subject" error={subjectError}>
           <FormInput
             id="e-subject"
@@ -710,6 +755,22 @@ function EmailCard({ settings }: { settings: AppSettings }) {
             onChange={(event) => draft.setValue({ ...draft.value, quotationTemplate: event.target.value })}
           />
         </FormField>
+        <div>
+          <p className="text-eyebrow">Placeholders</p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {EMAIL_PLACEHOLDERS.map(([token, label]) => (
+              <li key={token} className="rounded-md border border-border-default bg-muted px-2 py-1 text-xs">
+                <code className="font-mono text-heading">{token}</code> <span className="text-muted-text">{label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="rounded-lg border border-border-default bg-muted/60 p-4">
+          <p className="text-eyebrow">Preview</p>
+          <p className="mt-2 text-sm font-semibold text-heading">{previewText(quotationSubject, validDays) || '—'}</p>
+          <p className="mt-2 whitespace-pre-line text-sm text-secondary-text">{previewText(quotationTemplate, validDays)}</p>
+          <p className="mt-3 text-xs text-muted-text">The quotation PDF is attached. A personal note added when sending appears below this text.</p>
+        </div>
         <div className="max-w-md">
           <FormField label="Staff notification email" htmlFor="e-admin" error={emailError}>
             <FormInput
@@ -721,6 +782,17 @@ function EmailCard({ settings }: { settings: AppSettings }) {
               onChange={(event) => draft.setValue({ ...draft.value, adminEmail: event.target.value })}
             />
           </FormField>
+          <p className="mt-1 text-xs text-muted-text">
+            New quotation requests, trade buyers to review, wholesale enquiries and low-stock alerts go here. Left empty, the address set on the server is used.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-border-default pt-4">
+          <Button variant="secondary" icon="mail" loading={testing} loadingText="Sending…" disabled={draft.dirty} onClick={() => void test()}>
+            Send test email to me
+          </Button>
+          <span className="text-xs text-muted-text">
+            {draft.dirty ? 'Save your changes first.' : 'Sends a sample quotation email to your own address, to check delivery and wording.'}
+          </span>
         </div>
       </CardBody>
       <SectionFooter

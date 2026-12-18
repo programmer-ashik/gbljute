@@ -59,6 +59,10 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().optional().default(""),
   CLOUDINARY_API_SECRET: z.string().optional().default(""),
   CLOUDINARY_FOLDER: z.string().optional().default("gbljute"),
+  // Address of the admin panel, for staff invitation links when the request has no allowed Origin.
+  ADMIN_APP_URL: z.string().url().optional(),
+  // Encrypts staff two-factor secrets at rest. Falls back to JWT_SECRET when unset.
+  TWO_FACTOR_ENCRYPTION_KEY: z.string().min(32).optional(),
   UPLOAD_CONCURRENCY: z.coerce.number().int().positive().max(6).default(2),
   TRANSLATION_REQUEST_TIMEOUT_MS: z.coerce
     .number()

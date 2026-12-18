@@ -3,6 +3,7 @@ import type { Language } from '@/types';
 /** Copy for trade-buyer registration and the wholesale price lock. */
 const tradeCopy = {
   en: {
+    staffUseAdmin: 'This staff account uses two-step verification. Sign in through the admin panel.',
     company: 'Company name',
     country: 'Country',
     countryPlaceholder: 'Choose a country',
@@ -22,6 +23,7 @@ const tradeCopy = {
     lockedTitle: 'Wholesale prices are for approved trade buyers',
   },
   es: {
+    staffUseAdmin: 'Esta cuenta de personal usa verificación en dos pasos. Inicia sesión en el panel de administración.',
     company: 'Nombre de la empresa',
     country: 'País',
     countryPlaceholder: 'Elige un país',
@@ -41,6 +43,7 @@ const tradeCopy = {
     lockedTitle: 'Los precios mayoristas son para compradores profesionales aprobados',
   },
   nl: {
+    staffUseAdmin: 'Dit personeelsaccount gebruikt verificatie in twee stappen. Log in via het beheerpaneel.',
     company: 'Bedrijfsnaam',
     country: 'Land',
     countryPlaceholder: 'Kies een land',
@@ -60,6 +63,7 @@ const tradeCopy = {
     lockedTitle: 'Groothandelsprijzen zijn voor goedgekeurde zakelijke kopers',
   },
   de: {
+    staffUseAdmin: 'Dieses Mitarbeiterkonto nutzt die Zwei-Schritt-Verifizierung. Bitte über das Admin-Panel anmelden.',
     company: 'Firmenname',
     country: 'Land',
     countryPlaceholder: 'Land wählen',
@@ -79,6 +83,7 @@ const tradeCopy = {
     lockedTitle: 'Großhandelspreise gelten für freigegebene Händler',
   },
   ar: {
+    staffUseAdmin: 'يستخدم حساب الموظف هذا التحقق بخطوتين. سجّل الدخول من لوحة الإدارة.',
     company: 'اسم الشركة',
     country: 'الدولة',
     countryPlaceholder: 'اختر دولة',

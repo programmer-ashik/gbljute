@@ -11,6 +11,8 @@ export interface ICartItemVariant {
 }
 
 export interface ICartItem {
+  /** Stable id of the line: a blank and a branded line of one SKU are separate lines. */
+  lineId?: string;
   product: mongoose.Types.ObjectId;
   variant: ICartItemVariant;
   quantity: number;
@@ -47,6 +49,7 @@ const cartItemVariantSchema = new Schema<ICartItemVariant>(
 
 const cartItemSchema = new Schema<ICartItem>(
   {
+    lineId: { type: String, trim: true },
     product: { type: Schema.Types.ObjectId, ref: "Product", required: true },
     variant: { type: cartItemVariantSchema, required: true },
     quantity: { type: Number, required: true, min: 1 },

@@ -1,3 +1,4 @@
+import type { CustomSpec } from "../utils/customization.js";
 import mongoose, { Schema, Document } from "mongoose";
 
 export type UnitType = "piece" | "set" | "dozen";
@@ -21,7 +22,12 @@ export interface IQuotationItemVariant {
   customizationSides?: string[];
 }
 
+/** How a line got its unit price. */
+export type QuotationPriceSource = "system" | "estimate" | "on-request" | "staff";
+
 export interface IQuotationItem {
+  /** Stable id of the line, so two set-ups of one product never overwrite each other. */
+  lineId?: string;
   product: mongoose.Types.ObjectId;
   name: string;
   itemCode?: string;
@@ -45,6 +51,13 @@ export interface IQuotationItem {
     colors?: string[];
     position?: string;
   };
+  /** The buyer's customization, checked against the product and stored with label snapshots. */
+  customSpec?: CustomSpec;
+  /** Modules the buyer used (badges for staff). */
+  customizedModules?: string[];
+  /** Unit price from the admin's rules, or null when the line needs a price from the team. */
+  systemEstimate?: number | null;
+  priceSource?: QuotationPriceSource;
 }
 
 export interface ICostBreakdown {
@@ -102,6 +115,7 @@ const clientSchema = new Schema<IQuotationClient>(
 
 const itemSchema = new Schema<IQuotationItem>(
   {
+    lineId: { type: String, trim: true },
     product: { type: Schema.Types.ObjectId, ref: "Product", required: true },
     name: { type: String, required: true },
     itemCode: { type: String, trim: true },
@@ -137,6 +151,11 @@ const itemSchema = new Schema<IQuotationItem>(
       colors: [{ type: String }],
       position: { type: String },
     },
+    customSpec: { type: Schema.Types.Mixed, default: undefined },
+    customizedModules: { type: [String], default: undefined },
+    systemEstimate: { type: Number, default: undefined, min: 0 },
+    // No default: lines saved before this field existed keep their price as it was.
+    priceSource: { type: String, enum: ["system", "estimate", "on-request", "staff"] },
   },
   { _id: false },
 );

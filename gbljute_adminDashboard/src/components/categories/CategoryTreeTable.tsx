@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Category } from '@/types';
 import { ActionDropdown, Badge, Button, EmptyState, Icon, IconButton, TableContainer } from '@/components/ui';
 import { collectTreeIds, type CategoryNode } from '@/components/categories/categoryTree';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const LANGUAGES = ['en', 'es', 'nl', 'de', 'ar'] as const;
 
@@ -287,11 +288,14 @@ function CategoryTreeRows({
         <td>
           <div className="flex items-center justify-end gap-0.5">
             {deleted && showRestore ? (
+              <EditOnly>
               <Button variant="secondary" size="sm" icon="refresh" disabled={disabled} onClick={() => onRestore?.(node)}>
                 Restore
               </Button>
+              </EditOnly>
             ) : (
               <>
+                <EditOnly>
                 <IconButton icon="pencil" size="sm" label={`Edit ${node.name}`} disabled={disabled} onClick={() => onEdit(node)} />
                 {onAddChild && (
                   <IconButton
@@ -302,6 +306,7 @@ function CategoryTreeRows({
                     onClick={() => onAddChild(node)}
                   />
                 )}
+                </EditOnly>
               </>
             )}
             <ActionDropdown

@@ -61,7 +61,9 @@ export const generateTokenPair = (
 export const verifyToken = (token: string): JwtPayload => {
   try {
     const payload = jwt.verify(token, env.JWT_SECRET) as JwtPayload;
-    if (payload.type && payload.type !== "access") {
+    // Strict: other tokens signed with this key (unsubscribe links, invitations, the
+    // two-step sign-in challenge) must never work as a session.
+    if (payload.type !== "access") {
       throw new ApiError(401, "Invalid token type", "UNAUTHORIZED");
     }
     return payload;

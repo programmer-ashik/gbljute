@@ -8,6 +8,7 @@ import {
 } from '@/services/api';
 import { useGetBestSellingProductsQuery } from '@/services/api/endpoints/productsApi';
 import { useAppSelector } from '@/store';
+import { usePermissions } from '@/hooks/usePermissions';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { customerName } from '@/components/orders/orderDisplay';
 import {
@@ -63,10 +64,12 @@ export function DashboardHomePage() {
   const firstName = user?.name?.trim().split(/\s+/)[0];
 
   const dashboard = useGetDashboardQuery();
-  const orderStats = useGetOrderStatsQuery();
-  const cartStats = useGetCartStatsQuery();
-  const pendingQuotes = useGetQuotationsQuery({ page: 1, limit: 1, status: 'pending' });
-  const latestQuotes = useGetQuotationsQuery({ page: 1, limit: 5 });
+  // Only load what this role may see (the server refuses the rest).
+  const { can } = usePermissions();
+  const orderStats = useGetOrderStatsQuery(undefined, { skip: !can('orders') });
+  const cartStats = useGetCartStatsQuery(undefined, { skip: !can('orders') });
+  const pendingQuotes = useGetQuotationsQuery({ page: 1, limit: 1, status: 'pending' }, { skip: !can('quotations') });
+  const latestQuotes = useGetQuotationsQuery({ page: 1, limit: 5 }, { skip: !can('quotations') });
   const bestSellers = useGetBestSellingProductsQuery({ limit: 6 });
 
   const stats = dashboard.data?.data;
@@ -81,21 +84,39 @@ export function DashboardHomePage() {
         description="What needs your attention, and how the business is doing."
         actions={
           <>
-            <Link to="/products/new" className={buttonClass('secondary')}>
-              <Icon name="plus" size={16} /> Add product
-            </Link>
-            <Link to="/quotations" className={buttonClass('primary')}>
-              <Icon name="clipboard" size={16} /> Quotations
-            </Link>
+            {can('products', 'edit') && (
+              <Link to="/products/new" className={buttonClass('secondary')}>
+                <Icon name="plus" size={16} /> Add product
+              </Link>
+            )}
+            {can('quotations') && (
+              <Link to="/quotations" className={buttonClass('primary')}>
+                <Icon name="clipboard" size={16} /> Quotations
+              </Link>
+            )}
           </>
         }
       />
+
+      {user && !user.twoFactorEnabled && (
+        <Alert
+          tone="warning"
+          title="Turn on two-step verification"
+          action={
+            <Link to="/settings#profile" className={buttonClass('secondary', 'sm')}>
+              Set it up
+            </Link>
+          }
+        >
+          Your account can change prices, buyers and the website. A code from your phone keeps it safe if your password leaks.
+        </Alert>
+      )}
 
       {/* ── Needs attention ─────────────────────────────────────────────── */}
       <section aria-labelledby="attention-heading" className="space-y-4">
         <SectionHeading id="attention-heading" title="Needs attention" />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <TaskCard
+          {can('quotations') && <TaskCard
             icon="clipboard"
             label="New quotation requests"
             help="Waiting for your price"
@@ -103,7 +124,8 @@ export function DashboardHomePage() {
             loading={pendingQuotes.isLoading}
             failed={pendingQuotes.isError}
             to="/quotations?status=pending"
-          />
+          />}
+          {can('orders') && (<>
           <TaskCard
             icon="truck"
             label="Orders to fulfil"
@@ -131,6 +153,7 @@ export function DashboardHomePage() {
             failed={cartStats.isError}
             to="/carts"
           />
+          </>)}
         </div>
 
         {orders && (orders.overdue > 0 || orders.returnsRequested > 0) && (
@@ -184,7 +207,7 @@ export function DashboardHomePage() {
 
       {/* ── Latest activity ─────────────────────────────────────────────── */}
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card flush>
+        {can('quotations') && (<Card flush>
           <CardHeader
             title="Latest quotation requests"
             headingLevel={2}
@@ -211,7 +234,7 @@ export function DashboardHomePage() {
               ))}
             </ul>
           )}
-        </Card>
+        </Card>)}
 
         <Card flush>
           <CardHeader title="Recent orders" headingLevel={2} actions={<ViewAll to="/orders" label="orders" />} />

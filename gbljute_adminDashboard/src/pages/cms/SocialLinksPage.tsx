@@ -6,6 +6,7 @@ import { FormInput } from '@/components/forms/FormInput';
 import { Alert, Button, Card, CardBody, CardFooter, CardHeader, SkeletonText } from '@/components/ui';
 import { getErrorMessage } from '@/utils';
 import { CmsPageHeader } from './cmsForm';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const platforms = ['linkedin', 'instagram', 'facebook', 'youtube'] as const;
 type Platform = (typeof platforms)[number];
@@ -131,6 +132,7 @@ export function SocialLinksPage() {
           <span className="mr-auto text-sm text-secondary-text" aria-live="polite">
             {invalid ? 'Fix the highlighted links' : dirty ? 'Unsaved changes' : data?.data ? 'All changes saved' : ''}
           </span>
+          <EditOnly>
           <Button
             type="submit"
             form="social-form"
@@ -140,6 +142,7 @@ export function SocialLinksPage() {
           >
             Save links
           </Button>
+          </EditOnly>
         </CardFooter>
       </Card>
     </div>

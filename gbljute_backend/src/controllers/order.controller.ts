@@ -5,6 +5,7 @@ import { ApiError } from "../utils/api-error.js";
 import { param } from "../utils/params.js";
 import { createOrderSchema } from "../validations/order.validation.js";
 import { canSeePrices } from "../utils/price-access.js";
+import { hasPermission } from "../utils/permissions.js";
 
 export class OrderController {
   constructor(private orderService: OrderService) {}
@@ -28,10 +29,8 @@ export class OrderController {
     if (!req.user) {
       throw new ApiError(401, "Unauthorized");
     }
-    const userId =
-      req.user.role === "admin" || req.user.role === "super_admin"
-        ? undefined
-        : req.user.id;
+    // Staff with order rights may open any order; everyone else only their own.
+    const userId = (await hasPermission(req.user, "orders:view")) ? undefined : req.user.id;
     const order = await this.orderService.getOrderById(
       param(req, "id"),
       userId,

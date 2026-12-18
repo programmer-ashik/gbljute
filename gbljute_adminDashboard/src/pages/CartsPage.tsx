@@ -34,6 +34,7 @@ import {
   personId,
   personName,
 } from '@/components/customers/customerDisplay';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const PAGE_SIZE = 10;
 const dateTime = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -177,9 +178,11 @@ export function CartsPage() {
         title="Carts & wishlists"
         description="Items customers added but did not order yet. Follow up by email; wishlists show what they are interested in."
         actions={
+          <EditOnly>
           <Button icon="mail" loading={processing} loadingText="Sending…" onClick={() => void runProcess()}>
             Email abandoned carts
           </Button>
+          </EditOnly>
         }
       />
 

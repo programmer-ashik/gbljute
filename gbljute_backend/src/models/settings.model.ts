@@ -1,3 +1,4 @@
+import { DEFAULT_PRINT_OPTIONS } from "../constants/customization.js";
 import mongoose, { Schema, Document } from "mongoose";
 import { DEFAULT_CONTAINER_CONFIG, type ContainerDims } from "../utils/container.js";
 
@@ -114,6 +115,17 @@ export interface IPricingSettings {
   visibility: PriceVisibility;
 }
 
+export interface IPrintOption {
+  key: string;
+  label: { en: string; es?: string; nl?: string; de?: string; ar?: string };
+  /** Extra price per unit; null when there is no price rule (price on request). */
+  extraPrice?: number | null;
+  active: boolean;
+}
+
+export const defaultPrintOptions = (): IPrintOption[] =>
+  DEFAULT_PRINT_OPTIONS.map((option) => ({ ...option, label: { ...option.label }, extraPrice: null, active: true }));
+
 export interface IAppSettings extends Document {
   key: string;
   businessMode: IBusinessMode;
@@ -125,6 +137,10 @@ export interface IAppSettings extends Document {
   quotationPdfTemplate: IQuotationPdfTemplate;
   cataloguePdfTemplate?: ICataloguePdfTemplate;
   catalogueSettings?: ICatalogueSettings;
+  /** Set once the starter staff roles were created, so deleting them does not bring them back. */
+  staffRolesSeeded?: boolean;
+  /** Print and finish methods buyers can pick on customizable products ("Other" is always added). */
+  printOptions: IPrintOption[];
   fxRates: IFxRates;
   createdAt: Date;
   updatedAt: Date;
@@ -153,15 +169,15 @@ const settingsSchema = new Schema<IAppSettings>(
     container: {
       twentyFoot: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.twentyFoot }) },
       fortyFoot: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.fortyFoot }) },
-      freeSpacePct: { type: Number, default: 20, min: 0, max: 90 },
-    },
       fortyHighCube: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.fortyHighCube }) },
-    quotation: {
+      freeSpacePct: { type: Number, default: 20, min: 0, max: 90 },
       payloadKg: {
         twentyFoot: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.twentyFoot },
         fortyFoot: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.fortyFoot },
         fortyHighCube: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.fortyHighCube },
       },
+    },
+    quotation: {
       prefix: { type: String, default: "QT", trim: true },
       autoGenerate: { type: Boolean, default: true },
       validDays: { type: Number, default: 30, min: 1 },
@@ -172,12 +188,34 @@ const settingsSchema = new Schema<IAppSettings>(
       currency: { type: String, enum: ["USD", "EUR"], default: "EUR" },
     },
     emailConfig: {
-      quotationSubject: { type: String, default: "Quotation #{number} - Your Premium Quote" },
+      quotationSubject: { type: String, default: "Quotation {number} from GBL Jute" },
       quotationTemplate: {
         type: String,
-        default: "Please find your quotation attached. Valid for {validDays} days.",
+        default:
+          "Dear {clientName},\n\nPlease find your quotation {number} attached. It is valid for {validDays} days.\n\nKind regards,\nGBL Jute",
       },
       adminEmail: { type: String, default: "" },
+    },
+    staffRolesSeeded: { type: Boolean, default: false },
+    printOptions: {
+      type: [
+        new Schema<IPrintOption>(
+          {
+            key: { type: String, required: true, trim: true },
+            label: {
+              en: { type: String, required: true, trim: true },
+              es: { type: String, trim: true, default: "" },
+              nl: { type: String, trim: true, default: "" },
+              de: { type: String, trim: true, default: "" },
+              ar: { type: String, trim: true, default: "" },
+            },
+            extraPrice: { type: Number, default: null, min: 0 },
+            active: { type: Boolean, default: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: defaultPrintOptions,
     },
     fxRates: {
       usdtToEur: { type: Number, default: 0.92, min: 0.0001 },
@@ -294,19 +332,20 @@ export const defaultAppSettings = () => ({
   container: {
     twentyFoot: { ...DEFAULT_CONTAINER_CONFIG.twentyFoot },
     fortyFoot: { ...DEFAULT_CONTAINER_CONFIG.fortyFoot },
+    fortyHighCube: { ...DEFAULT_CONTAINER_CONFIG.fortyHighCube },
     freeSpacePct: DEFAULT_CONTAINER_CONFIG.freeSpacePct,
+    payloadKg: { ...DEFAULT_CONTAINER_CONFIG.payloadKg },
   },
   quotation: { prefix: "QT", autoGenerate: true, validDays: 30 },
   importConfig: {
-    fortyHighCube: { ...DEFAULT_CONTAINER_CONFIG.fortyHighCube },
     defaultShippingMethod: "sea" as const,
-    payloadKg: { ...DEFAULT_CONTAINER_CONFIG.payloadKg },
     defaultContainer: "twentyFoot" as const,
     currency: "EUR" as const,
   },
   emailConfig: {
-    quotationSubject: "Quotation #{number} - Your Premium Quote",
-    quotationTemplate: "Please find your quotation attached. Valid for {validDays} days.",
+    quotationSubject: "Quotation {number} from GBL Jute",
+    quotationTemplate:
+      "Dear {clientName},\n\nPlease find your quotation {number} attached. It is valid for {validDays} days.\n\nKind regards,\nGBL Jute",
     adminEmail: "",
   },
   quotationPdfTemplate: defaultQuotationPdfTemplate(),

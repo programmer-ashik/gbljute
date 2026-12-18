@@ -9,6 +9,7 @@ import { toast } from 'react-toastify';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { setCredentials } from '@/store';
 import { useLoginMutation } from '@/services/api';
+import { tradeText } from '@/i18n/trade';
 import { t } from '@/i18n/dictionary';
 
 const schema = z.object({
@@ -30,6 +31,11 @@ export function LoginPage() {
   const onSubmit = async (values: FormValues) => {
     try {
       const result = await login(values).unwrap();
+      if (!result.data.user) {
+        // Staff account with two-step verification: that sign-in happens in the admin panel.
+        toast.info(tradeText(language).staffUseAdmin);
+        return;
+      }
       dispatch(
         setCredentials({
           user: result.data.user,
@@ -37,7 +43,9 @@ export function LoginPage() {
           refreshToken: result.data.refreshToken,
         }),
       );
-      router.push(params.get('next') || '/');
+      // Only same-site paths: never send a visitor to another site after signing in.
+      const next = params.get('next');
+      router.push(next && /^\/(?![/\\])/.test(next) ? next : '/');
     } catch {
       toast.error(copy.auth.invalidCredentials);
     }

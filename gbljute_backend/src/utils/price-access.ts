@@ -55,6 +55,7 @@ export const PRICE_KEYS: ReadonlySet<string> = new Set([
   "discount",
   "fobPrice",
   "brandedSurcharge",
+  "systemEstimate",
 ]);
 
 /** Extra keys that are money totals in cart and quotation responses (not counts). */

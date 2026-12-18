@@ -37,6 +37,14 @@ export interface User {
   buyerStatus?: BuyerStatus;
   buyerReviewedAt?: string;
   buyerReviewNote?: string;
+  twoFactorEnabled?: boolean;
+  twoFactorEnabledAt?: string;
+  /** Staff only: id of the staff role. Admins without one have full access. */
+  staffRole?: string | null;
+  invitedAt?: string;
+  invitationAcceptedAt?: string;
+  /** Sent with sign-in and /users/me: what this account may do in the admin panel. */
+  permissions?: Permission[];
   isActive: boolean;
   marketingEmailsEnabled: boolean;
   createdAt: string;
@@ -48,6 +56,24 @@ export interface AuthResponse {
   token: string;
   accessToken: string;
   refreshToken: string;
+}
+
+/** Returned instead of a session when the account has two-factor sign-in on. */
+export interface TwoFactorChallenge {
+  twoFactorRequired: true;
+  challengeToken: string;
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  enabledAt: string | null;
+  recoveryCodesLeft: number;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUrl: string;
+  qrDataUrl: string;
 }
 
 export interface LoginRequest {
@@ -69,4 +95,34 @@ export interface UsersQueryParams {
   role?: UserRole;
   isActive?: boolean;
   buyerStatus?: BuyerStatus;
+  staff?: boolean;
+}
+
+export type PermissionArea =
+  | 'dashboard'
+  | 'products'
+  | 'orders'
+  | 'quotations'
+  | 'customers'
+  | 'reviews'
+  | 'content'
+  | 'settings'
+  | 'staff';
+export type PermissionLevel = 'view' | 'edit';
+export type Permission = `${PermissionArea}:${PermissionLevel}`;
+
+export interface PermissionAreaInfo {
+  key: PermissionArea;
+  label: string;
+  description: string;
+  levels: PermissionLevel[];
+}
+
+export interface StaffRole {
+  _id: string;
+  name: string;
+  description: string;
+  permissions: Permission[];
+  memberCount: number;
+  updatedAt?: string;
 }

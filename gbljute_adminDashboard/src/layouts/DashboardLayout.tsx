@@ -6,6 +6,7 @@ import { TopNavbar } from '@/components/layout/TopNavbar';
 import { CommandPalette } from '@/components/layout/CommandPalette';
 import { Icon } from '@/components/ui/Icon';
 import { getRouteMeta } from '@/config/navigation';
+import { PageGate } from '@/components/auth/PageGate';
 
 const COLLAPSE_KEY = 'gbljute_admin_sidebar_collapsed';
 
@@ -84,7 +85,9 @@ export function DashboardLayout() {
         <TopNavbar route={route} onOpenMobileNav={() => setMobileOpen(true)} onOpenSearch={() => setSearchOpen(true)} />
         <main id="main-content" tabIndex={-1} className="app-main min-h-0 overscroll-contain outline-none">
           <div className="mx-auto w-full max-w-[1440px]">
-            <Outlet />
+            <PageGate>
+              <Outlet />
+            </PageGate>
           </div>
         </main>
       </div>

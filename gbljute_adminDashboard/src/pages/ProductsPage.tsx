@@ -47,6 +47,7 @@ import { FormField } from '@/components/forms/FormField';
 import { FormInput, FormSelect } from '@/components/forms/FormInput';
 import { publicSiteUrl } from '@/config/navigation';
 import { buildCategoryTree, flattenTree } from '@/components/categories/categoryTree';
+import { EditOnly, useReadOnly } from '@/components/auth/ReadOnly';
 
 const PAGE_SIZE = 8;
 
@@ -100,6 +101,7 @@ const discountFormSchema = z
 type DiscountFormValues = z.infer<typeof discountFormSchema>;
 
 export function ProductsPage() {
+  const readOnly = useReadOnly();
   const navigate = useNavigate();
   const confirm = useConfirm();
   const [page, setPage] = useState(1);
@@ -380,10 +382,12 @@ export function ProductsPage() {
                 ]}
               />
             )}
+            <EditOnly>
             <ProductCsvImport />
             <Link to="/products/new" className={buttonClass('primary')}>
               <Icon name="plus" size={16} /> Add product
             </Link>
+            </EditOnly>
           </>
         }
       />
@@ -446,9 +450,11 @@ export function ProductsPage() {
                         title="No products yet"
                         description="Add your first product or import a CSV file."
                         action={
-                          <Link to="/products/new" className={buttonClass('primary', 'sm')}>
-                            <Icon name="plus" size={14} /> Add product
-                          </Link>
+                          <EditOnly>
+                            <Link to="/products/new" className={buttonClass('primary', 'sm')}>
+                              <Icon name="plus" size={14} /> Add product
+                            </Link>
+                          </EditOnly>
                         }
                       />
                     )}
@@ -513,7 +519,7 @@ export function ProductsPage() {
                       <td>
                         <NewArrivalSwitch
                           checked={newArrival}
-                          disabled={isTogglingArrival}
+                          disabled={isTogglingArrival || readOnly}
                           label={`New arrival: ${name}`}
                           onChange={(next) => void handleToggleNewArrival(product, next)}
                         />
@@ -525,7 +531,7 @@ export function ProductsPage() {
                       </td>
                       <td>
                         <div className="flex items-center justify-end gap-0.5">
-                          <IconButton icon="pencil" label={`Edit ${name}`} size="sm" onClick={() => navigate(`/products/${product._id}/edit`)} />
+                          <EditOnly><IconButton icon="pencil" label={`Edit ${name}`} size="sm" onClick={() => navigate(`/products/${product._id}/edit`)} /></EditOnly>
                           <ActionDropdown
                             iconOnly
                             label={`More actions for ${name}`}

@@ -19,6 +19,7 @@ import { useGetSiteSettingsQuery, useUpdateSiteSettingsMutation } from '@/servic
 import type { SiteAddress, SiteEmail, SitePhone } from '@/types/cms.types';
 import { BilingualInput, CmsPageHeader, ImageField } from './cmsForm';
 import { emptyText } from './cmsUtils';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const LANGUAGE_OPTIONS = [
   { code: 'en' as const, label: 'English', native: 'English', required: true },
@@ -316,9 +317,11 @@ export function SiteSettingsPage() {
           <span className="mr-auto text-sm text-secondary-text" aria-live="polite">
             {invalid ? 'Fix the highlighted fields before saving' : 'Unsaved changes'}
           </span>
+          <EditOnly>
           <Button disabled={saving || invalid} loading={saving} loadingText="Saving…" onClick={() => void onSave()}>
             Save changes
           </Button>
+          </EditOnly>
         </div>
       )}
     </div>

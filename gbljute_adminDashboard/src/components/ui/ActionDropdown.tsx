@@ -1,5 +1,6 @@
 import { Menu, MenuButton, MenuItem, MenuItems, MenuSeparator } from '@headlessui/react';
 import { Icon, type IconName } from './Icon';
+import { useReadOnly } from '@/components/auth/ReadOnly';
 
 export interface ActionDropdownItem {
   label: string;
@@ -7,7 +8,11 @@ export interface ActionDropdownItem {
   variant?: 'default' | 'danger' | 'success';
   hidden?: boolean;
   icon?: IconName;
+  /** Allowed on view-only pages. By default only View/Open/Email/Download/Copy/Preview/Print items are. */
+  readSafe?: boolean;
 }
+
+const READ_SAFE_LABEL = /^(View|Open|Email|Download|Copy|Preview|Print)\b/;
 
 interface ActionDropdownProps {
   items: ActionDropdownItem[];
@@ -29,7 +34,11 @@ const itemClass: Record<NonNullable<ActionDropdownItem['variant']>, string> = {
  * Danger items are separated from the rest so they are not clicked by accident.
  */
 export function ActionDropdown({ items, disabled, label = 'Actions', iconOnly }: ActionDropdownProps) {
-  const visible = items.filter((item) => !item.hidden);
+  // On view-only pages (see PageGate), only actions that change nothing stay in the menu.
+  const readOnly = useReadOnly();
+  const visible = items.filter(
+    (item) => !item.hidden && (!readOnly || (item.readSafe ?? READ_SAFE_LABEL.test(item.label))),
+  );
   const regular = visible.filter((item) => item.variant !== 'danger');
   const danger = visible.filter((item) => item.variant === 'danger');
 
@@ -45,6 +54,8 @@ export function ActionDropdown({ items, disabled, label = 'Actions', iconOnly }:
       </button>
     </MenuItem>
   );
+
+  if (readOnly && visible.length === 0) return null;
 
   return (
     <Menu>

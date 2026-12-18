@@ -10,6 +10,26 @@ import { IOrder } from "../models/order.model.js";
 import { IProduct } from "../models/product.model.js";
 import { PreferredLanguage } from "../models/user.model.js";
 import { getLocalizedField } from "../utils/language.util.js";
+import { AppSettings } from "../models/settings.model.js";
+
+export const DEFAULT_QUOTATION_SUBJECT = "Quotation {number} from GBL Jute";
+export const DEFAULT_QUOTATION_MESSAGE =
+  "Dear {clientName},\n\nPlease find your quotation {number} attached. It is valid for {validDays} days.\n\nKind regards,\nGBL Jute";
+
+type MailSettings = { adminEmail: string; quotationSubject: string; quotationTemplate: string; validDays: number };
+let mailSettingsCache: { value: MailSettings; at: number } | null = null;
+const MAIL_SETTINGS_TTL_MS = 30_000;
+
+/** Call after the email settings change so the next email uses them. */
+export const clearEmailSettingsCache = () => {
+  mailSettingsCache = null;
+};
+
+/** Placeholders staff can use in the quotation subject and message. */
+export const QUOTATION_PLACEHOLDERS = ["number", "clientName", "company", "validDays", "validUntil"] as const;
+
+const fillPlaceholders = (template: string, values: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? values[key] : match));
 
 const templatesDirCandidates = [
   join(dirname(fileURLToPath(import.meta.url)), "../templates/emails"),
@@ -114,6 +134,73 @@ export class EmailService {
         ? { user: env.SMTP_USER, pass: env.SMTP_PASS }
         : undefined,
   });
+
+  /** Email settings saved in the admin panel, with the server config as fallback. */
+  async mailSettings(): Promise<MailSettings> {
+    if (mailSettingsCache && Date.now() - mailSettingsCache.at < MAIL_SETTINGS_TTL_MS) return mailSettingsCache.value;
+    type Stored = { emailConfig?: Partial<MailSettings>; quotation?: { validDays?: number } } | null;
+    const doc = (await AppSettings.findOne()
+      .select("emailConfig quotation")
+      .lean()
+      .catch((error: unknown) => {
+        logger.warn(`Email settings unavailable, using server defaults: ${error instanceof Error ? error.message : String(error)}`);
+        return null;
+      })) as Stored;
+    const value: MailSettings = {
+      adminEmail: doc?.emailConfig?.adminEmail?.trim() || env.ADMIN_EMAIL,
+      quotationSubject: doc?.emailConfig?.quotationSubject?.trim() || DEFAULT_QUOTATION_SUBJECT,
+      quotationTemplate: doc?.emailConfig?.quotationTemplate?.trim() || DEFAULT_QUOTATION_MESSAGE,
+      validDays: doc?.quotation?.validDays ?? 30,
+    };
+    mailSettingsCache = { value, at: Date.now() };
+    return value;
+  }
+
+  /** Where staff notifications go: the admin email from Settings, else ADMIN_EMAIL. */
+  async adminRecipient() {
+    return (await this.mailSettings()).adminEmail;
+  }
+
+  /** Subject and HTML intro of the quotation email, from the saved templates. */
+  async renderQuotationEmail(values: {
+    number: string;
+    clientName: string;
+    company?: string;
+    validUntil?: Date;
+  }) {
+    const settings = await this.mailSettings();
+    const validUntil = values.validUntil ?? new Date(Date.now() + settings.validDays * 86_400_000);
+    const plain = {
+      number: values.number,
+      clientName: values.clientName,
+      company: values.company || values.clientName,
+      validDays: String(settings.validDays),
+      validUntil: new Intl.DateTimeFormat("en-GB", { dateStyle: "long" }).format(validUntil),
+    };
+    // Subject is plain text: no line breaks (header injection), bounded length.
+    const subject = fillPlaceholders(settings.quotationSubject, plain).replace(/[\r\n]+/g, " ").slice(0, 200);
+    // Escape the staff-written template first, then insert escaped values.
+    const escapedValues = Object.fromEntries(Object.entries(plain).map(([key, value]) => [key, esc(value)]));
+    const bodyHtml = fillPlaceholders(escLines(settings.quotationTemplate), escapedValues);
+    return { subject, bodyHtml };
+  }
+
+  /** Sends a sample quotation email (no attachment) so staff can check delivery and wording. */
+  async sendTestEmail(to: string, name: string) {
+    const { subject, bodyHtml } = await this.renderQuotationEmail({ number: "QT-SAMPLE-0001", clientName: name || "Sample Buyer", company: "Sample Trading B.V." });
+    const settings = await this.mailSettings();
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#222;">
+        <p style="padding:12px;background:#f4f1ea;border-radius:6px;font-size:13px;">
+          Test email from the GBL Jute admin panel. Staff notifications go to ${esc(settings.adminEmail)}.
+          Below is how a quotation email will look; the real one has the PDF attached.
+        </p>
+        <h1 style="font-size:20px;">${esc(subject)}</h1>
+        <p>${bodyHtml}</p>
+      </div>
+    `;
+    return this.send(to, `[Test] ${subject}`, html);
+  }
 
   createUnsubscribeUrl(userId: string) {
     const token = jwt.sign(
@@ -297,7 +384,7 @@ export class EmailService {
     `;
 
     return this.send(
-      env.ADMIN_EMAIL,
+      await this.adminRecipient(),
       `Wholesale inquiry from ${inquiry.company}`,
       html,
     );
@@ -377,10 +464,27 @@ export class EmailService {
         <table style="width:100%;border-collapse:collapse;">${rows}</table>
       </div>
     `;
-    return this.send(env.ADMIN_EMAIL, `Trade buyer to review: ${buyer.companyName || buyer.name}`, html);
+    return this.send(await this.adminRecipient(), `Trade buyer to review: ${buyer.companyName || buyer.name}`, html);
   }
 
   /** Tells a trade buyer whether their account was approved. */
+  /** Invitation for a new staff member to set a password for the admin panel. */
+  async sendStaffInvite(payload: { to: string; name: string; invitedBy?: string; roleName?: string; url: string }) {
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#222;">
+        <h1 style="font-size:20px;">You are invited to the GBL Jute admin panel</h1>
+        <p>Hello ${esc(payload.name)},</p>
+        <p>${payload.invitedBy ? `${esc(payload.invitedBy)} has` : "We have"} created a staff account for you${payload.roleName ? ` with the role <strong>${esc(payload.roleName)}</strong>` : ""}.</p>
+        <p>Choose your password to activate it. The link works once and expires in 7 days.</p>
+        <p style="margin:24px 0;">
+          <a href="${safeHref(payload.url)}" style="background:#1f3d2b;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Set your password</a>
+        </p>
+        <p style="font-size:13px;color:#666;">If you did not expect this email, you can ignore it. No account is active until a password is set.</p>
+      </div>
+    `;
+    return this.send(payload.to, "Your GBL Jute admin account", html);
+  }
+
   async sendBuyerDecision(payload: {
     to: string;
     name: string;
@@ -417,30 +521,37 @@ export class EmailService {
         <p>Contact: ${esc(payload.client.name)} &lt;${esc(payload.client.email)}&gt;</p>
       </div>
     `;
-    return this.send(env.ADMIN_EMAIL, `Quotation request ${payload.quotationNumber}`, html);
+    return this.send(await this.adminRecipient(), `Quotation request ${payload.quotationNumber}`, html);
   }
 
   async sendQuotationToClient(payload: {
     to: string;
     quotationNumber: string;
     clientName: string;
+    company?: string;
+    validUntil?: Date;
     message?: string;
     pdf: Buffer;
   }) {
+    // Subject and message come from Settings → Email (with placeholders filled in).
+    const { subject, bodyHtml } = await this.renderQuotationEmail({
+      number: payload.quotationNumber,
+      clientName: payload.clientName,
+      company: payload.company,
+      validUntil: payload.validUntil,
+    });
     const extra = payload.message
-      ? `<p>${escLines(payload.message)}</p>`
+      ? `<p style="margin-top:16px;">${escLines(payload.message)}</p>`
       : "";
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#222;">
-        <h1 style="font-size:20px;">Quotation ${esc(payload.quotationNumber)}</h1>
-        <p>Hello ${esc(payload.clientName)},</p>
-        <p>Please find your quotation attached as a PDF.</p>
+        <p>${bodyHtml}</p>
         ${extra}
       </div>
     `;
     return this.send(
       payload.to,
-      `Quotation ${payload.quotationNumber} — GBL Jute`,
+      subject,
       html,
       undefined,
       [

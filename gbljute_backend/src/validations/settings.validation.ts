@@ -18,6 +18,36 @@ export const updateFxRatesSchema = z.object({
   }),
 });
 
+const printOptionLabel = z.object({
+  en: z.string().trim().min(1).max(80),
+  es: z.string().trim().max(80).optional().default(""),
+  nl: z.string().trim().max(80).optional().default(""),
+  de: z.string().trim().max(80).optional().default(""),
+  ar: z.string().trim().max(80).optional().default(""),
+});
+
+export const updatePrintOptionsSchema = z.object({
+  body: z.object({
+    printOptions: z
+      .array(
+        z.object({
+          key: z
+            .string()
+            .trim()
+            .min(1)
+            .max(40)
+            .regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes")
+            .refine((key) => key !== "other", "\"other\" is reserved for the buyer's own text"),
+          label: printOptionLabel,
+          extraPrice: z.number().min(0).max(100000).nullable().optional().default(null),
+          active: z.boolean().optional().default(true),
+        }),
+      )
+      .max(40)
+      .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "Each option needs its own key"),
+  }),
+});
+
 export const updatePricingSchema = z.object({
   body: z.object({
     visibility: z.enum(["approved", "public"]),

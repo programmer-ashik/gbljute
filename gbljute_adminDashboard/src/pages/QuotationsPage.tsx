@@ -28,6 +28,7 @@ import {
   TableContainer,
   TableSkeleton,
 } from '@/components/ui';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const STATUSES: QuotationStatus[] = ['draft', 'pending', 'reviewed', 'sent', 'approved', 'rejected'];
 const STATUS_LABEL: Record<QuotationStatus, string> = {
@@ -237,9 +238,11 @@ export function QuotationsPage() {
         title="Quotations"
         description="Review requests, adjust prices, create PDFs and email them to buyers."
         actions={
+          <EditOnly>
           <Button icon="plus" onClick={() => setCreateOpen(true)}>
             New quotation
           </Button>
+          </EditOnly>
         }
       />
 
@@ -332,7 +335,7 @@ export function QuotationsPage() {
                         icon="clipboard"
                         title="No quotations yet"
                         description="RFQs from buyers appear here. You can also create one yourself."
-                        action={<Button size="sm" icon="plus" onClick={() => setCreateOpen(true)}>New quotation</Button>}
+                        action={<EditOnly><Button size="sm" icon="plus" onClick={() => setCreateOpen(true)}>New quotation</Button></EditOnly>}
                       />
                     )}
                   </td>

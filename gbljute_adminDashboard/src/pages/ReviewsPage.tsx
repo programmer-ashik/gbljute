@@ -19,6 +19,7 @@ import {
 import { FormInput } from '@/components/forms/FormInput';
 import { CustomerDrawer } from '@/components/customers/CustomerDrawer';
 import { catalogName, personEmail, personId, personName } from '@/components/customers/customerDisplay';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 const PAGE_SIZE = 10;
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -216,7 +217,7 @@ function ReviewCard({ review, onCustomer, onDelete }: { review: Review; onCustom
         </div>
         <div className="flex items-center gap-0.5">
           <IconButton icon="user" size="sm" label={`Open ${personName(review.user)}`} onClick={onCustomer} />
-          <IconButton icon="trash" size="sm" label="Delete review" className="hover:!bg-error-muted hover:!text-error" onClick={onDelete} />
+          <EditOnly><IconButton icon="trash" size="sm" label="Delete review" className="hover:!bg-error-muted hover:!text-error" onClick={onDelete} /></EditOnly>
         </div>
       </div>
       {comment ? (

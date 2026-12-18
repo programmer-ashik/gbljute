@@ -43,7 +43,7 @@ const baseQueryWithReauth: BaseQueryFn<
 > = async (args, api, extraOptions) => {
   let result = await rawBaseQuery(args, api, extraOptions);
   const url = typeof args === "string" ? args : args.url;
-  const isAuthCall = /\/users\/(login|refresh|logout)$/.test(url);
+  const isAuthCall = /\/users\/(login|login\/2fa|refresh|logout)$/.test(url);
 
   if (result.error?.status === 401 && !isAuthCall) {
     // The access token expired: get a new one from the refresh cookie and retry once.
@@ -64,6 +64,7 @@ export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithReauth,
   tagTypes: [
+    "StaffRoles",
     "User",
     "Users",
     "Product",

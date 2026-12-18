@@ -4,6 +4,7 @@ import { FormInput, FormTextarea } from '@/components/forms/FormInput';
 import { PageHeader } from '@/components/ui';
 import type { LocalizedText } from '@/types/cms.types';
 import { emptyText } from './cmsUtils';
+import { EditOnly } from '@/components/auth/ReadOnly';
 
 export { ImageField } from '@/components/media/ImageField';
 
@@ -59,7 +60,7 @@ export function CmsPageHeader({
     <PageHeader
       title={title}
       description={hint}
-      actions={action}
+      actions={action ? <EditOnly>{action}</EditOnly> : undefined}
       breadcrumbs={[{ label: 'Website', to: '/website' }, { label: title }]}
     />
   );
