@@ -263,6 +263,7 @@ const productBodyObject = z.object({
     .nullable(),
   unitType: z.enum(["piece", "set", "dozen"]).optional(),
   cbmPerUnit: z.number().min(0).optional(),
+  dimensions: z.string().max(80).optional(),
   widthCm: z.number().min(0).optional(),
   heightCm: z.number().min(0).optional(),
   depthCm: z.number().min(0).optional(),

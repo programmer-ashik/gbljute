@@ -20,7 +20,7 @@ import {
   useGetBannersQuery,
   useUpdateBannerMutation,
 } from '@/services/api';
-import type { HeroBanner, LocalizedText } from '@/types/cms.types';
+import type { HeroAppearance, HeroBanner, HeroLayout, LocalizedText } from '@/types/cms.types';
 import { ImageUploader } from '@/components/products/ImageUploader';
 import { BilingualInput, CmsPageHeader, ImageField } from './cmsForm';
 import { emptyText, isSafeLink } from './cmsUtils';
@@ -28,6 +28,13 @@ import { emptyText, isSafeLink } from './cmsUtils';
 type BannerDraft = {
   image: string;
   leftImage: string;
+  leftBottomImage: string;
+  leftTopHref: string;
+  leftBottomHref: string;
+  tabletImage: string;
+  mobileImage: string;
+  layout: HeroLayout;
+  appearance: HeroAppearance;
   title: LocalizedText;
   subtitle: LocalizedText;
   kicker: LocalizedText;
@@ -39,9 +46,31 @@ type BannerDraft = {
   isActive: boolean;
 };
 
+const defaultLayout: HeroLayout = {
+  desktopHeight: 720, tabletHeight: 560, mobileCardHeight: 300,
+  desktopWidth: 100, tabletWidth: 100, mobileWidth: 100,
+  leftColumnWidth: 34, gap: 24, autoplayMs: 5500,
+  showArrows: true, showDots: true,
+};
+const defaultAppearance: HeroAppearance = {
+  showCopy: true, titleSize: 64, tabletTitleSize: 48, mobileTitleSize: 30,
+  subtitleSize: 20, mobileSubtitleSize: 16,
+  titleColor: '#ffffff', subtitleColor: '#ffffff', kickerColor: '#f4e8d4',
+  buttonBackground: '#ffffff', buttonColor: '#17221d', secondaryButtonColor: '#ffffff',
+  overlayOpacity: 30, contentX: 6, contentY: 8, buttonX: 6, buttonY: 8,
+  textAlign: 'left', imageFit: 'cover', imagePositionX: 50, imagePositionY: 50,
+};
+
 const emptyDraft = (sortOrder = 0): BannerDraft => ({
   image: '',
   leftImage: '',
+  leftBottomImage: '',
+  leftTopHref: '',
+  leftBottomHref: '',
+  tabletImage: '',
+  mobileImage: '',
+  layout: { ...defaultLayout },
+  appearance: { ...defaultAppearance },
   title: emptyText(),
   subtitle: emptyText(),
   kicker: emptyText(),
@@ -56,6 +85,13 @@ const emptyDraft = (sortOrder = 0): BannerDraft => ({
 const fromBanner = (item: HeroBanner): BannerDraft => ({
   image: item.image,
   leftImage: item.leftImage || '',
+  leftBottomImage: item.leftBottomImage || '',
+  leftTopHref: item.leftTopHref || '',
+  leftBottomHref: item.leftBottomHref || '',
+  tabletImage: item.tabletImage || '',
+  mobileImage: item.mobileImage || '',
+  layout: { ...defaultLayout, ...item.layout },
+  appearance: { ...defaultAppearance, ...item.appearance },
   title: item.title ?? emptyText(),
   subtitle: item.subtitle ?? emptyText(),
   kicker: item.kicker ?? emptyText(),
@@ -333,6 +369,68 @@ export function BannersPage() {
                   url={draft.leftImage}
                   onChange={(leftImage) => patch({ leftImage })}
                 />
+                <ImageField label="Alternative mobile card image" url={draft.mobileImage} onChange={(mobileImage) => patch({ mobileImage })} />
+                <ImageField label="Tablet image" url={draft.tabletImage} onChange={(tabletImage) => patch({ tabletImage })} />
+                <ImageField label="Left bottom image" url={draft.leftBottomImage} onChange={(leftBottomImage) => patch({ leftBottomImage })} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Left top image link"><FormInput value={draft.leftTopHref} onChange={(event) => patch({ leftTopHref: event.target.value })} /></FormField>
+                <FormField label="Left bottom image link"><FormInput value={draft.leftBottomHref} onChange={(event) => patch({ leftBottomHref: event.target.value })} /></FormField>
+              </div>
+            </section>
+
+            <section className="space-y-4 border-t border-border-default pt-5" aria-label="Hero layout settings">
+              <h3 className="text-eyebrow">Responsive layout settings</h3>
+              <p className="text-xs text-muted-text">Saved for this banner. The current full-width homepage uses its landscape and portrait images.</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {([
+                  ['desktopHeight', 'Laptop height (px)', 320, 1200], ['tabletHeight', 'Tablet height (px)', 300, 1000],
+                  ['mobileCardHeight', 'Mobile height (px)', 180, 900], ['desktopWidth', 'Laptop width (%)', 50, 100],
+                  ['tabletWidth', 'Tablet width (%)', 50, 100], ['mobileWidth', 'Mobile width (%)', 50, 100],
+                  ['leftColumnWidth', 'Left column width (%)', 20, 70], ['gap', 'Image gap (px)', 0, 80],
+                  ['autoplayMs', 'Carousel speed (ms)', 1500, 30000],
+                ] as const).map(([key, label, min, max]) => <FormField key={key} label={label}>
+                  <FormInput type="number" min={min} max={max} value={draft.layout[key]}
+                    onChange={(event) => patch({ layout: { ...draft.layout, [key]: Number(event.target.value) } })} />
+                </FormField>)}
+                {(['showArrows', 'showDots'] as const).map((key) => <label key={key} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={draft.layout[key]} onChange={(event) => patch({ layout: { ...draft.layout, [key]: event.target.checked } })} />
+                  {key === 'showArrows' ? 'Show arrows' : 'Show dots'}
+                </label>)}
+              </div>
+            </section>
+
+            <section className="space-y-4 border-t border-border-default pt-5" aria-label="Hero appearance settings">
+              <h3 className="text-eyebrow">Text and button appearance</h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={draft.appearance.showCopy}
+                  onChange={(event) => patch({ appearance: { ...draft.appearance, showCopy: event.target.checked } })} />Show text and buttons over image</label>
+                {([
+                  ['titleSize', 'Laptop title size (px)', 16, 120], ['tabletTitleSize', 'Tablet title size (px)', 16, 100],
+                  ['mobileTitleSize', 'Mobile title size (px)', 16, 72], ['subtitleSize', 'Subtitle size (px)', 12, 48],
+                  ['mobileSubtitleSize', 'Mobile subtitle size (px)', 12, 32], ['overlayOpacity', 'Overlay darkness (%)', 0, 80],
+                  ['contentX', 'Text X (%)', 0, 80], ['contentY', 'Text Y (%)', 0, 80],
+                  ['buttonX', 'Button X (%)', 0, 80], ['buttonY', 'Button from bottom (%)', 0, 80],
+                  ['imagePositionX', 'Image focal point X (%)', 0, 100], ['imagePositionY', 'Image focal point Y (%)', 0, 100],
+                ] as const).map(([key, label, min, max]) => <FormField key={key} label={label}>
+                  <FormInput type="number" min={min} max={max} value={draft.appearance[key]}
+                    onChange={(event) => patch({ appearance: { ...draft.appearance, [key]: Number(event.target.value) } })} />
+                </FormField>)}
+                {([
+                  ['titleColor', 'Title color'], ['subtitleColor', 'Subtitle color'], ['kickerColor', 'Kicker color'],
+                  ['buttonBackground', 'Button background'], ['buttonColor', 'Button text'], ['secondaryButtonColor', 'Second button text'],
+                ] as const).map(([key, label]) => <FormField key={key} label={label}>
+                  <FormInput type="color" value={draft.appearance[key]}
+                    onChange={(event) => patch({ appearance: { ...draft.appearance, [key]: event.target.value } })} />
+                </FormField>)}
+                <FormField label="Text alignment"><select className="w-full rounded border p-2" value={draft.appearance.textAlign}
+                  onChange={(event) => patch({ appearance: { ...draft.appearance, textAlign: event.target.value as HeroAppearance['textAlign'] } })}>
+                  <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+                </select></FormField>
+                <FormField label="Image fitting"><select className="w-full rounded border p-2" value={draft.appearance.imageFit}
+                  onChange={(event) => patch({ appearance: { ...draft.appearance, imageFit: event.target.value as HeroAppearance['imageFit'] } })}>
+                  <option value="cover">Cover</option><option value="contain">Contain</option>
+                </select></FormField>
               </div>
             </section>
 

@@ -77,7 +77,7 @@ export default async function Catalogue({
     );
     return "/catalogue?" + n;
   };
-  const families = result.categories.filter((c) => c.family === c.slug);
+  const families = result.categories.filter((c) => c.family === c.slug || c.depth === 1);
   const familyCards =
     editorial?.categories.map((category) => ({
       slug: category.slug,
@@ -95,7 +95,9 @@ export default async function Catalogue({
     (c) => c.family && c.family !== c.slug,
   );
   const iconActionClassName =
-    "inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#000000]/30 text-[#000000] transition-colors hover:bg-[#000000] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]";
+    "group relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#000000]/30 text-[#000000] transition-colors hover:bg-[#000000] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]";
+  const tooltipClassName =
+    "pointer-events-none absolute left-1/2 top-full z-20 mt-2 w-max max-w-48 -translate-x-1/2 rounded bg-[#000000] px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100";
   return (
     <main className='min-h-screen bg-canvas text-[#000000]'>
       <header className='border-b border-[#d8d4c9] px-5 pt-16 pb-8 text-center'>
@@ -112,8 +114,7 @@ export default async function Catalogue({
         <div className='mt-7 flex flex-wrap justify-center gap-3'>
           <Link
             aria-label={text("openBookView")}
-            title={text("openBookView")}
-            className='inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#000000] text-white transition-colors hover:bg-[#36594e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]'
+            className='group relative inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#000000] text-white transition-colors hover:bg-[#36594e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]'
             href='/catalogue/book'
           >
             <svg
@@ -130,11 +131,13 @@ export default async function Catalogue({
                 strokeLinejoin='round'
               />
             </svg>
+            <span aria-hidden='true' className={tooltipClassName}>{text("openBookView")}</span>
           </Link>
           <a
-            aria-label={text("downloadPdf")}
-            title={text("downloadPdf")}
+            aria-label={text("previewPdf")}
             className={iconActionClassName}
+            target='_blank'
+            rel='noopener noreferrer'
             href={
               "/api/v1/catalogue/export-pdf" +
               (qs.get("category")
@@ -165,10 +168,10 @@ export default async function Catalogue({
                 PDF
               </text>
             </svg>
+            <span aria-hidden='true' className={tooltipClassName}>{text("previewPdf")}</span>
           </a>
           <a
             aria-label={text("downloadQr")}
-            title={text("downloadQr")}
             className={iconActionClassName}
             href={
               "/api/v1/catalogue/qr.svg?target=" +
@@ -192,10 +195,10 @@ export default async function Catalogue({
                 strokeLinejoin='round'
               />
             </svg>
+            <span aria-hidden='true' className={tooltipClassName}>{text("downloadQr")}</span>
           </a>
           <a
             aria-label={text("pdfQr")}
-            title={text("pdfQr")}
             className={iconActionClassName}
             href={
               "/api/v1/catalogue/qr.svg?target=pdf" +
@@ -219,6 +222,7 @@ export default async function Catalogue({
                 strokeLinejoin='round'
               />
             </svg>
+            <span aria-hidden='true' className={tooltipClassName}>{text("pdfQr")}</span>
           </a>
         </div>
       </header>
@@ -240,7 +244,7 @@ export default async function Catalogue({
               return (
                 <article
                   key={family.slug}
-                  className='overflow-hidden rounded-sm border border-[#d8d4c9] bg-white shadow-sm'
+                  className='flex h-full flex-col overflow-hidden rounded-sm border border-[#d8d4c9] bg-white shadow-sm'
                 >
                   <div className='aspect-[4/3] overflow-hidden bg-[#ece8df]'>
                     {coverImage ? (
@@ -257,10 +261,10 @@ export default async function Catalogue({
                       </div>
                     )}
                   </div>
-                  <div className='p-0'>
+                  <div className='flex flex-1 flex-col'>
                     <div className='p-4'>
-                      <h3 className='font-display text-xl'>{family.name}</h3>
-                      <p className='mt-2 line-clamp-3 text-sm leading-relaxed text-[#607168]'>
+                      <h3 className='line-clamp-2 font-display text-lg sm:text-xl'>{family.name}</h3>
+                      <p className='mt-2 line-clamp-2 text-sm leading-relaxed text-[#607168] sm:line-clamp-3'>
                         {family.description}
                       </p>
                     </div>
@@ -268,8 +272,7 @@ export default async function Catalogue({
                       href={`/api/v1/catalogue/export-pdf?category=${encodeURIComponent(family.slug)}`}
                       target='_blank'
                       rel='noopener noreferrer'
-                      download={`${family.slug}-catalogue.pdf`}
-                      className='mt-4 inline-flex w-full items-center justify-center gap-2 bg-[#000000] py-2.5 text-sm font-semibold text-white hover:bg-[#36594e]'
+                      className='mt-auto inline-flex w-full items-center justify-center gap-2 bg-[#000000] py-2.5 text-sm font-semibold text-white hover:bg-[#36594e]'
                     >
                       <svg
                         viewBox='0 0 24 24'
@@ -285,7 +288,7 @@ export default async function Catalogue({
                           strokeLinejoin='round'
                         />
                       </svg>
-                      {text("downloadPdf")}
+                      {text("previewPdf")}
                     </a>
                   </div>
                 </article>
@@ -320,10 +323,9 @@ export default async function Catalogue({
                     : "border-[#d8d4c9]")
                 }
               >
-                {c.name}{" "}
-                <span className='opacity-70'>
-                  ({result.familyCounts?.[c.slug] ?? 0})
-                </span>
+                {c.name}{result.familyCounts?.[c.slug] !== undefined ? (
+                  <span className='opacity-70'> ({result.familyCounts[c.slug]})</span>
+                ) : null}
               </Link>
             ))}
           </nav>

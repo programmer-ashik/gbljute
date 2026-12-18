@@ -814,6 +814,7 @@ export class ProductService {
       customizationTemplate: channel.customizationTemplate as IProduct["customizationTemplate"],
       unitType: channel.unitType,
       cbmPerUnit: channel.cbmPerUnit,
+      dimensions: data.dimensions,
       widthCm: data.widthCm,
       heightCm: data.heightCm,
       depthCm: data.depthCm,
@@ -1002,6 +1003,7 @@ export class ProductService {
     patch.customizationTemplate = channel.customizationTemplate as IProduct["customizationTemplate"];
     patch.unitType = channel.unitType;
     patch.cbmPerUnit = channel.cbmPerUnit;
+    if (data.dimensions !== undefined) patch.dimensions = data.dimensions;
     if (data.widthCm !== undefined) patch.widthCm = data.widthCm;
     if (data.heightCm !== undefined) patch.heightCm = data.heightCm;
     if (data.depthCm !== undefined) patch.depthCm = data.depthCm;

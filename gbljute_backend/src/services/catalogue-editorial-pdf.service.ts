@@ -13,6 +13,7 @@ import { loadPdfImage } from './catalogue-pdf-image.service.js';
 import { cataloguePublicBase, catalogueQrPng } from './family-catalogue-qr.service.js';
 import { readCatalogueTemplateImage } from './catalogue-template-image.service.js';
 import { readCatalogueManualPdf } from './catalogue-manual-pdf.service.js';
+import { streamFamilyCataloguePdf } from './family-catalogue-pdf.service.js';
 
 /** Chrome/Chromium CLI is used instead of Puppeteer. CHROME_EXECUTABLE_PATH overrides local discovery. */
 const run = promisify(execFile);
@@ -99,10 +100,15 @@ export async function streamEditorialPdf(res: Response, language: SupportedLocal
     res.send(manualPdf.data);
     return;
   }
-  if (!await resolveChromeExecutable()) {
-    throw new ApiError(503, 'PDF renderer unavailable: CHROME_EXECUTABLE_PATH is not configured');
+  if (await resolveChromeExecutable()) {
+    try {
+      const bytes = await renderEditorialPdf(language, category);
+      res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${category ? 'category-catalogue' : 'full-catalogue'}.pdf"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+      res.send(bytes);
+      return;
+    } catch {
+      // Keep the public catalogue available if the optional Chrome renderer fails.
+    }
   }
-  const bytes = await renderEditorialPdf(language, category);
-  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${category ? 'category-catalogue' : 'full-catalogue'}.pdf"`, 'Cache-Control': 'private, no-store' });
-  res.send(bytes);
+  await streamFamilyCataloguePdf(res, language, category, undefined, false, true);
 }

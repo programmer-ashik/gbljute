@@ -486,6 +486,13 @@ export class CmsService {
           _id: String(item._id),
           image: item.image,
           leftImage: item.leftImage || "",
+          leftBottomImage: item.leftBottomImage || "",
+          leftTopHref: item.leftTopHref || "",
+          leftBottomHref: item.leftBottomHref || "",
+          tabletImage: item.tabletImage || "",
+          mobileImage: item.mobileImage || "",
+          layout: item.layout,
+          appearance: item.appearance,
           title: pickText(item.title, lang),
           subtitle: pickText(item.subtitle, lang),
           kicker: pickText(item.kicker, lang),
@@ -640,9 +647,12 @@ export class CmsService {
       ["title", "subtitle", "kicker", "ctaLabel", "secondaryCtaLabel"],
       existing as Record<string, unknown>,
     );
-    const doc = await HeroBanner.findByIdAndUpdate(id, payload, { new: true });
+    const doc = await HeroBanner.findByIdAndUpdate(id, payload, { new: true, runValidators: true });
     if (!doc) throw new ApiError(404, "Banner not found");
-    await destroyRemovedCloudinaryUrls([existing.image, existing.leftImage], [doc.image, doc.leftImage]);
+    await destroyRemovedCloudinaryUrls(
+      [existing.image, existing.leftImage, existing.leftBottomImage, existing.tabletImage, existing.mobileImage],
+      [doc.image, doc.leftImage, doc.leftBottomImage, doc.tabletImage, doc.mobileImage],
+    );
     return doc;
   }
   private async saveBanner(data: Record<string, unknown>) {
@@ -725,7 +735,7 @@ export class CmsService {
   async deleteBanner(id: string) {
     const doc = await HeroBanner.findByIdAndDelete(id);
     if (!doc) throw new ApiError(404, "Banner not found");
-    await destroyRemovedCloudinaryUrls([doc.image], []);
+    await destroyRemovedCloudinaryUrls([doc.image, doc.leftImage, doc.leftBottomImage, doc.tabletImage, doc.mobileImage], []);
     return doc;
   }
   async deleteNav(id: string) {

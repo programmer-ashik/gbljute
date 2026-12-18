@@ -512,6 +512,13 @@ const copy = {
     de: 'PDF herunterladen',
     ar: 'تنزيل PDF',
   },
+  previewPdf: {
+    en: 'Preview PDF',
+    es: 'Vista previa del PDF',
+    nl: 'PDF bekijken',
+    de: 'PDF ansehen',
+    ar: 'معاينة PDF',
+  },
   downloadQr: {
     en: 'Download QR',
     es: 'Descargar QR',

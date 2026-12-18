@@ -60,7 +60,7 @@ async function staffPrices(cards: Card[]): Promise<Map<string, PriceEntry>> {
     { price: variant.price, code: cataloguePriceCode(variant.price) }] as const)));
 }
 
-export async function streamFamilyCataloguePdf(res: Response, language: SupportedLocale, category?: string, sku?: string, staff = false) {
+export async function streamFamilyCataloguePdf(res: Response, language: SupportedLocale, category?: string, sku?: string, staff = false, inline = false) {
   if (sku) await readCatalogue({ sort: 'name', page: 1, limit: 1 }, language, sku, false);
   const qrUrl = await catalogueQrUrl(sku ? 'product' : category ? 'category' : 'catalogue', language, category, sku);
   const template = await readCatalogueTemplate();
@@ -72,7 +72,7 @@ export async function streamFamilyCataloguePdf(res: Response, language: Supporte
     categoryMap.get(slug)?.name || (language === 'es' ? families.find(f => f.slug === slug)?.es : families.find(f => f.slug === slug)?.name) || slug;
   const doc = new PDFDocument({ size: 'A4', margin: PAGE.margin, bufferPages: false, autoFirstPage: false,
     info: { Title: sku ? `GBL Jute · ${sku}` : 'GBL Jute E-Catalogue', Author: 'GBL Jute' } });
-  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${sku ? 'spec-sheet' : category ? 'category-catalogue' : 'full-catalogue'}.pdf"`, 'Cache-Control': 'private, no-store' });
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${sku ? 'spec-sheet' : category ? 'category-catalogue' : 'full-catalogue'}.pdf"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
   doc.pipe(res);
 
   doc.addPage();

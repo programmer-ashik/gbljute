@@ -146,6 +146,7 @@ export interface Product {
   isCustomizable?: boolean;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  dimensions?: string;
   widthCm?: number;
   heightCm?: number;
   depthCm?: number;
@@ -448,6 +449,28 @@ export interface CmsBanner {
   _id: string;
   image: string;
   leftImage?: string;
+  leftBottomImage?: string;
+  leftTopHref?: string;
+  leftBottomHref?: string;
+  tabletImage?: string;
+  mobileImage?: string;
+  layout?: {
+    desktopHeight: number; tabletHeight: number; mobileCardHeight: number;
+    desktopWidth: number; tabletWidth: number; mobileWidth: number;
+    leftColumnWidth: number; gap: number; autoplayMs: number;
+    showArrows: boolean; showDots: boolean;
+  };
+  appearance?: {
+    showCopy: boolean;
+    titleSize: number; tabletTitleSize: number; mobileTitleSize: number;
+    subtitleSize: number; mobileSubtitleSize: number;
+    titleColor: string; subtitleColor: string; kickerColor: string;
+    buttonBackground: string; buttonColor: string; secondaryButtonColor: string;
+    overlayOpacity: number; contentX: number; contentY: number;
+    buttonX: number; buttonY: number;
+    textAlign: 'left' | 'center' | 'right'; imageFit: 'cover' | 'contain';
+    imagePositionX: number; imagePositionY: number;
+  };
   title: string;
   subtitle: string;
   kicker: string;

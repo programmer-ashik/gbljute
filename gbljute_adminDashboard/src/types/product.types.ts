@@ -102,6 +102,7 @@ export interface Product {
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  dimensions?: string;
   widthCm?: number;
   heightCm?: number;
   depthCm?: number;
@@ -189,6 +190,7 @@ export interface CreateProductRequest {
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
   cbmPerUnit?: number;
+  dimensions?: string;
   widthCm?: number;
   heightCm?: number;
   depthCm?: number;

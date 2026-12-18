@@ -143,6 +143,7 @@ export interface IProduct extends Document {
   customizationTemplate?: mongoose.Types.ObjectId | null;
   unitType: ProductUnitType;
   cbmPerUnit: number;
+  dimensions?: string;
   widthCm?: number;
   heightCm?: number;
   depthCm?: number;
@@ -563,6 +564,7 @@ const productSchema = new Schema<IProduct>(
       default: "piece",
     },
     cbmPerUnit: { type: Number, default: 0, min: 0 },
+    dimensions: { type: String, trim: true, maxlength: 80 },
     widthCm: { type: Number, min: 0 },
     heightCm: { type: Number, min: 0 },
     depthCm: { type: Number, min: 0 },

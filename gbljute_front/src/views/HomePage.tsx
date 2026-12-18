@@ -14,7 +14,7 @@ import { LocaleText } from "@/components/i18n/LocaleText";
 import { LOCALE_INTL } from "@/i18n/locales";
 import { safeImageSrc, useImageFallback } from "@/utils/image";
 import { productImageSrc } from "@/utils/product";
-import { homeCopy, type ServiceKey } from "@/i18n/home";
+import { homeCopy, type FamilySlug, type ServiceKey } from "@/i18n/home";
 import type { HomeFamily } from "@/lib/homeFamilies";
 import type {
   CmsBanner,
@@ -487,11 +487,13 @@ function FamiliesSection({
       <SectionHeading kicker={home.families.kicker} title={home.families.title} />
       <ul className='mt-10 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 lg:grid-cols-5'>
         {families.map((family) => {
-          const item = home.families.items[family.slug];
+          const item = home.families.items[family.slug as FamilySlug];
+          const name = family.name || item?.name || family.slug;
+          const description = family.description || item?.text || "";
           return (
             <li key={family.slug}>
               <Link
-                href={`/catalogue?category=${family.slug}`}
+                href={`/catalogue?category=${encodeURIComponent(family.slug)}`}
                 className='group block focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-forest'
               >
                 <span className='relative block aspect-[4/5] overflow-hidden rounded-xl bg-sand'>
@@ -499,20 +501,20 @@ function FamiliesSection({
                     <img
                       src={safeImageSrc(family.image)}
                       onError={useImageFallback}
-                      alt={item.name}
+                      alt={name}
                       className='h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]'
                     />
                   ) : (
                     <span className='flex h-full items-center justify-center p-4 text-center font-display text-xl font-semibold text-ink/60'>
-                      {item.name}
+                      {name}
                     </span>
                   )}
                 </span>
                 <span className='mt-4 block font-display text-lg font-semibold text-ink'>
-                  {item.name}
+                  {name}
                 </span>
                 <span className='mt-1 block text-sm leading-relaxed text-ink-muted'>
-                  {item.text}
+                  {description}
                 </span>
                 <span className='mt-2 block text-xs uppercase tracking-[0.16em] text-forest'>
                   {family.count > 0

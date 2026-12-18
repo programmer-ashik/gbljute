@@ -618,6 +618,9 @@ export function ProductForm({
               <FormField label='Height (cm)'><FormInput type='number' min='0' step='0.1' {...register('productHeightCm')} /></FormField>
               <FormField label='Depth (cm)'><FormInput type='number' min='0' step='0.1' {...register('productDepthCm')} /></FormField>
             </div>
+            <FormField label='Dimensions' error={errors.productDimensions?.message} tooltip='Optional display dimensions, such as 40 × 58 × 20 cm.'>
+              <FormInput {...register('productDimensions')} placeholder='40 × 58 × 20 cm' />
+            </FormField>
             <div className='grid gap-4 sm:grid-cols-2'>
               <FormField label='Weight (g)'><FormInput type='number' min='0' step='0.1' {...register('productWeightGr')} /></FormField>
               <FormField label='Calculated CBM / unit'><FormInput value={productCbm} readOnly /></FormField>

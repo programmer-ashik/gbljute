@@ -1,17 +1,20 @@
 import { SERVER_API_BASE_URL } from '@/utils/constants';
-import type { FamilySlug } from '@/i18n/home';
 
-export type HomeFamily = { slug: FamilySlug; image?: string; count: number };
+export type HomeFamily = {
+  slug: string;
+  name: string;
+  description: string;
+  image?: string;
+  count: number;
+};
 
-export const FAMILY_ORDER: FamilySlug[] = [
-  'bags',
-  'tote-bags',
-  'rugs',
-  'seagrass-home-decor',
-  'jute-home-decor',
-];
-
-type TreeNode = { slug: string; image?: string; children?: TreeNode[] };
+type ParentCategory = {
+  slug: string;
+  name: string;
+  description?: string;
+  image?: string;
+  images?: string[];
+};
 type CatalogueItem = {
   image?: string;
   images?: string[];
@@ -24,57 +27,31 @@ async function getJson<T>(path: string, language: string): Promise<T | null> {
       next: { revalidate: 300 },
       headers: { 'x-language': language },
     });
-    if (!response.ok) return null;
-    return (await response.json()) as T;
+    return response.ok ? (await response.json()) as T : null;
   } catch {
     return null;
   }
 }
 
 const firstImage = (item?: CatalogueItem) =>
-  item?.image ||
-  item?.images?.[0] ||
+  item?.image || item?.images?.[0] ||
   item?.variants?.find((variant) => variant.image || variant.images?.[0])?.image ||
-  item?.variants?.find((variant) => variant.images?.[0])?.images?.[0] ||
-  '';
+  item?.variants?.find((variant) => variant.images?.[0])?.images?.[0] || '';
 
-/**
- * The five canonical product families for the home page: published product count
- * and an image (the family's category image, else its first published product's image).
- * Never throws; a family without data still renders as a plain tile.
- */
+/** Active parent categories, ordered and localized by the category API. */
 export async function fetchHomeFamilies(language: string): Promise<HomeFamily[]> {
-  const [list, tree] = await Promise.all([
-    getJson<{ familyCounts?: Record<string, number> }>('/catalogue?limit=1', language),
-    getJson<{ data?: TreeNode[] }>('/categories/tree', language),
-  ]);
-
-  const categoryImages = new Map<string, string>();
-  const walk = (nodes: TreeNode[] = []) => {
-    for (const node of nodes) {
-      if (node.image && FAMILY_ORDER.includes(node.slug as FamilySlug)) {
-        categoryImages.set(node.slug, node.image);
-      }
-      walk(node.children);
-    }
-  };
-  walk(tree?.data);
-
-  const images = await Promise.all(
-    FAMILY_ORDER.map(async (slug) => {
-      const categoryImage = categoryImages.get(slug);
-      if (categoryImage) return categoryImage;
-      const result = await getJson<{ data?: CatalogueItem[] }>(
-        `/catalogue?category=${encodeURIComponent(slug)}&limit=1`,
-        language,
-      );
-      return firstImage(result?.data?.[0]);
-    }),
-  );
-
-  return FAMILY_ORDER.map((slug, index) => ({
-    slug,
-    image: images[index],
-    count: list?.familyCounts?.[slug] ?? 0,
+  const tree = await getJson<{ data?: ParentCategory[] }>('/categories/tree', language);
+  const parents = Array.isArray(tree?.data) ? tree.data : [];
+  return Promise.all(parents.map(async (category) => {
+    const catalogue = await getJson<{ total?: number; data?: CatalogueItem[] }>(
+      `/catalogue?category=${encodeURIComponent(category.slug)}&limit=1`, language,
+    );
+    return {
+      slug: category.slug,
+      name: category.name,
+      description: category.description || '',
+      image: category.image || category.images?.[0] || firstImage(catalogue?.data?.[0]),
+      count: catalogue?.total ?? 0,
+    };
   }));
 }

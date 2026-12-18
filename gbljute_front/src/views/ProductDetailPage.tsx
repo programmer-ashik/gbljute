@@ -374,7 +374,7 @@ export function ProductDetailPage({
     .join(" × ");
   const dimensions =
     variantSizeLabel(selected) ||
-    (primaryDimensions ? `${primaryDimensions} cm` : "");
+    product.dimensions || (primaryDimensions ? `${primaryDimensions} cm` : "");
   const seoDimensions = seoDimensionLabel(selected);
   const baseName = productLocalizedTitle(product, language) || product.name;
   const displayTitle = buildVariantSeoTitle({

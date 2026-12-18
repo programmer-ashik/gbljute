@@ -28,21 +28,21 @@ function install(){Category.find=()=>chain(categories);AppSettings.findOne=()=>(
   globalThis.fetch=async()=>new Response(png,{headers:{'content-type':'image/png'}});
 }
 function restore(){Category.find=original.categoryFind;AppSettings.findOne=original.settingsFind;Product.find=original.productFind;Product.countDocuments=original.count;Product.distinct=original.distinct;globalThis.fetch=original.fetch;}
-async function render(category,sku,staff=false){const stream=new PassThrough();const chunks=[];stream.on('data',c=>chunks.push(c));stream.set=()=>stream;const finished=new Promise((resolve,reject)=>{stream.on('end',resolve);stream.on('error',reject)});await streamFamilyCataloguePdf(stream,'en',category,sku,staff);await finished;const output=Buffer.concat(chunks);if(process.env.PDF_PREVIEW_PATH && !category && !sku && !staff)writeFileSync(process.env.PDF_PREVIEW_PATH,output);return output.toString('latin1');}
+async function render(category,sku,staff=false,inline=false){const stream=new PassThrough();const chunks=[];stream.on('data',c=>chunks.push(c));stream.set=(headers)=>{stream.headers=headers;return stream};const finished=new Promise((resolve,reject)=>{stream.on('end',resolve);stream.on('error',reject)});await streamFamilyCataloguePdf(stream,'en',category,sku,staff,inline);await finished;const output=Buffer.concat(chunks);if(process.env.PDF_PREVIEW_PATH && !category && !sku && !staff)writeFileSync(process.env.PDF_PREVIEW_PATH,output);return {pdf:output.toString('latin1'),headers:stream.headers};}
 test('full, category and SKU PDFs stream print pages with QR image',async()=>{
   install();try{
     for(const [category,sku,pages] of [[undefined,undefined,4],['bags',undefined,4],[undefined,'BAG-1',4]]){
-      const pdf=await render(category,sku);assert.match(pdf,/^%PDF-/);assert.match(pdf,/\/Type \/Page\b/);assert.match(pdf,/\/Subtype \/Image/);assert.ok(pdf.length>1000);assert.equal((pdf.match(/\/Type \/Page\b/g)??[]).length,pages);if(category==='bags')assert.ok((pdf.match(/\/Subtype \/Image/g)??[]).length>=2,'product photo and QR image are embedded');assert.match(pdf,/\/URI\s*\(/,'category and product links are clickable');
+      const {pdf}=await render(category,sku);assert.match(pdf,/^%PDF-/);assert.match(pdf,/\/Type \/Page\b/);assert.match(pdf,/\/Subtype \/Image/);assert.ok(pdf.length>1000);assert.equal((pdf.match(/\/Type \/Page\b/g)??[]).length,pages);if(category==='bags')assert.ok((pdf.match(/\/Subtype \/Image/g)??[]).length>=2,'product photo and QR image are embedded');assert.match(pdf,/\/URI\s*\(/,'category and product links are clickable');
     }
   }finally{restore()}
 });
 
-test('PDF starts a new sheet after four SKU items', async () => {
+test('PDF starts a new sheet after eight SKU items', async () => {
   const originalVariants = products[0].variants;
-  products[0].variants = Array.from({ length: 7 }, (_, i) => ({ ...originalVariants[0], sku: `BAG-${i + 1}` }));
+  products[0].variants = Array.from({ length: 8 }, (_, i) => ({ ...originalVariants[0], sku: `BAG-${i + 1}` }));
   install();
   try {
-    const pdf = await render();
+    const {pdf} = await render();
     assert.equal((pdf.match(/\/Type \/Page\b/g) ?? []).length, 5);
   } finally {
     restore();
@@ -50,10 +50,20 @@ test('PDF starts a new sheet after four SKU items', async () => {
   }
 });
 
+test('public catalogue PDF supports inline browser preview', async () => {
+  install();
+  try {
+    const {pdf, headers} = await render('bags', undefined, false, true);
+    assert.match(pdf, /^%PDF-/);
+    assert.match(headers['Content-Disposition'], /^inline;/);
+    assert.equal(headers['Content-Type'], 'application/pdf');
+  } finally { restore(); }
+});
+
 test('authorized staff PDF renders with private price data available', async () => {
   install();
   try {
-    const pdf = await render(undefined, undefined, true);
+    const {pdf} = await render(undefined, undefined, true);
     assert.match(pdf, /^%PDF-/);
     assert.equal((pdf.match(/\/Type \/Page\b/g) ?? []).length, 4);
   } finally { restore(); }
