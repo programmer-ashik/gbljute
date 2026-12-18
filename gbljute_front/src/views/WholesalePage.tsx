@@ -10,7 +10,7 @@ import { toast } from 'react-toastify';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { clearQuote, hydrateQuote, removeQuoteItem, updateQuoteItem } from '@/store';
 import { readQuoteDraft } from '@/store/quoteSlice';
-import { useCreateQuotationMutation } from '@/services/api';
+import { useCreateQuotationMutation, useLazyGetProductByIdQuery } from '@/services/api';
 import { dictTexts, t } from '@/i18n/dictionary';
 import { LocaleText } from '@/components/i18n/LocaleText';
 import { API_BASE_URL } from '@/utils/constants';
@@ -19,6 +19,14 @@ import { WholesaleCatalog } from './WholesaleCatalog';
 import { WholesaleCalculator } from '@/components/wholesale/WholesaleCalculator';
 import { MotionListbox } from '@/components/ui/MotionListbox';
 import { lineCbm } from '@/utils/cbm';
+import { getProductTitle } from '@/utils/productDisplay';
+import {
+  namesForAllLanguages,
+  quotationVariant,
+  quoteItemName,
+  quoteLineKey,
+  quoteVariantLabel,
+} from '@/utils/quoteLine';
 import type { Language, UnitType } from '@/types';
 
 
@@ -127,6 +135,32 @@ function WholesaleForm({ language }: { language: Language }) {
     dispatch(hydrateQuote(readQuoteDraft()));
   }, [dispatch]);
 
+  // Lines saved before names were kept per language: fetch the product once and store its
+  // names, so the list follows the language switch.
+  const [getProductById] = useLazyGetProductByIdQuery();
+  useEffect(() => {
+    const missing = items.filter((item) => !item.names && item.productId);
+    if (!missing.length) return;
+    let cancelled = false;
+    for (const item of missing) {
+      getProductById({ id: item.productId, lang: language })
+        .unwrap()
+        .then(({ data }) => {
+          if (cancelled) return;
+          dispatch(
+            updateQuoteItem({
+              key: quoteLineKey(item),
+              names: namesForAllLanguages((lang) => getProductTitle(data, lang)),
+            }),
+          );
+        })
+        .catch(() => undefined); // keep the saved name
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [items, getProductById, language, dispatch]);
+
   // Restore what the buyer typed before signing in or picking products, then keep it saved.
   const [draftReady, setDraftReady] = useState(false);
   useEffect(() => {
@@ -182,6 +216,7 @@ function WholesaleForm({ language }: { language: Language }) {
       product: item.productId,
       quantity: item.quantity,
       unitType: item.unitType,
+      variant: quotationVariant(item.variant),
     })),
     notes: notesFrom(values) || undefined,
     designFiles,
@@ -352,12 +387,15 @@ function WholesaleForm({ language }: { language: Language }) {
         ) : (
           <ul className="mt-4 max-h-[min(28rem,60vh)] divide-y divide-line overflow-y-auto border-y border-line">
             {items.map((item) => (
-              <li key={item.productId} className="flex flex-wrap items-center gap-3 py-3">
+              <li key={quoteLineKey(item)} className="flex flex-wrap items-center gap-3 py-3">
                 {item.image ? (
                   <img src={item.image} alt="" className="h-12 w-12 object-cover" />
                 ) : null}
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{item.name}</p>
+                  <p className="text-sm font-medium">{quoteItemName(item, language)}</p>
+                  {item.variant ? (
+                    <p className="text-xs text-ink">{quoteVariantLabel(item, language)}</p>
+                  ) : null}
                   <p className="text-xs text-ink-muted">
                     {copy.quote.itemCode}: {item.itemCode || '—'} · {copy.quote.cbm}{' '}
                     {(lineCbm(item)).toFixed(4)}
@@ -373,7 +411,7 @@ function WholesaleForm({ language }: { language: Language }) {
                   onChange={(unitType) =>
                     dispatch(
                       updateQuoteItem({
-                        productId: item.productId,
+                        key: quoteLineKey(item),
                         unitType: unitType as UnitType,
                       }),
                     )
@@ -387,7 +425,7 @@ function WholesaleForm({ language }: { language: Language }) {
                   onChange={(event) =>
                     dispatch(
                       updateQuoteItem({
-                        productId: item.productId,
+                        key: quoteLineKey(item),
                         quantity: Number(event.target.value),
                       }),
                     )
@@ -396,7 +434,7 @@ function WholesaleForm({ language }: { language: Language }) {
                 <button
                   type="button"
                   className="text-xs text-ink-muted"
-                  onClick={() => dispatch(removeQuoteItem(item.productId))}
+                  onClick={() => dispatch(removeQuoteItem(quoteLineKey(item)))}
                 >
                   ×
                 </button>
@@ -520,9 +558,10 @@ function WholesaleForm({ language }: { language: Language }) {
               </p>
               <ul className="space-y-2">
                 {items.map((item) => (
-                  <li key={item.productId} className="flex items-center gap-3 text-sm">
+                  <li key={quoteLineKey(item)} className="flex items-center gap-3 text-sm">
                     <span className="min-w-0 flex-1 truncate">
-                      {item.name}
+                      {quoteItemName(item, language)}
+                      {item.variant ? ` · ${quoteVariantLabel(item, language)}` : ''}
                       <span className="ml-2 text-xs text-ink-muted">
                         {copy.quote.itemCode}: {item.itemCode || '—'}
                       </span>
@@ -535,7 +574,7 @@ function WholesaleForm({ language }: { language: Language }) {
                       onChange={(event) =>
                         dispatch(
                           updateQuoteItem({
-                            productId: item.productId,
+                            key: quoteLineKey(item),
                             quantity: Number(event.target.value),
                           }),
                         )

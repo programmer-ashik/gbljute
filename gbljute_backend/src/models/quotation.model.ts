@@ -12,6 +12,15 @@ export interface IQuotationClient {
   taxId?: string;
 }
 
+export interface IQuotationItemVariant {
+  sku?: string;
+  size?: string;
+  color?: string;
+  weight?: number;
+  customization?: "blank" | "branded";
+  customizationSides?: string[];
+}
+
 export interface IQuotationItem {
   product: mongoose.Types.ObjectId;
   name: string;
@@ -28,6 +37,8 @@ export interface IQuotationItem {
   cbmPerUnit: number;
   lineCbm: number;
   notes?: string;
+  /** Product configuration (variant and customization) the buyer chose. */
+  variant?: IQuotationItemVariant;
   customDesign?: {
     template?: mongoose.Types.ObjectId;
     previewUrl?: string;
@@ -106,6 +117,20 @@ const itemSchema = new Schema<IQuotationItem>(
     cbmPerUnit: { type: Number, default: 0, min: 0 },
     lineCbm: { type: Number, default: 0, min: 0 },
     notes: { type: String, trim: true },
+    variant: {
+      type: new Schema<IQuotationItemVariant>(
+        {
+          sku: { type: String, trim: true },
+          size: { type: String, trim: true },
+          color: { type: String, trim: true },
+          weight: { type: Number, min: 0 },
+          customization: { type: String, enum: ["blank", "branded"] },
+          customizationSides: [{ type: String }],
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     customDesign: {
       template: { type: Schema.Types.ObjectId, ref: "DesignTemplate" },
       previewUrl: { type: String },

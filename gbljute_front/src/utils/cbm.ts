@@ -416,7 +416,7 @@ export function emptyCalcLine(): WholesaleCalcLine {
 
 export function quoteItemToCalcLine(item: QuoteDraftItem): WholesaleCalcLine {
   return {
-    id: item.productId || emptyCalcLine().id,
+    id: item.key || item.productId || emptyCalcLine().id,
     productId: item.productId || undefined,
     minUnits: item.minimumOrderQty,
     name: item.name,

@@ -41,7 +41,7 @@ import {
   resolveVariantBoxSize,
   type GrammageOption,
 } from "@/utils/productDisplay";
-import { LOCALE_INTL } from "@/i18n/locales";
+import { LOCALE_INTL, SUPPORTED_LOCALES } from "@/i18n/locales";
 import {
   buildProductImageAlt,
   resolveProductVariant,
@@ -57,7 +57,7 @@ import {
 import { quoteDraftFromProduct } from "@/utils/quoteDraft";
 import { t, dictTexts } from "@/i18n/dictionary";
 import { catalogueText } from "@/i18n/catalogue";
-import type { Product, ProductSize } from "@/types";
+import type { Product, ProductSize, QuoteDraftVariant } from "@/types";
 import { localizeColorKey } from "@/utils/colorLabels";
 import {
   categoryDisplayName,
@@ -215,6 +215,33 @@ export function ProductDetailPage({
       customizationSides: selectedSides,
     });
   };
+
+  // The configuration this quote line is for, so two colours or customizations of the
+  // same product stay separate lines in the quotation.
+  const quoteVariant: QuoteDraftVariant | undefined =
+    selected || customized
+      ? {
+          sku: selected?.sku,
+          size: selected?.size,
+          sizeName: selected?.sizeName,
+          color: selected?.color,
+          colorName: selected?.colorName,
+          weight: selected?.weight,
+          customization: customized ? 'branded' : undefined,
+          customizationSides: customized ? selectedSides : undefined,
+          sideNames: customized
+            ? Object.fromEntries(
+                SUPPORTED_LOCALES.map((lang) => [
+                  lang,
+                  selectedSides.map((key) => {
+                    const side = product.customization?.sides?.find((entry) => entry.key === key);
+                    return pickLocalized(side?.label, lang) || key;
+                  }),
+                ]),
+              )
+            : undefined,
+        }
+      : undefined;
 
   const minQty = customized ? brandedMoq : 1;
   const clampQuantity = (value: number) => {
@@ -1052,7 +1079,7 @@ export function ProductDetailPage({
                 dispatch(
                   addQuoteItem(
                     quoteDraftFromProduct(product, language, {
-                      name: displayTitle,
+                      variant: quoteVariant,
                       quantity: Math.max(
                         quantity,
                         product.minimumOrderQty ?? 1,

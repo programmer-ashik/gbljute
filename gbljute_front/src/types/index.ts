@@ -558,9 +558,41 @@ export interface DesignTemplate {
   isActive: boolean;
 }
 
+/** The configuration a quote line was added with (variant and customization). */
+export interface QuoteDraftVariant {
+  sku?: string;
+  size?: ProductSize;
+  sizeName?: Partial<Record<Language, string>>;
+  color?: string;
+  colorName?: Partial<Record<Language, string>>;
+  weight?: number;
+  customization?: 'blank' | 'branded';
+  customizationSides?: string[];
+  /** Labels of the chosen print sides, per language, for display only. */
+  sideNames?: Partial<Record<Language, string[]>>;
+}
+
+/** What the server stores per quotation line: the configuration, no translations. */
+export interface QuotationItemVariant {
+  sku?: string;
+  size?: string;
+  color?: string;
+  weight?: number;
+  customization?: 'blank' | 'branded';
+  customizationSides?: string[];
+}
+
 export interface QuoteDraftItem {
+  /**
+   * One line per product configuration: product + variant + customization. Older saved
+   * drafts have no key; they use the product id (see quoteLineKey).
+   */
+  key?: string;
   productId: string;
+  /** Name in the language it was added in; `names` holds every language we know. */
   name: string;
+  names?: Partial<Record<Language, string>>;
+  variant?: QuoteDraftVariant;
   itemCode?: string;
   quantity: number;
   unitType: UnitType;

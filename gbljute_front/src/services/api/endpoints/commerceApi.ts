@@ -1,5 +1,5 @@
 import { apiSlice } from '../apiSlice';
-import type { ApiSuccessResponse, AppSettings, DesignTemplate } from '@/types';
+import type { ApiSuccessResponse, AppSettings, DesignTemplate, QuotationItemVariant } from '@/types';
 
 export const commerceApi = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
@@ -20,6 +20,7 @@ export const commerceApi = apiSlice.injectEndpoints({
           product: string;
           quantity: number;
           unitType?: string;
+          variant?: QuotationItemVariant;
         }>;
         notes?: string;
         designFiles?: Array<{ url: string; name?: string }>;

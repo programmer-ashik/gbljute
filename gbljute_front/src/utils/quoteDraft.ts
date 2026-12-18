@@ -7,6 +7,7 @@ import {
 } from '@/utils/productDisplay';
 import { productImageSrc, productItemCode } from '@/utils/product';
 import { cartonCbm, cbmFromCapacity, quoteItemToCalcLine, type WholesaleCalcLine } from '@/utils/cbm';
+import { buildQuoteLineKey, namesForAllLanguages } from '@/utils/quoteLine';
 
 export function quoteDraftFromProduct(
   product: Product,
@@ -25,9 +26,13 @@ export function quoteDraftFromProduct(
         ? cartonCbm(boxSize) / Math.max(1, unitsPerBox)
         : cartonCbm(boxSize) || cbmFromCapacity(containerCapacity));
 
+  const productId = String(product._id || extra?.productId || '');
   return {
-    productId: String(product._id || extra?.productId || ''),
+    key: buildQuoteLineKey(productId, extra?.variant),
+    productId,
     name: extra?.name || getProductTitle(product, language),
+    names: extra?.names ?? namesForAllLanguages((lang) => getProductTitle(product, lang)),
+    variant: extra?.variant,
     itemCode: extra?.itemCode ?? productItemCode(product),
     quantity: extra?.quantity ?? Math.max(1, product.minimumOrderQty ?? 1),
     unitType: extra?.unitType ?? product.unitType ?? 'piece',

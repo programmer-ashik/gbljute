@@ -19,6 +19,17 @@ const quotationItemSchema = z.object({
   unitType: unitType.optional().default("piece"),
   unitPrice: z.number().min(0).optional(),
   notes: z.string().max(500).optional(),
+  /** The product configuration this line is for; priced from the product's own variant. */
+  variant: z
+    .object({
+      sku: z.string().max(80).optional(),
+      size: z.string().max(20).optional(),
+      color: z.string().max(80).optional(),
+      weight: z.number().positive().max(10000).optional(),
+      customization: z.enum(["blank", "branded"]).optional(),
+      customizationSides: z.array(z.string().max(40)).max(10).optional(),
+    })
+    .optional(),
   customDesign: z
     .object({
       template: objectId.optional(),

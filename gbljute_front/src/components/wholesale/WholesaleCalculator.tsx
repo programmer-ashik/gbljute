@@ -18,6 +18,7 @@ import {
   type QtyMode,
   type WholesaleCalcLine,
 } from '@/utils/cbm';
+import { quoteItemName, quoteLineKey, quoteVariantLabel } from '@/utils/quoteLine';
 import { calcLineFromQuoteAndProduct } from '@/utils/quoteDraft';
 import { downloadWholesaleQuotePdf } from '@/utils/wholesaleQuotePdf';
 import type { Language, Product, QuoteDraftItem, UnitType } from '@/types';
@@ -70,10 +71,16 @@ export function WholesaleCalculator({ language }: { language: Language }) {
   const current = useMemo(() => currentWholesaleLoad(rows, container), [rows, container]);
   const optimized = useMemo(() => optimizeWholesaleLoad(rows, container), [rows, container]);
 
+  // Calculator rows are per quote line (product + configuration), named in the current language.
+  const localized = (item: QuoteDraftItem): QuoteDraftItem => {
+    const variant = quoteVariantLabel(item, language);
+    return { ...item, key: quoteLineKey(item), name: variant ? `${quoteItemName(item, language)} · ${variant}` : quoteItemName(item, language) };
+  };
+
   const seedRows = (items: QuoteDraftItem[], products: Record<string, Product> = {}) => {
     const mapped = items
       .filter((item) => item.productId)
-      .map((item) => inCurrency(calcLineFromQuoteAndProduct(item, products[item.productId])));
+      .map((item) => inCurrency(calcLineFromQuoteAndProduct(localized(item), products[item.productId])));
     setRows(mapped.length ? mapped : [emptyCalcLine()]);
   };
 
@@ -83,13 +90,14 @@ export function WholesaleCalculator({ language }: { language: Language }) {
     seedRows(items);
     setOpen(true);
     if (!items.length) return;
+    const productIds = [...new Set(items.map((item) => item.productId))];
     void Promise.all(
-      items.map(async (item) => {
+      productIds.map(async (productId) => {
         try {
-          const result = await getProductById({ id: item.productId, lang: language }).unwrap();
-          return [item.productId, result.data] as const;
+          const result = await getProductById({ id: productId, lang: language }).unwrap();
+          return [productId, result.data] as const;
         } catch {
-          return [item.productId, undefined] as const;
+          return [productId, undefined] as const;
         }
       }),
     ).then((entries) => {
@@ -99,13 +107,13 @@ export function WholesaleCalculator({ language }: { language: Language }) {
         if (product) products[id] = product;
       }
       setRows((currentRows) => {
-        if (!currentRows.some((row) => row.id && items.some((item) => item.productId === row.id))) {
+        if (!currentRows.some((row) => row.id && items.some((item) => quoteLineKey(item) === row.id))) {
           return currentRows;
         }
         return currentRows.map((row) => {
-          const item = items.find((entry) => entry.productId === row.id);
+          const item = items.find((entry) => quoteLineKey(entry) === row.id);
           if (!item) return row;
-          const filled = inCurrency(calcLineFromQuoteAndProduct(item, products[row.id]));
+          const filled = inCurrency(calcLineFromQuoteAndProduct(localized(item), products[item.productId]));
           return {
             ...row,
             unitsPerCarton:
@@ -148,7 +156,7 @@ export function WholesaleCalculator({ language }: { language: Language }) {
       return;
     }
     const next: QuoteDraftItem[] = quoteItems.map((item) => {
-      const row = productRows.find((entry) => entry.productId === item.productId);
+      const row = productRows.find((entry) => entry.id === quoteLineKey(item));
       const line = row ? planned.get(row.id) : undefined;
       return line ? { ...item, quantity: line.units, unitType: line.unitType } : item;
     });

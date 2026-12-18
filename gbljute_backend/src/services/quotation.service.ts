@@ -20,7 +20,27 @@ type IncomingItem = {
   unitType?: "piece" | "set" | "dozen";
   unitPrice?: number;
   notes?: string;
+  variant?: IQuotationItem["variant"];
   customDesign?: IQuotationItem["customDesign"];
+};
+
+/** The product's own variant for a quote line: by SKU, else by size, colour and grammage. */
+const findVariant = (
+  variants: Array<{ sku?: string; size?: string; color?: string; weight?: number; price?: number }> | undefined,
+  wanted: IQuotationItem["variant"],
+) => {
+  if (!wanted || !variants?.length) return undefined;
+  if (wanted.sku) {
+    const bySku = variants.find((variant) => variant.sku === wanted.sku);
+    if (bySku) return bySku;
+  }
+  return variants.find(
+    (variant) =>
+      (!wanted.size || variant.size === wanted.size) &&
+      (!wanted.color || variant.color === wanted.color) &&
+      (!wanted.weight || variant.weight === wanted.weight) &&
+      Boolean(wanted.size || wanted.color || wanted.weight),
+  );
 };
 
 const unitMultiplier = (unit: "piece" | "set" | "dozen") =>
@@ -117,10 +137,16 @@ export class QuotationService {
       if (!product) throw new ApiError(400, `Product not found: ${row.product}`);
       const unitType = row.unitType ?? product.unitType ?? "piece";
       const qty = row.quantity * unitMultiplier(unitType);
+      // Price from the database only: the chosen variant's own price when it has one.
+      const variant = findVariant(product.variants, row.variant);
+      const branded = row.variant?.customization === "branded";
       const unitPrice =
         staffOverride && row.unitPrice != null ? row.unitPrice : resolveUnitPrice({
-          variantPrice: product.basePrice, quantity: row.quantity, volumeTiers: product.volumeTiers,
-          boxPricing: product.boxPricing, customized: Boolean(row.customDesign), customization: product.customization,
+          variantPrice: variant?.price && variant.price > 0 ? variant.price : product.basePrice,
+          quantity: row.quantity, volumeTiers: product.volumeTiers, boxPricing: product.boxPricing,
+          customized: Boolean(row.customDesign) || branded,
+          selectedSides: branded ? row.variant?.customizationSides ?? [] : [],
+          customization: product.customization,
         }).unitPrice;
       const cbmPerUnit = product.cbmPerUnit ?? 0;
       const lineCbm = totalCbm(qty, cbmPerUnit);
@@ -142,6 +168,9 @@ export class QuotationService {
         cbmPerUnit,
         lineCbm,
         notes: row.notes,
+        variant: row.variant
+          ? { ...row.variant, sku: variant?.sku ?? row.variant.sku }
+          : undefined,
         customDesign: row.customDesign,
       } as IQuotationItem);
     }
@@ -355,6 +384,7 @@ export class QuotationService {
       throw new ApiError(400, "Only draft quotations can be submitted");
     }
     await this.refreshDraft(doc, doc.items.map(line => ({
+      variant: line.variant,
       product: String(line.product), quantity: line.quantity, unitType: line.unitType,
       notes: line.notes, customDesign: line.customDesign, unitPrice: line.unitPrice,
     })), user?.role === "admin" || user?.role === "super_admin");
