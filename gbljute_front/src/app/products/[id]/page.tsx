@@ -48,7 +48,7 @@ export default async function Page({
   const product =
     (await fetchProduct(id, language)) ?? (await fetchProductBySlug(id, language));
   if (!product) notFound();
-
+console.log('product', product);
   const redirectTo = canonicalRedirectTarget(`/products/${id}`, product, language);
   if (redirectTo) {
     permanentRedirect(redirectTo);

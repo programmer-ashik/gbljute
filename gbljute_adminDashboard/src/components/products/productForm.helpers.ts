@@ -99,6 +99,32 @@ export const setPieceRowSchema = z.object({
 
 export const emptySetPieceRow = { name: 'piece' as const, label: '', quantity: 1, widthCm: 0, heightCm: 0, depthCm: 0, weightKg: 0 };
 
+type SetPieceRowName = z.infer<typeof setPieceRowSchema>['name'];
+
+/**
+ * Starting layouts for common sets. They only fill names and quantities:
+ * sizes and weights stay 0 so the admin always enters the real measurements.
+ */
+export const SET_TEMPLATES: ReadonlyArray<{ id: string; label: string; nested: boolean; pieces: ReadonlyArray<{ name: SetPieceRowName; quantity: number }> }> = [
+  { id: 'nested-2', label: 'Nested 2 (L, S)', nested: true, pieces: [{ name: 'large', quantity: 1 }, { name: 'small', quantity: 1 }] },
+  { id: 'nested-3', label: 'Nested 3 (L, M, S)', nested: true, pieces: [{ name: 'large', quantity: 1 }, { name: 'medium', quantity: 1 }, { name: 'small', quantity: 1 }] },
+  {
+    id: 'nested-4',
+    label: 'Nested 4 (L, M, S, XS)',
+    nested: true,
+    pieces: [{ name: 'large', quantity: 1 }, { name: 'medium', quantity: 1 }, { name: 'small', quantity: 1 }, { name: 'extraSmall', quantity: 1 }],
+  },
+  { id: 'same-4', label: '4 matching pieces', nested: false, pieces: [{ name: 'piece', quantity: 4 }] },
+  { id: 'same-6', label: '6 matching pieces', nested: false, pieces: [{ name: 'piece', quantity: 6 }] },
+  { id: 'same-8', label: '8 matching pieces', nested: false, pieces: [{ name: 'piece', quantity: 8 }] },
+];
+
+export const setTemplateRows = (templateId: string) => {
+  const template = SET_TEMPLATES.find((item) => item.id === templateId);
+  if (!template) return null;
+  return { nested: template.nested, rows: template.pieces.map((piece) => ({ ...emptySetPieceRow, name: piece.name, quantity: piece.quantity })) };
+};
+
 export const productFormSchema = z
   .object({
     titleEn: z.string().min(2, 'English name must be at least 2 characters'),

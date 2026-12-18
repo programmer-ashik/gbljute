@@ -382,8 +382,7 @@ export function ProductDetailPage({
   const displayTitle = buildVariantSeoTitle({
     variantTitle: pickLocaleValue(selected?.title, language),
     productName: baseName,
-    colorLabel: displayColor,
-    dimensions: seoDimensions,
+    colorLabel: displayColor
   });
   const baseDescription =
     productLocalizedDescription(product, language).trim() ||

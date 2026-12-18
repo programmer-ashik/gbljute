@@ -65,10 +65,12 @@ jobs:
             pm2 start ./node_modules/.bin/next --name "gbljute-front" --cwd /var/www/gbljute/gbljute_front -- start -H 127.0.0.1 -p 3005
             pm2 save
 
-            # 5. Live health checks
+            # 5. Live health checks. The apps need a few seconds after a PM2 restart,
+            # so each check retries for up to about 60 seconds before it fails the deploy.
             sleep 3
-            curl -sfI https://www.gbltrade.es/ | head -n 1
-            curl -sfI https://www.gbltrade.es/admin/ | head -n 1
-            curl -sf -o /dev/null https://www.gbltrade.es/api/v1/catalogue
-            curl -sf -o /dev/null https://www.gbltrade.es/catalogue
+            RETRY="--retry 20 --retry-delay 3 --retry-all-errors --max-time 20"
+            curl -sfI $RETRY https://www.gbltrade.es/ | head -n 1
+            curl -sfI $RETRY https://www.gbltrade.es/admin/ | head -n 1
+            curl -sf $RETRY -o /dev/null -w "catalogue API %{http_code}\n" https://www.gbltrade.es/api/v1/catalogue
+            curl -sf $RETRY -o /dev/null -w "catalogue page %{http_code}\n" https://www.gbltrade.es/catalogue
           '

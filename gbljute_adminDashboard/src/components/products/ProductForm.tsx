@@ -18,6 +18,8 @@ import {
   emptySetPieceRow,
   emptyVariantRow,
   SET_PIECE_NAME_OPTIONS,
+  SET_TEMPLATES,
+  setTemplateRows,
   formValuesToPayload,
   productFormSchema,
   type ProductFormValues,
@@ -32,7 +34,7 @@ import {
 } from "@/hooks/useIsolatedVariantFields";
 import type { Category, CategoryTreeNode, CreateProductRequest, Product } from "@/types";
 import { ImageGuideNote } from '@/components/media/ImageGuideNote';
-import { Alert, Button, PageHeader, Spinner, TabPanel, Tabs } from '@/components/ui';
+import { Alert, Button, PageHeader, Spinner, TabPanel, Tabs, useConfirm } from '@/components/ui';
 
 const SIZE_OPTIONS = [
   { value: "S", label: "S", description: "Internal code only — storefront shows dimensions" },
@@ -161,6 +163,23 @@ export function ProductForm({
   const unitType = watch("unitType");
   const setPieces = watch("setPieces");
   const setTotal = (setPieces ?? []).reduce((sum, piece) => sum + (Number(piece.quantity) || 0), 0);
+  const confirm = useConfirm();
+  const applySetTemplate = async (templateId: string) => {
+    const template = setTemplateRows(templateId);
+    if (!template) return;
+    const hasEnteredData = (setPieces ?? []).some((piece) =>
+      Number(piece.widthCm) > 0 || Number(piece.heightCm) > 0 || Number(piece.depthCm) > 0 || Number(piece.weightKg) > 0 || Boolean(piece.label?.trim()));
+    if (hasEnteredData) {
+      const ok = await confirm({
+        title: 'Replace the set contents?',
+        message: 'The rows you entered, with their sizes and weights, are replaced by the template.',
+        confirmLabel: 'Replace',
+      });
+      if (!ok) return;
+    }
+    setPieceFields.replace(template.rows);
+    setValue('setNested', template.nested, { shouldDirty: true });
+  };
 
   const titleEn = watch("titleEn");
   const descriptionEn = watch('descriptionEn');
@@ -1046,6 +1065,15 @@ export function ProductForm({
                 <input type='checkbox' className='h-4 w-4' {...register('setNested')} />
                 Nested: the pieces stack inside each other (e.g. planter shelves, baskets)
               </label>
+              <div className='flex flex-wrap items-center gap-2' role='group' aria-label='Set templates'>
+                <span className='text-xs font-medium text-muted-text'>Start from a template:</span>
+                {SET_TEMPLATES.map((template) => (
+                  <button key={template.id} type='button' className='btn-secondary px-3 py-1 text-xs' onClick={() => void applySetTemplate(template.id)}>
+                    {template.label}
+                  </button>
+                ))}
+              </div>
+              <p className='text-xs text-muted-text'>Templates fill the pieces and quantities only. Enter the real sizes for each piece.</p>
               {setPieceFields.fields.map((field, index) => {
                 const rowErrors = errors.setPieces?.[index];
                 return (
