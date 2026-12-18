@@ -8,6 +8,7 @@ import { toast } from 'react-toastify';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { clearQuote, removeQuoteItem, updateQuoteItem } from '@/store';
 import { quotationVariant, quoteItemName, quoteLineKey, quoteVariantLabel } from '@/utils/quoteLine';
+import { setSummary } from '@/utils/productSet';
 import { useCreateQuotationMutation } from '@/services/api';
 import { t } from '@/i18n/dictionary';
 import { useShopCurrency } from '@/hooks/useShopCurrency';
@@ -91,6 +92,9 @@ export function QuotationPage() {
                 <p className="font-medium">{quoteItemName(item, language)}</p>
                 {item.variant ? (
                   <p className="text-xs text-ink">{quoteVariantLabel(item, language)}</p>
+                ) : null}
+                {item.setContents ? (
+                  <p className="text-xs text-ink">{setSummary(item.setContents, language)}</p>
                 ) : null}
                 {item.itemCode ? (
                   <p className="text-xs text-ink-muted">{item.itemCode}</p>

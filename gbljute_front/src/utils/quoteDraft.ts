@@ -33,6 +33,9 @@ export function quoteDraftFromProduct(
     name: extra?.name || getProductTitle(product, language),
     names: extra?.names ?? namesForAllLanguages((lang) => getProductTitle(product, lang)),
     variant: extra?.variant,
+    setContents:
+      extra?.setContents ??
+      (product.unitType === 'set' && product.setContents?.pieces?.length ? product.setContents : undefined),
     itemCode: extra?.itemCode ?? productItemCode(product),
     quantity: extra?.quantity ?? Math.max(1, product.minimumOrderQty ?? 1),
     unitType: extra?.unitType ?? product.unitType ?? 'piece',

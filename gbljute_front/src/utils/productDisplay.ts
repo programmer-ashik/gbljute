@@ -1,13 +1,5 @@
 import type { Language, Product, ProductRef, ProductSize, ProductVariant } from '@/types';
 
-export const SIZE_DIMENSIONS_CM: Record<ProductSize, string> = {
-  S: '30x40x12',
-  M: '35x48x16',
-  L: '40x58x20',
-  XL: '45x65x25',
-  ONE: '40x58x20',
-};
-
 export type ProductBoxSize = { length: number; width: number; height: number };
 
 export function hasCompleteBox(
@@ -44,18 +36,15 @@ export function resolveVariantBoxSize(
   if (!variant) return undefined;
   const fromDimensions = parseCmTriple(variant.dimensions);
   if (fromDimensions) return fromDimensions;
-  const depthFromSize = variant.size ? parseCmTriple(SIZE_DIMENSIONS_CM[variant.size]) : undefined;
-  if (Number(variant.widthCm) > 0 && Number(variant.heightCm) > 0) {
-    const height = Number(variant.depthCm) > 0 ? Number(variant.depthCm) : depthFromSize?.height ?? 0;
-    if (height > 0) {
-      return {
-        length: Number(variant.widthCm),
-        width: Number(variant.heightCm),
-        height,
-      };
-    }
+  // Only real sizes: never a made-up size from the size code (S, M, L…).
+  if (Number(variant.widthCm) > 0 && Number(variant.heightCm) > 0 && Number(variant.depthCm) > 0) {
+    return {
+      length: Number(variant.widthCm),
+      width: Number(variant.heightCm),
+      height: Number(variant.depthCm),
+    };
   }
-  return depthFromSize;
+  return undefined;
 }
 
 /** Carton / product size from the Product model: boxSize, then variant L×W×H, then size code. */
@@ -112,11 +101,6 @@ export function isToteCustomizerProduct(product: Product): boolean {
     .join(' ')
     .toLowerCase();
   return /tote|shopper|bolso|bolsa|bandolera|\bbags?\b/.test(haystack);
-}
-
-export function productDimensionsLabel(size?: ProductSize | ''): string {
-  const key: ProductSize = size && size in SIZE_DIMENSIONS_CM ? size : 'L';
-  return `${SIZE_DIMENSIONS_CM[key]} (cm)`;
 }
 
 export function defaultGrammage(product: Product): GrammageOption {
@@ -310,7 +294,8 @@ export function variantSizeLabel(variant?: {
     const depth = variant.depthCm ? `x${variant.depthCm}` : '';
     return `${variant.widthCm}x${variant.heightCm}${depth} (cm)`;
   }
-  return productDimensionsLabel(variant.size);
+  // No entered size: show nothing rather than a made-up size from the size code.
+  return '';
 }
 
 export function seoDimensionLabel(variant?: {

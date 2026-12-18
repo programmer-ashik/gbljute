@@ -618,6 +618,8 @@ export interface QuoteDraftItem {
   name: string;
   names?: Partial<Record<Language, string>>;
   variant?: QuoteDraftVariant;
+  /** Copy of the product's set contents when it is sold as a set. */
+  setContents?: SetContents;
   itemCode?: string;
   quantity: number;
   unitType: UnitType;

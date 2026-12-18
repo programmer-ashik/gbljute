@@ -1,4 +1,4 @@
-import type { Language, Product, SetPiece } from '@/types';
+import type { Language, Product, SetContents, SetPiece } from '@/types';
 import { t } from '@/i18n/dictionary';
 import { LOCALE_INTL } from '@/i18n/locales';
 
@@ -24,4 +24,24 @@ export function setPieceDetails(piece: SetPiece, language: Language): string {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** Total pieces in set contents. */
+export const setContentsCount = (contents?: SetContents | null): number =>
+  contents?.pieces?.reduce((sum, piece) => sum + (piece.quantity || 0), 0) ?? 0;
+
+/**
+ * One line for quote lists and PDFs:
+ * "Set of 3: 1 × Large 40 × 40 × 35 cm, 1 × Medium 35 × 35 × 30 cm, 1 × Small".
+ */
+export function setSummary(contents: SetContents | null | undefined, language: Language): string {
+  const count = setContentsCount(contents);
+  if (!contents || count < 2) return '';
+  const pieces = contents.pieces
+    .map((piece) => {
+      const details = setPieceDetails(piece, language);
+      return `${piece.quantity} × ${setPieceName(piece, language)}${details ? ` ${details}` : ''}`;
+    })
+    .join(', ');
+  return `${t(language).product.setOf.replace('{n}', String(count))}: ${pieces}`;
 }

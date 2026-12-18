@@ -1,3 +1,4 @@
+import type { ISetContents } from "../models/product.model.js";
 import type { SupportedLocale } from "../constants/locales.js";
 import type { Translatable } from "../utils/language.util.js";
 import type { BoxPricing, VolumeTier } from "../utils/pricing.js";
@@ -34,6 +35,8 @@ export interface CatalogItem {
   image: string;
   images: string[];
   unitType: string;
+  /** "Set of 3: 1 × Large 40 × 40 × 35 cm, …" in the catalogue language; empty if not a set. */
+  setSummary: string;
   dimensions: string[];
   weight: number | null;
   gsm: number | null;
@@ -91,6 +94,7 @@ export interface CatalogSourceProduct extends Translatable {
   hsCode?: string;
   countryOfOrigin?: string;
   unitType?: string;
+  setContents?: ISetContents | null;
   basePrice: number;
   discountPrice?: number;
   images?: Array<string | { url?: string }>;

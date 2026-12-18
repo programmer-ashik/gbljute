@@ -353,7 +353,7 @@ export async function buildQuotationPdf(
           const customized = item.customizedModules?.filter((key) => key !== "proposal") ?? [];
           cellText(
             doc,
-            [variantText(item.variant), customized.length ? `Customized: ${customized.join(", ")}` : "", item.notes]
+            [variantText(item.variant), item.setSummary, customized.length ? `Customized: ${customized.join(", ")}` : "", item.notes]
               .filter(Boolean)
               .join(" · ") || "—",
             x, y, w, ROW_H,

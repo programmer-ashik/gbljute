@@ -7,6 +7,7 @@ import type {
   CatalogSourceVariant,
 } from "../types/catalog.types.js";
 import { boxCbm } from "./cbm.js";
+import { setContentsSummary } from "./set-contents.js";
 import { getLocalizedField } from "./language.util.js";
 import {
   DEFAULT_BOX_PRICING,
@@ -138,6 +139,7 @@ export function toCatalogItem(
     image: images[0] ?? "",
     images,
     unitType: source.unitType ?? "piece",
+    setSummary: source.unitType === "set" ? setContentsSummary(source.setContents, language) : "",
     dimensions,
     weight: positive(primary?.weight) || null,
     gsm: positive(source.gsm) || null,

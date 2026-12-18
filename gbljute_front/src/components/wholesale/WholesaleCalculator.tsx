@@ -19,6 +19,7 @@ import {
   type WholesaleCalcLine,
 } from '@/utils/cbm';
 import { quoteItemName, quoteLineKey, quoteVariantLabel } from '@/utils/quoteLine';
+import { setSummary } from '@/utils/productSet';
 import { calcLineFromQuoteAndProduct } from '@/utils/quoteDraft';
 import { downloadWholesaleQuotePdf } from '@/utils/wholesaleQuotePdf';
 import type { Language, Product, QuoteDraftItem, UnitType } from '@/types';
@@ -73,8 +74,10 @@ export function WholesaleCalculator({ language }: { language: Language }) {
 
   // Calculator rows are per quote line (product + configuration), named in the current language.
   const localized = (item: QuoteDraftItem): QuoteDraftItem => {
-    const variant = quoteVariantLabel(item, language);
-    return { ...item, key: quoteLineKey(item), name: variant ? `${quoteItemName(item, language)} · ${variant}` : quoteItemName(item, language) };
+    const name = [quoteItemName(item, language), quoteVariantLabel(item, language), setSummary(item.setContents, language)]
+      .filter(Boolean)
+      .join(' · ');
+    return { ...item, key: quoteLineKey(item), name };
   };
 
   const seedRows = (items: QuoteDraftItem[], products: Record<string, Product> = {}) => {
