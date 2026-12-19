@@ -501,10 +501,10 @@ function FamiliesSection({
           const name = family.name || item?.name || family.slug;
           const description = family.description || item?.text || "";
           return (
-            <li key={family.slug}>
+            <li key={family.slug} className='flex'>
               <Link
                 href={`/catalogue?category=${encodeURIComponent(family.slug)}`}
-                className='group block focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-forest'
+                className='group flex w-full flex-col focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-forest'
               >
                 <span className='relative block aspect-[4/5] overflow-hidden rounded-xl bg-sand'>
                   {family.image ? (
@@ -523,10 +523,10 @@ function FamiliesSection({
                 <span className='mt-4 block font-display text-lg font-semibold text-ink'>
                   {name}
                 </span>
-                <span className='mt-1 block text-sm leading-relaxed text-ink-muted'>
+                <span className='mt-1 line-clamp-3 text-sm leading-relaxed text-ink-muted'>
                   {description}
                 </span>
-                <span className='mt-2 block text-xs uppercase tracking-[0.16em] text-forest'>
+                <span className='mt-auto block pt-2 text-xs uppercase tracking-[0.16em] text-forest'>
                   {family.count > 0
                     ? `${home.families.count(family.count)} · ${home.families.view}`
                     : home.families.view}

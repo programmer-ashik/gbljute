@@ -32,12 +32,10 @@ const luminance = (hex: string) => {
   });
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 };
-const darken = (hex: string, amount: number) =>
-  `#${channels(hex)
-    .map((value) => Math.round(value * (1 - amount)).toString(16).padStart(2, '0'))
-    .join('')}`;
+/** Demo tote: cutout photo, body mask and weave shading (public/images/home). */
+const BAG = '/images/home/demo-tote';
 
-/** Interactive preview: pick a colour and see it on a plain tote bag with a logo area. */
+/** Interactive preview: pick a colour and see it on our jute tote with a logo area. */
 export function ColourPreview({ language, colours }: { language: Language; colours?: PreviewColour[] }) {
   const copy = homeInteractiveText(language).colour;
   const real = (colours ?? []).filter((colour) => HEX.test(colour.hex));
@@ -48,44 +46,39 @@ export function ColourPreview({ language, colours }: { language: Language; colou
   const id = useId().replace(/:/g, '');
   const light = luminance(current.hex) > 0.35;
   const ink = light ? '#1a1a1a' : '#fbf9f5';
-  const handle = darken(current.hex, 0.22);
-  const transition = 'transition-[fill,stroke] duration-300 motion-reduce:transition-none';
 
   return (
     <div className='mx-auto w-full max-w-sm md:max-w-none'>
       <div className='rounded-xl bg-sand/60 px-6 pb-6 pt-8'>
-        <svg viewBox='0 0 320 380' role='img' aria-label={fillText(copy.mockupAlt, { name: current.name })} className='mx-auto h-auto w-full max-w-[18rem]'>
-          <defs>
-            <pattern id={`${id}-weave`} width='6' height='6' patternUnits='userSpaceOnUse'>
-              <path d='M0 1.5h6M0 4.5h6' stroke='#000' strokeOpacity='0.10' strokeWidth='1' />
-              <path d='M1.5 0v6M4.5 0v6' stroke='#fff' strokeOpacity='0.10' strokeWidth='1' />
-            </pattern>
-            <linearGradient id={`${id}-shade`} x1='0' x2='1' y1='0' y2='0'>
-              <stop offset='0' stopColor='#000' stopOpacity='0.16' />
-              <stop offset='0.18' stopColor='#000' stopOpacity='0' />
-              <stop offset='0.82' stopColor='#000' stopOpacity='0' />
-              <stop offset='1' stopColor='#000' stopOpacity='0.16' />
-            </linearGradient>
-            <clipPath id={`${id}-body`}>
-              <path d='M44 122h232l14 226a12 12 0 0 1-12 13H42a12 12 0 0 1-12-13z' />
-            </clipPath>
-          </defs>
-          {/* Handles */}
-          <path d='M98 130V96a62 62 0 0 1 124 0v34' fill='none' stroke={handle} strokeWidth='13' strokeLinecap='round' className={transition} />
-          {/* Body with weave and side shading */}
-          <g clipPath={`url(#${id}-body)`}>
-            <rect x='0' y='110' width='320' height='270' fill={current.hex} className={transition} />
-            <rect x='0' y='110' width='320' height='270' fill={`url(#${id}-weave)`} />
-            <rect x='0' y='110' width='320' height='270' fill={`url(#${id}-shade)`} />
-            <rect x='0' y='122' width='320' height='20' fill='#000' fillOpacity='0.08' />
-          </g>
-          <path d='M44 122h232l14 226a12 12 0 0 1-12 13H42a12 12 0 0 1-12-13z' fill='none' stroke={handle} strokeOpacity='0.5' strokeWidth='1.5' className={transition} />
+        {/* Our natural jute tote, cut out once from its product photo: the body takes the chosen
+            colour, the weave shading is multiplied back on top, the cotton handles stay natural. */}
+        <div
+          role='img'
+          aria-label={fillText(copy.mockupAlt, { name: current.name })}
+          className='relative isolate mx-auto aspect-[368/673] w-full max-w-[15rem]'
+        >
+          <img src={`${BAG}.webp`} alt='' className='absolute inset-0 h-full w-full' draggable={false} />
+          <div
+            aria-hidden='true'
+            className='absolute inset-0 transition-colors duration-300 motion-reduce:transition-none'
+            style={{
+              backgroundColor: current.hex,
+              maskImage: `url(${BAG}-mask.png)`,
+              WebkitMaskImage: `url(${BAG}-mask.png)`,
+              maskSize: '100% 100%',
+              WebkitMaskSize: '100% 100%',
+            }}
+          />
+          <img src={`${BAG}-shade.webp`} alt='' className='absolute inset-0 h-full w-full mix-blend-multiply' draggable={false} />
           {/* Print area */}
-          <rect x='100' y='196' width='120' height='92' rx='6' fill='none' stroke={ink} strokeOpacity='0.55' strokeWidth='1.5' strokeDasharray='6 5' />
-          <text x='160' y='247' textAnchor='middle' fontSize='15' fontFamily='inherit' fill={ink} fillOpacity='0.8'>
+          <div
+            aria-hidden='true'
+            className='absolute left-[27%] top-[60%] flex h-[20%] w-[46%] items-center justify-center rounded-md border-[1.5px] border-dashed text-sm'
+            style={{ borderColor: `${ink}8c`, color: `${ink}cc` }}
+          >
             {copy.logo}
-          </text>
-        </svg>
+          </div>
+        </div>
       </div>
 
       <fieldset className='mt-5'>
