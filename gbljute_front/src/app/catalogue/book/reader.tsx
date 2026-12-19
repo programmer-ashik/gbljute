@@ -1019,7 +1019,11 @@ export default function BookReader({
         !grouped && variant?.sku
           ? "/catalogue/variants/" + encodeURIComponent(variant.sku)
           : "/products/" + encodeURIComponent(product.id),
-      dimensions: grouped || setPieces.length ? "" : variantDimensions(variant),
+      // Written for the product's shape by the server ("Ø 33 × H 30 cm"); older data falls back to W × H × D.
+      dimensions: grouped || setPieces.length
+        ? ""
+        : variant?.sizeText || (variantDimensions(variant) ? `${variantDimensions(variant)} cm` : ""),
+      sizeLabel: product.sizeLabel || text("dimensions"),
       setPieces,
       setLine: setPieces.length && product.setShort
         ? `${product.setShort} · ${text("perSet")}`
@@ -1037,14 +1041,17 @@ export default function BookReader({
     [piece.widthCm, piece.heightCm, piece.depthCm]
       .filter((value) => value != null)
       .join(" × ");
-  const renderSetPieces = (pieces: SetPieceRow[]) => {
+  const pieceText = (piece: SetPieceRow) =>
+    piece.sizeText || (pieceSize(piece) ? `${pieceSize(piece)} cm` : "");
+  const renderSetPieces = (pieces: SetPieceRow[], product: CatalogueProduct) => {
+    const shapeHeader = product.sizeLabel || text("dimensions");
     const hasWeight = pieces.some((piece) => piece.weightKg);
     return (
       <table className='mt-1.5 w-full table-fixed border-collapse text-left text-[9px] normal-case leading-tight sm:text-[10px]'>
         <thead>
           <tr className='border-b border-[#6e563b]/50 uppercase tracking-wider'>
             <th className='w-[30%] py-1 pr-1 font-semibold'>{text("size")}</th>
-            <th className='py-1 pr-1 font-semibold'>{text("dimensions")} (cm)</th>
+            <th className='py-1 pr-1 font-semibold'>{shapeHeader}</th>
             {hasWeight && (
               <th className='w-[24%] py-1 text-right font-semibold'>{text("weight")}</th>
             )}
@@ -1054,7 +1061,7 @@ export default function BookReader({
           {pieces.map((piece, index) => (
             <tr key={index} className='border-b border-[#6e563b]/25 align-top'>
               <td className='break-words py-1 pr-1'>{piece.size}</td>
-              <td className='break-words py-1 pr-1 tabular-nums'>{pieceSize(piece) || "—"}</td>
+              <td className='break-words py-1 pr-1 tabular-nums'>{pieceText(piece) || "—"}</td>
               {hasWeight && (
                 <td className='py-1 text-right tabular-nums'>{piece.weightKg ?? "—"}</td>
               )}
@@ -1079,7 +1086,7 @@ export default function BookReader({
             <tr className='border-b border-[#6e563b]/50 uppercase tracking-wider'>
               <th className='w-[34%] py-1 pr-1 font-semibold'>{text("sku")}</th>
               <th className='py-1 pr-1 font-semibold'>{text("variant")}</th>
-              {showCm && <th className='w-[26%] py-1 pr-1 font-semibold'>cm</th>}
+              {showCm && <th className='w-[30%] py-1 pr-1 font-semibold'>{text("size")}</th>}
               {hasPrice && (
                 <th className='w-[22%] py-1 text-right font-semibold'>EUR</th>
               )}
@@ -1108,7 +1115,8 @@ export default function BookReader({
                   </td>
                   {showCm && (
                     <td className='break-words py-1 pr-1'>
-                      {variantDimensions(entry) || "—"}
+                      {entry.sizeText ||
+                        (variantDimensions(entry) ? `${variantDimensions(entry)} cm` : "—")}
                     </td>
                   )}
                   {hasPrice && (
@@ -1208,8 +1216,8 @@ export default function BookReader({
           )}
           {dimensions && (
             <div className='grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] gap-2 border-b border-[#6e563b]/40 py-1.5'>
-              <dt className='min-w-0 break-words'>{text("dimensions")}</dt>
-              <dd className='min-w-0 break-words'>{dimensions} cm</dd>
+              <dt className='min-w-0 break-words'>{details.sizeLabel}</dt>
+              <dd className='min-w-0 break-words normal-case'>{dimensions}</dd>
             </div>
           )}
           {details.setLine && (
@@ -1233,7 +1241,7 @@ export default function BookReader({
             </div>
           )}
         </dl>
-        {details.setPieces.length > 0 && renderSetPieces(details.setPieces)}
+        {details.setPieces.length > 0 && renderSetPieces(details.setPieces, product)}
         {details.grouped && renderVariantTable(item, details.setPieces.length ? 4 : 6)}
         {canAddToQuote && (
           <div className='flex shrink-0 justify-end pt-2'>
@@ -1288,14 +1296,14 @@ export default function BookReader({
             </div>
           )}
           {details.dimensions && (
-            <div className='mt-0.5'>{details.dimensions} cm</div>
+            <div className='mt-0.5 normal-case'>{details.dimensions}</div>
           )}
           {details.setLine && (
             <div className='mt-0.5 normal-case'>
               <div className='line-clamp-1'>{details.setLine}</div>
               <div className='line-clamp-2 tabular-nums'>
                 {details.setPieces
-                  .map((piece) => [piece.size, pieceSize(piece) && `${pieceSize(piece)} cm`].filter(Boolean).join(" "))
+                  .map((piece) => [piece.size, pieceText(piece)].filter(Boolean).join(" "))
                   .join(" · ")}
               </div>
             </div>

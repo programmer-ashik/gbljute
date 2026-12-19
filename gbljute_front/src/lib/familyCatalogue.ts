@@ -7,9 +7,11 @@ export type CatalogueProduct = {
   siblingVariants?: {sku:string;color?:string;size?:string}[];
   /** Sets only: "Set of 3, nested" and one row per piece (L, M, S or the admin's name). */
   unitType?: string; setShort?: string;
-  setPieces?: { size: string; widthCm?: number; heightCm?: number; depthCm?: number; weightKg?: number }[];
+  setPieces?: { size: string; widthCm?: number; heightCm?: number; depthCm?: number; weightKg?: number; sizeText?: string }[];
+  /** round, box, bag or flat, and the size label for it ("Diameter × height"…). */
+  shape?: 'round' | 'box' | 'bag' | 'flat'; sizeLabel?: string;
   variants: { sku: string; title?: string; image?: string; images?: string[]; stockStatus?: 'in_stock' | 'inquire'; weightKg?: number; specifications?: string; color?: string; size?: string; widthCm?: number; heightCm?: number;
-    depthCm?: number; attributes: Record<string, string> }[];
+    depthCm?: number; /** Written for the product's shape, e.g. "Ø 33 × H 30 cm". */ sizeText?: string; attributes: Record<string, string> }[];
 };
 export type CatalogueResult = {
   data: CatalogueProduct[]; total: number; page: number; limit: number;

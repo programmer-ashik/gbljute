@@ -219,7 +219,7 @@ export async function buildDesignHtml(design: CatalogueDesign, data: Data, optio
     if (key === "sku") return v.sku;
     if (key === "color") return v.color || "—";
     if (key === "size") return v.size && v.size !== "ONE" ? v.size : "—";
-    if (key === "dimensions") return dims(v) ? `${dims(v)} cm` : "—";
+    if (key === "dimensions") return v.sizeText || (dims(v) ? `${dims(v)} cm` : "—");
     return v.weightKg != null ? `${v.weightKg} kg` : "—";
   };
   const productBlock = async (p: Product, cat: Category) => {
@@ -244,12 +244,14 @@ export async function buildDesignHtml(design: CatalogueDesign, data: Data, optio
     const pieces = p.setPieces ?? [];
     const rows = p.variants.slice(0, pieces.length ? Math.max(1, Math.floor(cap / pieces.length)) : cap);
     const hidden = p.variants.length - rows.length;
+    // The size column says how sizes are written for this product's shape ("Diameter × height"…).
+    const headerOf = (key: (typeof columns)[number]) =>
+      key === "dimensions" && p.sizeLabel ? p.sizeLabel : colLabel[key];
     const pieceCell = (key: (typeof columns)[number], v: Variant, piece: (typeof pieces)[number], index: number) => {
       if (key === "sku" || key === "color") return index === 0 ? cell(key, v) : "";
       if (key === "size") return piece.size;
       if (key === "dimensions") {
-        const size = [piece.widthCm, piece.heightCm, piece.depthCm].filter(x => x != null).join(" × ");
-        const text = size ? `${size} cm` : "—";
+        const text = piece.sizeText || "—";
         return columns.includes("size") ? text : `${piece.size}: ${text}`;
       }
       return piece.weightKg != null ? `${piece.weightKg} kg` : "—";
@@ -258,7 +260,7 @@ export async function buildDesignHtml(design: CatalogueDesign, data: Data, optio
       ? rows.map(v => pieces.map((piece, i) => `<tr class="${i ? "cont" : "first"}">${columns.map(k => `<td>${esc(pieceCell(k, v, piece, i))}</td>`).join("")}</tr>`).join("")).join("")
       : rows.map(v => `<tr>${columns.map(k => `<td>${esc(cell(k, v))}</td>`).join("")}</tr>`).join("");
     const table = columns.length && p.variants.length
-      ? `<table${pieces.length ? ' class="set-table"' : ""}><thead><tr>${columns.map(k => `<th>${esc(colLabel[k])}</th>`).join("")}</tr></thead><tbody>${body}${hidden > 0 ? `<tr class="more"><td colspan="${columns.length}">+${hidden} ${esc(t.more)}</td></tr>` : ""}</tbody></table>` : "";
+      ? `<table${pieces.length ? ' class="set-table"' : ""}><thead><tr>${columns.map(k => `<th>${esc(headerOf(k))}</th>`).join("")}</tr></thead><tbody>${body}${hidden > 0 ? `<tr class="more"><td colspan="${columns.length}">+${hidden} ${esc(t.more)}</td></tr>` : ""}</tbody></table>` : "";
     const qrLink = design.products.showQr
       ? `<a class="p-link" href="${esc(link)}"><span class="qr-small"><img src="${await qr(link)}" alt=""></span><span>${esc(t.viewOnline)}<br><small>${esc(t.viewOnlineSub)}</small></span></a>` : "";
     return `<article class="product">

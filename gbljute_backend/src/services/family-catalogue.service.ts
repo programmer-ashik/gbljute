@@ -1,5 +1,6 @@
 import { Category } from "../models/category.model.js";
 import { setContentsSummary, setContentsShort, setPieceRows } from "../utils/set-contents.js";
+import { formatShapeSize, productShape, shapeSizeLabel, sizeOf } from "../utils/product-shape.js";
 import { Product } from "../models/product.model.js";
 import { categoryPath, familyOf, fieldsOf, families } from "../constants/product-families.js";
 import { ApiError } from "../utils/api-error.js";
@@ -77,7 +78,7 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
   ]) : [[], [], [], []];
   const cleanValues = (values: unknown[]) => values.filter((v): v is string => typeof v === "string" && !!v.trim()).sort((a,b)=>a.localeCompare(b));
   const [products, total] = await Promise.all([
-    Product.find(filter).select("name itemCode slug translations images variants.sku variants.title variants.stock variants.color variants.colorName variants.size variants.weight variants.images variants.specifications variants.widthCm variants.heightCm variants.depthCm variants.attributes category subcategory minimumOrderQty unitType setContents materials leadTimeDays hsCode description specifications packagingNotes careInstructions gsm countryOfOrigin isCustomizable isFeatured createdAt")
+    Product.find(filter).select("name itemCode slug translations images variants.sku variants.title variants.stock variants.color variants.colorName variants.size variants.weight variants.images variants.specifications variants.widthCm variants.heightCm variants.depthCm variants.dimensions variants.attributes category subcategory minimumOrderQty unitType setContents shape materials leadTimeDays hsCode description specifications packagingNotes careInstructions gsm countryOfOrigin isCustomizable isFeatured createdAt")
       .sort(input.sort === "name" ? { name: 1, _id: 1 } : { createdAt: -1, _id: 1 })
       .skip((input.page - 1) * input.limit).limit(input.limit).lean(), Product.countDocuments(filter),
   ]);
@@ -85,6 +86,8 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
   const data = products.map(product => {
     const entry = byId.get(String(product.subcategory ?? product.category));
     const img = product.images?.[0];
+    // Round, box, bag or flat: how every size of this product is written (Ø 33 × H 30 cm…).
+    const shape = productShape(product.shape, (entry?.path ?? []).map(node => node.slug));
     return {
       id: String(product._id), itemCode: product.itemCode, name: product.translations?.title?.[language] || product.name,
       family: entry?.family, category: entry?.row.slug, image: typeof img === "string" ? img : img?.url,
@@ -92,7 +95,12 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
       unitType: product.unitType,
       setSummary: product.unitType === "set" ? setContentsSummary(product.setContents, language) : "",
       setShort: product.unitType === "set" ? setContentsShort(product.setContents, language) : "",
-      setPieces: product.unitType === "set" ? setPieceRows(product.setContents, language) : [],
+      setPieces: product.unitType === "set"
+        ? setPieceRows(product.setContents, language).map(piece => ({
+            ...piece, sizeText: formatShapeSize(shape, { w: piece.widthCm, h: piece.heightCm, d: piece.depthCm }, language),
+          }))
+        : [],
+      shape, sizeLabel: shapeSizeLabel(shape, language),
       materials: product.materials?.[language] || product.materials?.en,
       description: product.translations?.description?.[language] || product.description,
       specifications: product.specifications?.[language] || product.specifications?.en,
@@ -115,6 +123,7 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
         specifications: v.specifications?.[language] || v.specifications?.en,
         weightKg: v.weight == null ? undefined : v.weight / 1000, color: v.colorName?.[language] || v.color,
         widthCm: v.widthCm, heightCm: v.heightCm, depthCm: v.depthCm,
+        sizeText: formatShapeSize(shape, sizeOf(v), language),
         attributes: Object.fromEntries((entry?.fields ?? []).filter(f => f.buyerVisible && v.attributes?.[f.key])
           .map(f => [f.label, v.attributes![f.key]])),
       })),

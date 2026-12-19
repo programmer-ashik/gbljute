@@ -28,7 +28,7 @@ export function productShape(
     .toLowerCase();
   if (/rug|mat\b|mats|placemat|coaster|runner|floor/.test(slugs)) return 'flat';
   if (/tray/.test(slugs)) return 'box';
-  if (/bag|sack|pouch|tote|wine|bottle|packaging|clutch|handbag/.test(slugs)) return 'bag';
+  if (/bag|sack|pouch|tote|\bwine|bottle|packaging|clutch|handbag/.test(slugs)) return 'bag';
   if (/sea-?grass|basket|planter|bucket/.test(slugs)) return 'round';
   return 'box';
 }
@@ -62,11 +62,11 @@ const LETTERS: Record<Language, { h: string; l: string; w: string; g: string }> 
 };
 
 const LABELS: Record<Language, Record<ProductShape, string>> = {
-  en: { round: 'Diameter × height', box: 'Size (L × W × H)', bag: 'Bag size (W × H × gusset)', flat: 'Size' },
-  es: { round: 'Diámetro × alto', box: 'Medidas (La × An × Al)', bag: 'Medidas del bolso (An × Al × fuelle)', flat: 'Medidas' },
-  nl: { round: 'Diameter × hoogte', box: 'Afmetingen (L × B × H)', bag: 'Tasmaat (B × H × zijvouw)', flat: 'Afmetingen' },
-  de: { round: 'Durchmesser × Höhe', box: 'Maße (L × B × H)', bag: 'Taschengröße (B × H × Seitenfalte)', flat: 'Maße' },
-  ar: { round: 'القطر × الارتفاع', box: 'المقاس (الطول × العرض × الارتفاع)', bag: 'مقاس الحقيبة (العرض × الارتفاع × الجانب)', flat: 'المقاس' },
+  en: { round: 'Diameter × height', box: 'Size (L × W × H)', bag: 'Bag size (W × H × gusset)', flat: 'Size (W × L)' },
+  es: { round: 'Diámetro × alto', box: 'Medidas (La × An × Al)', bag: 'Medidas del bolso (An × Al × fuelle)', flat: 'Medidas (An × La)' },
+  nl: { round: 'Diameter × hoogte', box: 'Afmetingen (L × B × H)', bag: 'Tasmaat (B × H × zijvouw)', flat: 'Afmetingen (B × L)' },
+  de: { round: 'Durchmesser × Höhe', box: 'Maße (L × B × H)', bag: 'Taschengröße (B × H × Seitenfalte)', flat: 'Maße (B × L)' },
+  ar: { round: 'القطر × الارتفاع', box: 'المقاس (الطول × العرض × الارتفاع)', bag: 'مقاس الحقيبة (العرض × الارتفاع × الجانب)', flat: 'المقاس (العرض × الطول)' },
 };
 
 /** The label for the size line, e.g. "Diameter × height". */

@@ -1187,8 +1187,7 @@ export function ProductDetailPage({
                           <tr className='border-b border-line text-xs text-ink-muted'>
                             <th scope='col' className='py-1 pr-3 font-normal'>{copy.product.size}</th>
                             <th scope='col' className='py-1 pr-3 font-normal'>
-                              {/* Flat says just "Size", which the first column already uses. */}
-                              {shape === "flat" ? copy.product.dimensions : shapeSizeLabel(shape, language)}
+                              {shapeSizeLabel(shape, language)}
                             </th>
                             {setHasWeight ? (
                               <th scope='col' className='py-1 text-right font-normal'>{copy.product.weightLabel}</th>
