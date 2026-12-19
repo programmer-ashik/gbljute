@@ -2,7 +2,7 @@
 
 > Paste or reference this file at the start of a new Claude session ("Read ~/Desktop/gbljute-project-context.md first").
 > To load it automatically, copy it into the project as `~/Desktop/ASHIK/gbljute/CLAUDE.md`.
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 ## Working rules (always follow)
 1. **Act as a senior web designer** and aim for a **European-grade B2B** standard: calm, high-trust, strong grid, lots of white space, clear typography, real proof only, accessible (WCAG AA), fast, mobile-first, GDPR-aware. No flashy gradients, stock clichés or hype copy.
@@ -65,18 +65,24 @@
 - Extras approved: **sample orders**, **one-click re-order**, a **design approval step** before production, and a **message thread per BOQ**.
 
 ## Roadmap (one phase at a time, with permission before each)
-1. **Home page redesign** (in progress)
-2. Security fixes + approved-buyer price lock (server-side)
-3. Staff roles and permissions
-4. Customization modules + BOQ fix (two configurations of the same product must not overwrite each other)
-5. Ports, carton options, landed-cost upgrade
-6. Negotiation, versioned quotes, samples, design approval, messages
+All six phases are built and on staging (2026-12-19). None is on `main` yet, so the live site has none of them.
+1. **Home page redesign** (done; on staging, not yet on main)
+2. Security fixes + approved-buyer price lock (server-side) (done; on staging, not yet on main)
+3. Staff roles and permissions (done; on staging, not yet on main)
+4. Customization modules + BOQ fix (two configurations of the same product must not overwrite each other) (done; on staging, not yet on main)
+5. Ports, carton options, landed-cost upgrade (done; on staging, not yet on main)
+6. Negotiation, versioned quotes, samples, design approval, messages (done; on staging, not yet on main)
 
 ## Home page redesign: status
-- Designed and written on 2026-12-17, then **reverted on disk** (cause unknown); needs to be re-applied on request.
-- Planned sections: hero (CMS banners, forest overlay, **Explore the catalogue** / **Request a quotation**, highlights strip) → product families bento grid from categories → "Why buyers source with us" (4 cards on forest) → new arrivals → interactive customization preview (colour swatches on a bag mockup) → 5-step process → interactive CBM/container estimator → best sellers → certificates → partners → blog → final CTA band.
-- Files: `gbljute_front/src/views/HomePage.tsx`, new `gbljute_front/src/i18n/home.ts` (copy for 5 languages), `app/page.tsx` (passes categories), `app/globals.css` (forest colours).
-- Bugs to fix on the old page: certificate images on a red debug background (`bg-red-400`), and partner logos forced to `min-h-[460px]`.
+- **Done.** Committed on 2026-12-18 (`bf50694`, fix `913545c`); the earlier "reverted on disk" note was out of date.
+- Colour swatches on a tote mockup and a quick CBM/container estimator added on 2026-12-19 (`9733688`).
+- **On staging, not yet on `main`** (the live site still has the old page).
+- Sections in order: hero (CMS banners, portrait banners on phones, two buttons, highlights strip) → services ("why buyers source with us") → product families grid from categories → 5-step process on forest → customization with the colour preview → product rail → tools with the container estimator and a link to the full calculator → catalogue band (flip-book, PDF) → certificates and partners (one credentials section) → journal (blog) → final CTA band on forest-deep.
+- Colour preview: uses real colour options from customizable products when there are at least three with a hex code, otherwise six example colours labelled as a preview.
+- Estimator: uses the admin's container settings and the shipment planner's maths (`utils/shipping.ts`); labelled as an estimate.
+- Files: `gbljute_front/src/views/HomePage.tsx`, `src/i18n/home.ts` and `src/i18n/homeInteractive.ts` (copy for 5 languages; es, nl, de and ar are drafts for native review), `src/components/home/ColourPreview.tsx`, `src/components/home/CbmEstimator.tsx`, `app/page.tsx` (passes categories), `app/globals.css` (forest colours).
+- Old page bugs fixed: red certificate background (`bg-red-400`) and partner logos forced to `min-h-[460px]`.
+- Still to do: a visual check on phone and desktop, and native review of the translations.
 
 ## Local environment notes
 - macOS 12: nvm's Node v26 crashes. Use **Node 20 LTS** (`nvm install 20 && nvm use 20`).
@@ -85,4 +91,3 @@
 
 ## Open questions
 - Hostinger plan type (VPS or a Node.js-capable plan)?
-- Why was the home page redesign reverted, and should it be re-applied as is?
