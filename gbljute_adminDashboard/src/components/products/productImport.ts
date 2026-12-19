@@ -17,6 +17,7 @@ export const IMPORT_TEMPLATE_COLUMNS: TemplateColumn[] = [
   { header: 'Category*', key: 'category', width: 22, required: true, help: 'Category name or slug from the Categories sheet.' },
   { header: 'Subcategory', key: 'subcategory', width: 22, help: 'Optional. Must sit under the category. Name or slug.' },
   { header: 'Materials', key: 'materials', width: 22, help: 'English, e.g. 100% natural seagrass.' },
+  { header: 'GSM (g/m²)', key: 'gsm', width: 10, help: 'Fabric weight, e.g. 170. Only for fabric products such as jute or cotton bags. Leave empty for seagrass, rugs and other products.' },
   { header: 'Specifications', key: 'specifications', width: 30, help: 'English, free text.' },
   { header: 'Price (EUR)*', key: 'price', width: 12, required: true, help: 'FOB price per unit, or per set for sets. 12.5 or 12,5.' },
   { header: 'MOQ', key: 'moq', width: 8, help: 'Minimum order, in units (or sets).' },
@@ -51,7 +52,7 @@ const ALIASES: Record<string, string> = {
   size: 'sizecode', widthcm: 'width', heightcm: 'height', depthcm: 'depth', weightg: 'weight',
   priceeur: 'price', variantpriceeur: 'variantprice', photo: 'photos', images: 'photos', image: 'photos',
   setcontents: 'setpieces', nested: 'nestedset', origin: 'countryoforigin', hs: 'hscode',
-  cartoncbm: 'cbmpercarton', cbm: 'cbmpercarton',
+  cartoncbm: 'cbmpercarton', cbm: 'cbmpercarton', fabricweight: 'gsm',
 };
 
 /** "Carton L (cm)" -> "cartonl". Same rule as the backend. */

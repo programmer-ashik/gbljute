@@ -181,6 +181,8 @@ export const productFormSchema = z
     isB2C: z.boolean(),
     minimumOrderQty: z.coerce.number().int().min(1),
     hsCode: z.string().max(12).optional(),
+    /** 0 = no fabric weight (the website then shows none). */
+    gsm: z.coerce.number().min(0, 'GSM cannot be negative').max(5000, 'GSM looks too large'),
     countryOfOrigin: z.string().max(80).optional(),
     volumeTiers: z.array(volumeTierRowSchema).min(1),
     customizationSides: z.array(customizationSideRowSchema).min(1),
@@ -351,6 +353,7 @@ export const defaultProductFormValues: ProductFormValues = {
   isB2C: true,
   minimumOrderQty: 1,
   hsCode: '',
+  gsm: 0,
   countryOfOrigin: 'Bangladesh',
   volumeTiers: defaultVolumeTiers,
   customizationSides: defaultCustomizationSides,
@@ -472,6 +475,7 @@ export function productToFormValues(product: Product): ProductFormValues {
     isB2C: product.isB2C ?? true,
     minimumOrderQty: product.minimumOrderQty ?? product.customization?.moq ?? 1,
     hsCode: product.hsCode ?? '',
+    gsm: product.gsm ?? 0,
     countryOfOrigin: product.countryOfOrigin ?? 'Bangladesh',
     volumeTiers: product.volumeTiers?.length
       ? product.volumeTiers.map((tier) => ({
@@ -588,6 +592,8 @@ export function formValuesToPayload(
     isB2C: values.isB2C,
     minimumOrderQty: values.minimumOrderQty,
     hsCode: values.hsCode?.trim() || undefined,
+    // Always sent, so clearing the field removes a GSM saved earlier.
+    gsm: values.gsm > 0 ? values.gsm : 0,
     countryOfOrigin: values.countryOfOrigin?.trim() || undefined,
     category: values.categoryId,
     secondaryCategoryIds: values.secondaryCategoryIds ?? [],

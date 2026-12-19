@@ -103,7 +103,7 @@ type ProductTab = 'basics' | 'pricing' | 'images' | 'variants' | 'customization'
 
 /** Which tab each top-level form field lives on, so a failed save can open the right tab. */
 const TAB_FIELDS: Record<ProductTab, readonly string[]> = {
-  basics: ['titleEn', 'descriptionEn', 'manufacturerEn', 'materialsEn', 'specificationsEn', 'categoryId', 'subCategoryId', 'secondaryCategoryIds'],
+  basics: ['titleEn', 'descriptionEn', 'manufacturerEn', 'materialsEn', 'gsm', 'specificationsEn', 'categoryId', 'subCategoryId', 'secondaryCategoryIds'],
   pricing: ['autoItemCode', 'itemCode', 'sku', 'slug', 'price', 'discountPrice', 'stock', 'lifecycle', 'isFeatured', 'isB2B', 'isB2C', 'productMeasure', 'productWeightGr', 'productWidthCm', 'productHeightCm', 'productDepthCm'],
   images: ['images'],
   variants: ['variants'],
@@ -444,6 +444,14 @@ export function ProductForm({
               tooltip='Default materials shown on the product page. Colour-specific text can be set on each variant.'
             >
               <FormTextarea rows={3} {...register('materialsEn')} />
+            </FormField>
+            <FormField
+              label='Fabric weight (GSM, g/m²)'
+              tooltip='Only for fabric products such as jute or cotton bags, e.g. 170. Shown on the product page as Fabric weight. 0 or empty = not shown (seagrass, rugs and other products).'
+              error={errors.gsm?.message}
+            >
+              <FormInput type='number' min='0' max='5000' step='1' placeholder='e.g. 170' className='sm:max-w-[12rem]'
+                {...register('gsm')} />
             </FormField>
           </div>
         </section>

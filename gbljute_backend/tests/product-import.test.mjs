@@ -111,3 +111,15 @@ test('Volume discounts "no" gives one 0% tier and no full-carton discount; empty
   assert.equal(unset.boxPricing, undefined);
   assert.throws(() => buildImportProduct(one({ name: 'Tray', price: '3', volumediscounts: 'maybe', photos: 'https://x.test/a.jpg' }), CAT), /Volume discounts/);
 });
+
+test('GSM column sets the fabric weight; empty leaves it out', () => {
+  const bag = buildImportProduct(one({ name: 'Jute tote', price: '2', gsm: '170', photos: 'https://x.test/a.jpg' }), CAT);
+  assert.equal(bag.gsm, 170);
+  assert.ok(createProductSchema.safeParse({ body: bag }).success);
+  assert.equal(normalizeImportHeader('GSM (g/m²)'), 'gsm');
+  assert.equal(normalizeImportHeader('Fabric weight (g/m²)'), 'gsm');
+  const basket = buildImportProduct(one({ name: 'Seagrass basket', price: '2', photos: 'https://x.test/a.jpg' }), CAT);
+  assert.equal('gsm' in basket, false);
+  assert.throws(() => buildImportProduct(one({ name: 'Bag', price: '2', gsm: '170gr', photos: 'https://x.test/a.jpg' }), CAT), /GSM is not a number/);
+  assert.throws(() => buildImportProduct(one({ name: 'Bag', price: '2', gsm: '9000', photos: 'https://x.test/a.jpg' }), CAT), /too large/);
+});

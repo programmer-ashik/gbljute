@@ -11,7 +11,7 @@ export type ImportRowValues = Record<string, string>;
 
 /** Column keys, as produced by normalizeImportHeader from the template's headers. */
 export const IMPORT_COLUMNS = [
-  "group", "name", "description", "category", "subcategory", "materials", "specifications",
+  "group", "name", "description", "category", "subcategory", "materials", "gsm", "specifications",
   "price", "moq", "unittype", "setpieces", "nestedset", "unitspercarton", "cartonl", "cartonw", "cartonh", "cbmpercarton",
   "hscode", "countryoforigin", "customizable", "volumediscounts",
   "sku", "colour", "colourhex", "sizecode", "width", "height", "depth", "weight", "variantprice", "stock", "photos",
@@ -23,7 +23,7 @@ const HEADER_ALIASES: Record<string, ImportColumn> = {
   size: "sizecode", widthcm: "width", heightcm: "height", depthcm: "depth", weightg: "weight",
   priceeur: "price", variantpriceeur: "variantprice", photo: "photos", images: "photos", image: "photos",
   setcontents: "setpieces", nested: "nestedset", origin: "countryoforigin", hs: "hscode",
-  cartoncbm: "cbmpercarton", cbm: "cbmpercarton",
+  cartoncbm: "cbmpercarton", cbm: "cbmpercarton", fabricweight: "gsm",
 };
 
 /** "Carton L (cm)" -> "cartonl", "Price (EUR)*" -> "price". */
@@ -184,6 +184,8 @@ export function buildImportProduct(group: ImportGroup, categories: CategoryIds) 
   const customizable = importYesNo(pick(group, "customizable"), "Customizable");
   const volumeDiscounts = importYesNo(pick(group, "volumediscounts"), "Volume discounts");
   const hsCode = pick(group, "hscode");
+  const gsm = positive(pick(group, "gsm"), "GSM");
+  if (gsm && gsm > 5000) throw new ImportRowError("GSM looks too large (more than 5000 g/m²)");
   if (hsCode && (hsCode.length < 4 || hsCode.length > 12)) throw new ImportRowError("HS code must be 4 to 12 characters");
 
   const multi = group.rows.length > 1 || group.rows.some(({ values }) => text(values.colour));
@@ -233,6 +235,7 @@ export function buildImportProduct(group: ImportGroup, categories: CategoryIds) 
       weight: positive(first.weight, "Weight"),
     }),
     ...(pick(group, "materials") ? { materials: { en: pick(group, "materials") } } : {}),
+    ...(gsm ? { gsm } : {}),
     ...(pick(group, "specifications") ? { specifications: { en: pick(group, "specifications") } } : {}),
     ...(unitType ? { unitType } : {}),
     ...(setContents ? { setContents } : {}),

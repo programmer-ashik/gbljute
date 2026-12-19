@@ -144,6 +144,8 @@ export interface Product {
   isB2C?: boolean;
   minimumOrderQty?: number;
   hsCode?: string;
+  /** Fabric weight in g/m² (jute and cotton fabrics); empty for seagrass, rugs etc. */
+  gsm?: number;
   countryOfOrigin?: string;
   category: ProductRef;
   lifecycle?: "draft" | "published" | "archived";
@@ -234,6 +236,8 @@ export interface CreateProductRequest {
   isB2C?: boolean;
   minimumOrderQty?: number;
   hsCode?: string;
+  /** Fabric weight in g/m² (jute and cotton fabrics); empty for seagrass, rugs etc. */
+  gsm?: number;
   countryOfOrigin?: string;
   category: string;
   subcategory?: string | null;
