@@ -26,8 +26,6 @@ import {
   collectProductGallery,
 } from "@/utils/product";
 import {
-  GRAMMAGE_OPTIONS,
-  defaultGrammage,
   fallbackDescription,
   applyColorToCopy,
   pickLocalized,
@@ -39,7 +37,6 @@ import {
   seoDimensionLabel,
   buildVariantSeoTitle,
   resolveVariantBoxSize,
-  type GrammageOption,
 } from "@/utils/productDisplay";
 import { LOCALE_INTL, SUPPORTED_LOCALES } from "@/i18n/locales";
 import {
@@ -121,9 +118,6 @@ export function ProductDetailPage({
   const [selectedSides, setSelectedSides] = useState<string[]>([]);
   const [specDraft, setSpecDraft] = useState<CustomSpec>({});
   const [specTried, setSpecTried] = useState(false);
-  const [grammage, setGrammage] = useState<GrammageOption>(
-    defaultGrammage(product),
-  );
   const volumeTiers = productVolumeTiers(product);
   const boxUnits = product.boxPricing?.unitsPerBox ?? 150;
   const boxExtra = (product.boxPricing?.extraDiscountPct ?? 2) / 100;
@@ -136,19 +130,6 @@ export function ProductDetailPage({
     () => [...new Set((product.variants ?? []).map((item) => item.color))],
     [product.variants],
   );
-  const weights = useMemo(
-    () =>
-      [
-        ...new Set(
-          (product.variants ?? []).map((item) => item.weight).filter(Boolean),
-        ),
-      ] as number[],
-    [product.variants],
-  );
-  const grammageOptions =
-    weights.length > 0
-      ? weights.map((value) => `${value}gr` as GrammageOption)
-      : [...GRAMMAGE_OPTIONS];
   const primaryVariant = variants.find((item) => item.isPrimary) ?? variants[0];
   const initialVariant =
     resolveProductVariant(product, {
@@ -178,19 +159,15 @@ export function ProductDetailPage({
       : (forColor.find((item) => item.stock > 0) ?? forColor[0]);
     if (!pick) return;
     if (pick.size && pick.size !== size) setSize(pick.size);
-    if (pick.weight) setGrammage(`${pick.weight}gr` as GrammageOption);
   }, [color, product.variants, size]);
 
-  const selected = useMemo(() => {
-    const weightValue = Number.parseInt(String(grammage), 10);
-    const variantsForColorSize = (product.variants ?? []).filter(
-      (item) => item.size === size && item.color === color,
-    );
-    return (
-      variantsForColorSize.find((item) => item.weight === weightValue) ??
-      variantsForColorSize[0]
-    );
-  }, [product.variants, size, color, grammage]);
+  const selected = useMemo(
+    () =>
+      (product.variants ?? []).find(
+        (item) => item.size === size && item.color === color,
+      ),
+    [product.variants, size, color],
+  );
 
   const displayedImages = useMemo(
     () => collectProductGallery(product, selectedColor || color),
@@ -321,20 +298,6 @@ export function ProductDetailPage({
     return "ok" as const;
   };
 
-  const weightStatus = (option: GrammageOption) => {
-    if (weights.length === 0) return "ok" as const;
-    const weightValue = Number.parseInt(option, 10);
-    const matches = (product.variants ?? []).filter(
-      (variant) =>
-        variant.color === color &&
-        (!size || variant.size === size) &&
-        variant.weight === weightValue,
-    );
-    if (!matches.length) return "missing" as const;
-    if (matches.every((variant) => variant.stock < 1)) return "oos" as const;
-    return "ok" as const;
-  };
-
   const toggleSide = (key: string) => {
     setSelectedSides((current) =>
       current.includes(key)
@@ -361,9 +324,6 @@ export function ProductDetailPage({
     if (preferred?.color && preferred.color !== color) {
       setSelectedColor(preferred.color);
       setColor(preferred.color);
-    }
-    if (preferred?.weight) {
-      setGrammage(`${preferred.weight}gr` as GrammageOption);
     }
   };
 
@@ -705,34 +665,6 @@ export function ProductDetailPage({
                 </div>
               ) : null}
 
-              <div>
-                <p className='text-xs uppercase tracking-[0.16em] text-ink-muted'>
-                  {copy.product.fabricWeight}
-                </p>
-                <div className='mt-2 flex flex-wrap gap-2'>
-                  {grammageOptions.map((option) => {
-                    const active = grammage === option;
-                    const status = weightStatus(option);
-                    const disabled = status !== "ok";
-                    return (
-                      <button
-                        key={option}
-                        type='button'
-                        disabled={disabled}
-                        onClick={() => setGrammage(option)}
-                        className={`rounded-full px-4 py-2 text-sm font-medium transition ${
-                          active
-                            ? "bg-sage-dark text-white"
-                            : "border border-line bg-canvas text-ink hover:border-ink/40"
-                        } ${disabled ? "cursor-not-allowed opacity-35 line-through" : ""}`}
-                      >
-                        {option}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {dimensionChoices.length > 0 ? (
                 <div>
                   <p className='text-xs uppercase tracking-[0.16em] text-ink-muted'>
@@ -776,32 +708,7 @@ export function ProductDetailPage({
                 </div>
               ) : null}
             </div>
-          ) : (
-            <div className='mt-8'>
-              <p className='text-xs uppercase tracking-[0.16em] text-ink-muted'>
-                {copy.product.fabricWeight}
-              </p>
-              <div className='mt-2 flex flex-wrap gap-2'>
-                {grammageOptions.map((option) => {
-                  const active = grammage === option;
-                  return (
-                    <button
-                      key={option}
-                      type='button'
-                      onClick={() => setGrammage(option)}
-                      className={`rounded-full px-4 py-2 text-sm font-medium transition ${
-                        active
-                          ? "bg-sage-dark text-white"
-                          : "border border-line bg-canvas text-ink hover:border-ink/40"
-                      }`}
-                    >
-                      {option}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          ) : null}
 
           {canCustomize ? (
             <div className='mt-10'>
@@ -1299,6 +1206,12 @@ export function ProductDetailPage({
                         </p>
                       ) : null}
                     </dd>
+                  </div>
+                ) : null}
+                {product.gsm ? (
+                  <div className='flex justify-between gap-4'>
+                    <dt>{copy.product.fabricWeight}</dt>
+                    <dd className='text-ink'>{product.gsm} g/m²</dd>
                   </div>
                 ) : null}
                 {selected?.weight || product.weight ? (

@@ -202,6 +202,8 @@ export interface Product {
   unitType?: 'piece' | 'set' | 'dozen';
   /** What one set contains (only when unitType is 'set'). */
   setContents?: SetContents | null;
+  /** Fabric weight in g/m², when the admin has set one. */
+  gsm?: number;
   cbmPerUnit?: number;
   dimensions?: string;
   widthCm?: number;
