@@ -40,3 +40,40 @@ export function setContentsSummary(contents?: ISetContents | null, language: Sup
     .join(", ");
   return `${words.setOf.replace("{n}", String(count))}: ${list}${contents.nested ? ` (${words.nested})` : ""}`;
 }
+
+const SHORT_SIZES: Partial<Record<SetPieceName, string>> = { large: "L", medium: "M", small: "S", extraSmall: "XS" };
+
+/** One table row per kind of piece: "L" / "Basket × 4", its size in cm and weight. */
+export interface SetPieceRow {
+  size: string;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weightKg?: number;
+}
+
+/** Rows for a set's piece table; empty when the product is not a set with at least 2 pieces. */
+export function setPieceRows(contents?: ISetContents | null, language: SupportedLocale = "en"): SetPieceRow[] {
+  if (!contents || setPieceTotal(contents) < 2) return [];
+  const words = WORDS[language] ?? WORDS.en;
+  return contents.pieces.map((piece) => {
+    const name = piece.name === "custom"
+      ? piece.label?.trim() || words.pieces.piece
+      : SHORT_SIZES[piece.name] ?? words.pieces[piece.name];
+    return {
+      size: piece.quantity > 1 ? `${name} × ${piece.quantity}` : name,
+      widthCm: piece.widthCm || undefined,
+      heightCm: piece.heightCm || undefined,
+      depthCm: piece.depthCm || undefined,
+      weightKg: piece.weightKg || undefined,
+    };
+  });
+}
+
+/** Short line when the sizes are shown elsewhere: "Set of 3, nested". */
+export function setContentsShort(contents?: ISetContents | null, language: SupportedLocale = "en"): string {
+  const count = setPieceTotal(contents);
+  if (!contents || count < 2) return "";
+  const words = WORDS[language] ?? WORDS.en;
+  return `${words.setOf.replace("{n}", String(count))}${contents.nested ? `, ${words.nested}` : ""}`;
+}

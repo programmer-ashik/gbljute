@@ -1,5 +1,5 @@
 import { Category } from "../models/category.model.js";
-import { setContentsSummary } from "../utils/set-contents.js";
+import { setContentsSummary, setContentsShort, setPieceRows } from "../utils/set-contents.js";
 import { Product } from "../models/product.model.js";
 import { categoryPath, familyOf, fieldsOf, families } from "../constants/product-families.js";
 import { ApiError } from "../utils/api-error.js";
@@ -91,6 +91,8 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
       moq: product.minimumOrderQty, leadTimeDays: product.leadTimeDays, hsCode: product.hsCode,
       unitType: product.unitType,
       setSummary: product.unitType === "set" ? setContentsSummary(product.setContents, language) : "",
+      setShort: product.unitType === "set" ? setContentsShort(product.setContents, language) : "",
+      setPieces: product.unitType === "set" ? setPieceRows(product.setContents, language) : [],
       materials: product.materials?.[language] || product.materials?.en,
       description: product.translations?.description?.[language] || product.description,
       specifications: product.specifications?.[language] || product.specifications?.en,
