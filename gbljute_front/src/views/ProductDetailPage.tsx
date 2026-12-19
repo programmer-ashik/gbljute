@@ -54,7 +54,8 @@ import {
   unitPriceForQuantity,
   customizationSideExtra,
 } from "@/utils/volumePricing";
-import { quoteDraftFromProduct } from "@/utils/quoteDraft";
+import { productCartons, quoteDraftFromProduct } from "@/utils/quoteDraft";
+import { CartonPicker } from "@/components/product/CartonPicker";
 import { t, dictTexts } from "@/i18n/dictionary";
 import { catalogueText } from "@/i18n/catalogue";
 import { setPieceCount, setPieceDetails, setPieceName } from "@/utils/productSet";
@@ -115,6 +116,7 @@ export function ProductDetailPage({
     specs: true,
   });
   const [quantity, setQuantity] = useState(1);
+  const [cartonKey, setCartonKey] = useState<string | undefined>(undefined);
   const [customized, setCustomized] = useState(false);
   const [selectedSides, setSelectedSides] = useState<string[]>([]);
   const [specDraft, setSpecDraft] = useState<CustomSpec>({});
@@ -1096,6 +1098,15 @@ export function ProductDetailPage({
           </div>
           )}
 
+          {canQuote ? (
+            <CartonPicker
+              cartons={productCartons(product)}
+              value={cartonKey}
+              onChange={setCartonKey}
+              language={language}
+            />
+          ) : null}
+
           <div className='mt-6'>
             <p className='text-xs uppercase tracking-[0.16em] text-ink-muted'>
               {copy.product.quantity}
@@ -1172,6 +1183,7 @@ export function ProductDetailPage({
                       unitPrice: priced ? unitPrice : undefined,
                       boxSize:
                         product.boxSize ?? resolveVariantBoxSize(selected),
+                      cartonKey,
                     }),
                   ),
                 );

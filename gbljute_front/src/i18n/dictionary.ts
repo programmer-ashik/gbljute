@@ -343,7 +343,7 @@ export const dictionary = {
     },
     importCalc: {
       title: 'Import cost calculator',
-      intro: 'Estimate landed cost with freight, insurance, duty, and Spanish VAT.',
+      intro: 'Estimate your landed cost per unit from FOB to your warehouse, with your own freight, insurance, duty and clearance figures. VAT is shown separately.',
       selectProduct: 'Select a product',
       shipping: 'Shipping method',
       container: 'Container',
@@ -747,7 +747,7 @@ export const dictionary = {
     },
     importCalc: {
       title: 'Calculadora de importación',
-      intro: 'Estima el coste landed con flete, seguro, arancel e IVA español.',
+      intro: 'Estime su coste puesto por unidad desde FOB hasta su almacén, con sus propias cifras de flete, seguro, arancel y despacho. El IVA se muestra aparte.',
       selectProduct: 'Selecciona un producto',
       shipping: 'Método de envío',
       container: 'Contenedor',
@@ -1139,7 +1139,7 @@ const localePatches: Partial<Record<Language, DeepPartial<Dictionary>>> = {
     },
     importCalc: {
       title: 'Importkosten calculator',
-      intro: 'Schat landed cost met vracht, verzekering, invoerrecht en Spaanse btw.',
+      intro: 'Schat uw kostprijs per eenheid van FOB tot uw magazijn, met uw eigen cijfers voor vracht, verzekering, invoerrecht en inklaring. Btw wordt apart getoond.',
       selectProduct: 'Selecteer een product',
       shipping: 'Verzendmethode',
       container: 'Container',
@@ -1492,7 +1492,7 @@ const localePatches: Partial<Record<Language, DeepPartial<Dictionary>>> = {
     },
     importCalc: {
       title: 'Importkostenrechner',
-      intro: 'Schätzen Sie den Landed Cost mit Fracht, Versicherung, Zoll und spanischer MwSt.',
+      intro: 'Schätzen Sie Ihren Einstandspreis pro Einheit von FOB bis zu Ihrem Lager, mit Ihren eigenen Zahlen für Fracht, Versicherung, Zoll und Abfertigung. Die MwSt. wird separat ausgewiesen.',
       selectProduct: 'Produkt wählen',
       shipping: 'Versandart',
       container: 'Container',
@@ -1889,7 +1889,7 @@ const localePatches: Partial<Record<Language, DeepPartial<Dictionary>>> = {
     },
     importCalc: {
       title: 'حاسبة تكلفة الاستيراد',
-      intro: 'قدّر التكلفة الواصلة مع الشحن والتأمين والرسوم وضريبة إسبانيا.',
+      intro: 'قدّر تكلفة الوحدة من FOB حتى مستودعك باستخدام أرقامك للشحن والتأمين والرسوم الجمركية والتخليص. تظهر ضريبة القيمة المضافة منفصلة.',
       selectProduct: 'اختر منتجاً',
       shipping: 'طريقة الشحن',
       container: 'حاوية',

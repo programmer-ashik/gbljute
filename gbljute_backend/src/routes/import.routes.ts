@@ -25,6 +25,7 @@ router.delete("/duty/:hsCode", ...adminWrite, requirePermission("settings:edit")
 // The duty table is an internal reference for staff, not advice to buyers.
 router.get("/hs-codes", ...adminRead, requirePermission("settings:view", "quotations:view"), validate(hsSearchQuerySchema), importController.hsCodes);
 router.get("/duty/:hsCode", ...adminRead, requirePermission("settings:view", "quotations:view"), validate(hsCodeParamsSchema), importController.duty);
+router.get("/rates", importController.publicRates);
 // Public estimate from the admin's rates: refused unless the admin chose and reviewed them.
 router.post("/calculate", writeLimiter, validate(calculateImportSchema), importController.calculate);
 router.post("/container", writeLimiter, validate(calculateContainerSchema), importController.container);

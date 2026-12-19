@@ -211,6 +211,8 @@ export interface Product {
   primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
+  /** Cartons the buyer can choose from (set by the admin). */
+  cartonOptions?: CartonOption[];
   containerCapacity?: { twentyFoot: number; fortyFoot: number };
   isB2B?: boolean;
   isB2C?: boolean;
@@ -600,6 +602,8 @@ export interface AppSettings {
   businessMode: { b2b: boolean; b2c: boolean };
   /** Print and finish methods for customizable products (active ones only). */
   printOptions?: PrintOption[];
+  /** How quotation totals treat freight and import costs. */
+  importCostMode?: ImportCostMode;
   /** Who sees wholesale prices. The server enforces it; this only picks the right message. */
   pricing?: { visibility: 'approved' | 'public' };
   container: {
@@ -697,6 +701,9 @@ export interface QuoteDraftItem {
   unitsPerBox?: number;
   cartonWeightKg?: number;
   minimumOrderQty?: number;
+  /** Carton the buyer chose; its size, pieces and weight are copied into the fields above. */
+  cartonKey?: string;
+  cartonLabel?: PartialText;
 }
 
 export type SetPieceName = 'large' | 'medium' | 'small' | 'extraSmall' | 'piece' | 'custom';
@@ -715,4 +722,56 @@ export interface SetPiece {
 export interface SetContents {
   nested: boolean;
   pieces: SetPiece[];
+}
+
+
+/** Any subset of languages (carton and port labels). */
+export type PartialText = Partial<Record<Language, string>>;
+
+/** A carton a product ships in. Buyers pick one; they cannot enter their own size. */
+export interface CartonOption {
+  key: string;
+  label?: PartialText;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  pcsPerCarton: number;
+  grossWeightKg?: number | null;
+  isDefault?: boolean;
+}
+
+export type ImportCostMode = 'buyer' | 'admin-rates';
+export type PortChargeBasis = 'shipment' | 'cbm' | 'carton' | 'twentyFoot' | 'fortyFoot' | 'fortyHighCube';
+export type ContainerPlanType = 'lcl' | 'twentyFoot' | 'fortyFoot' | 'fortyHighCube';
+
+export interface ContainerPlan {
+  type: ContainerPlanType;
+  count: number;
+}
+
+/** A loading port as the website sees it. Amounts are left out for visitors who cannot see prices. */
+export interface PublicPort {
+  _id: string;
+  name: string;
+  code?: string;
+  city?: string;
+  country: string;
+  currency: 'EUR' | 'USD';
+  note?: PartialText;
+  isDefault: boolean;
+  charges: Array<{ label: PartialText; basis: PortChargeBasis; amount?: number }>;
+}
+
+/** Reviewed admin rates, present only when the admin chose "Use my rates". */
+export interface PublicImportRates {
+  importCostMode: ImportCostMode;
+  rates: {
+    currency: 'EUR' | 'USD';
+    seaFreightTwenty: number;
+    seaFreightForty: number;
+    insurancePercentage: number;
+    vatRate: number;
+    handlingFee: number;
+    documentationFee: number;
+  } | null;
 }

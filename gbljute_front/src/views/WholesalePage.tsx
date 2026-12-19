@@ -30,6 +30,10 @@ import {
   quoteVariantLabel,
 } from '@/utils/quoteLine';
 import { CustomLineBadges } from '@/components/wholesale/CustomLineBadges';
+import { ShipmentPlanner } from '@/components/wholesale/ShipmentPlanner';
+import { LandedCostCalculator } from '@/components/wholesale/LandedCostCalculator';
+import { useShipmentPlan } from '@/components/wholesale/useShipmentPlan';
+import { CartonLine } from '@/components/wholesale/CartonLine';
 import type { Language, UnitType } from '@/types';
 
 
@@ -133,6 +137,7 @@ function WholesaleForm({ language }: { language: Language }) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const form = useForm<FormValues>({ resolver: zodResolver(schema) });
+  const shipment = useShipmentPlan(items);
 
   useEffect(() => {
     dispatch(hydrateQuote(readQuoteDraft()));
@@ -223,9 +228,12 @@ function WholesaleForm({ language }: { language: Language }) {
       unitType: item.unitType,
       variant: quotationVariant(item.variant),
       customSpec: quotationCustomSpec(item.customSpec),
+      cartonKey: item.cartonKey,
     })),
     notes: notesFrom(values) || undefined,
     designFiles,
+    loadingPort: shipment.port?._id,
+    containerPlan: shipment.plan ?? undefined,
   });
 
   const requireLoginForQuote = () => {
@@ -354,7 +362,7 @@ function WholesaleForm({ language }: { language: Language }) {
   ] as const;
 
   return (
-    <section className="mx-auto max-w-3xl px-6 py-16">
+    <section className="mx-auto max-w-4xl px-6 py-16">
       <p className="text-xs uppercase tracking-[0.22em] text-sage-dark">B2B</p>
       <h1 className="mt-3 font-display text-4xl font-semibold">
         <LocaleText language={language} texts={labels.title} nowrap={false} />
@@ -406,6 +414,7 @@ function WholesaleForm({ language }: { language: Language }) {
                   {item.setContents ? (
                     <p className="text-xs text-ink">{setSummary(item.setContents, language)}</p>
                   ) : null}
+                  <CartonLine item={item} language={language} />
                   <p className="text-xs text-ink-muted">
                     {copy.quote.itemCode}: {item.itemCode || '—'} · {copy.quote.cbm}{' '}
                     {(lineCbm(item)).toFixed(4)}
@@ -453,6 +462,13 @@ function WholesaleForm({ language }: { language: Language }) {
           </ul>
         )}
       </div>
+
+      {draftReady && items.length > 0 ? (
+        <div className="mt-10 space-y-6">
+          <ShipmentPlanner plan={shipment} language={language} />
+          <LandedCostCalculator plan={shipment} items={items} language={language} />
+        </div>
+      ) : null}
 
       <form
         onSubmit={form.handleSubmit(openPreview, () => toast.error(copy.quote.checkFields))}

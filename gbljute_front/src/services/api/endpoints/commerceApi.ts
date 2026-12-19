@@ -1,5 +1,14 @@
 import { apiSlice } from '../apiSlice';
-import type { ApiSuccessResponse, AppSettings, DesignTemplate, QuotationItemVariant } from '@/types';
+import type {
+  ApiSuccessResponse,
+  AppSettings,
+  ContainerPlan,
+  CustomSpec,
+  DesignTemplate,
+  PublicImportRates,
+  PublicPort,
+  QuotationItemVariant,
+} from '@/types';
 
 export const commerceApi = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
@@ -21,13 +30,25 @@ export const commerceApi = apiSlice.injectEndpoints({
           quantity: number;
           unitType?: string;
           variant?: QuotationItemVariant;
+          customSpec?: CustomSpec;
+          cartonKey?: string;
         }>;
         notes?: string;
         designFiles?: Array<{ url: string; name?: string }>;
+        loadingPort?: string;
+        containerPlan?: ContainerPlan;
       }
     >({
       query: (body) => ({ url: '/quotations', method: 'POST', body }),
       invalidatesTags: ['Quotations'],
+    }),
+    /** Active loading ports; charge amounts only for visitors who may see prices. */
+    getPorts: builder.query<ApiSuccessResponse<PublicPort[]>, void>({
+      query: () => '/ports',
+    }),
+    /** The cost rule, and the admin's reviewed rates when "Use my rates" is on. */
+    getImportRates: builder.query<ApiSuccessResponse<PublicImportRates>, void>({
+      query: () => '/import/rates',
     }),
     getMyQuotations: builder.query<
       ApiSuccessResponse<{
@@ -55,4 +76,6 @@ export const {
   useGetTemplatesQuery,
   useCreateQuotationMutation,
   useGetMyQuotationsQuery,
+  useGetPortsQuery,
+  useGetImportRatesQuery,
 } = commerceApi;

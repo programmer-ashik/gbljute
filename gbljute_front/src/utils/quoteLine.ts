@@ -7,7 +7,18 @@ import { t } from '@/i18n/dictionary';
  * A quote line is one product configuration. Two colours, sizes or customizations of the
  * same product are separate lines, so adding one never overwrites the other.
  */
-export function buildQuoteLineKey(productId: string, variant?: QuoteDraftVariant, spec?: CustomSpec): string {
+export function buildQuoteLineKey(
+  productId: string,
+  variant?: QuoteDraftVariant,
+  spec?: CustomSpec,
+  /** Only for a carton other than the product's default, so existing lines keep their keys. */
+  cartonKey?: string,
+): string {
+  const base = lineKeyWithoutCarton(productId, variant, spec);
+  return cartonKey ? `${base}|carton:${cartonKey}` : base;
+}
+
+function lineKeyWithoutCarton(productId: string, variant?: QuoteDraftVariant, spec?: CustomSpec): string {
   const custom = specKey(spec);
   if (!variant) return custom ? `${productId}|custom:${custom}` : productId;
   const parts = [

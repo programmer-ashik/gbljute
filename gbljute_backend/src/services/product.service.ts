@@ -904,6 +904,7 @@ export class ProductService {
       primaryMeasure: data.primaryMeasure,
       boxSize: channel.boxSize,
       unitsPerBox: channel.unitsPerBox,
+      cartonOptions: (data.cartonOptions ?? []) as IProduct["cartonOptions"],
       containerCapacity: channel.containerCapacity,
       isB2B: channel.isB2B,
       isB2C: channel.isB2C,
@@ -1095,6 +1096,7 @@ export class ProductService {
     if (data.primaryMeasure !== undefined) patch.primaryMeasure = data.primaryMeasure;
     patch.boxSize = channel.boxSize;
     patch.unitsPerBox = channel.unitsPerBox;
+    if (data.cartonOptions !== undefined) patch.cartonOptions = data.cartonOptions as IProduct["cartonOptions"];
     patch.containerCapacity = channel.containerCapacity;
     patch.isB2B = channel.isB2B;
     patch.isB2C = channel.isB2C;
