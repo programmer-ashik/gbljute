@@ -66,9 +66,6 @@ export function resolveProductUnitsPerBox(product: Product): number | undefined 
   return units && units > 0 ? units : undefined;
 }
 
-export const GRAMMAGE_OPTIONS = ['120gr', '140gr', '170gr'] as const;
-export type GrammageOption = (typeof GRAMMAGE_OPTIONS)[number];
-
 export function catalogRefId(value: ProductRef | null | undefined): string {
   if (!value) return '';
   return typeof value === 'string' ? value : value._id;
@@ -101,14 +98,6 @@ export function isToteCustomizerProduct(product: Product): boolean {
     .join(' ')
     .toLowerCase();
   return /tote|shopper|bolso|bolsa|bandolera|\bbags?\b/.test(haystack);
-}
-
-export function defaultGrammage(product: Product): GrammageOption {
-  const haystack = `${product.description} ${product.name}`.toLowerCase();
-  const match = haystack.match(/\b(120|140|170)\s*(gr|g\/m|g\/m²|gsm)\b/);
-  if (match?.[1] === '120') return '120gr';
-  if (match?.[1] === '140') return '140gr';
-  return '170gr';
 }
 
 export function fallbackDescription(language: Language): string {
