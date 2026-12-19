@@ -34,6 +34,18 @@ const DOCK_LABELS: Record<AppLocale, { products: string; b2b: string; categories
   ar: { products: 'المنتجات', b2b: 'للشركات', categories: 'الفئات', catalogue: 'الكتالوج', close: 'إغلاق القائمة' },
 };
 
+
+/**
+ * Cloudinary uploads can be several MB. Ask Cloudinary for a header-sized copy
+ * (empty margins trimmed, 96 px high for 3× screens) in the best format the browser accepts.
+ */
+function headerLogoSrc(src: string): string {
+  const marker = '/image/upload/';
+  const index = src.indexOf(marker);
+  if (!src.startsWith('https://res.cloudinary.com/') || index < 0) return src;
+  return `${src.slice(0, index + marker.length)}e_trim/h_96,c_fit,f_auto,q_auto/${src.slice(index + marker.length)}`;
+}
+
 export function Header({ initialCms }: { initialCms?: CmsPublicContent | null }) {
   const dispatch = useAppDispatch();
   const router = useRouter();
@@ -157,20 +169,26 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
     setSearchOpen(false);
   };
 
-  const logo = cms?.logo?.url ? (
+  const logoUrl = cms?.logo?.url ? headerLogoSrc(safeImageSrc(cms.logo.url)) : '';
+  const logo = logoUrl ? (
     <img
-    src={safeImageSrc(cms.logo.url)}
-    onError={useImageFallback}
-      alt={cms.logo.alt || copy.brand}
+      src={logoUrl}
+      onError={useImageFallback}
+      alt={cms?.logo?.alt || copy.brand}
       className="h-9 w-auto max-w-[180px] object-contain"
     />
   ) : (
     copy.brand
   );
+  // Collapsed corner badge: an uploaded logo keeps its own colours on a light pill;
+  // without one, the brand name stays white on the dark pill.
+  const cornerBadge = logoUrl
+    ? 'left-3 top-2 translate-x-0 rounded-full border border-line bg-canvas/95 px-3 py-2.5 shadow-xl backdrop-blur-xl sm:left-6 sm:top-3 sm:px-4 sm:py-2 [&_img]:h-[1.4rem] [&_img]:max-w-[5.75rem] sm:[&_img]:h-8 sm:[&_img]:max-w-[9.5rem]'
+    : 'left-3 top-2 translate-x-0 rounded-full bg-neutral-950/85 px-3 py-3 text-lg backdrop-blur-xl sm:left-6 sm:top-3';
 
   return (
     <header className="absolute inset-x-0 top-0 z-50">
-      <Link href="/" aria-label={copy.brand} className={`fixed z-[96] font-display font-semibold tracking-tight text-white drop-shadow-lg transition-[top,left,transform,font-size] duration-500 ease-out motion-reduce:transition-none ${isHome && !scrolled ? 'left-1/2 top-20 -translate-x-1/2 text-4xl sm:top-14 sm:text-6xl' : 'left-3 top-2 translate-x-0 rounded-full bg-neutral-950/85 px-3 py-3 text-lg backdrop-blur-xl sm:left-6 sm:top-3 [&_img]:h-6 [&_img]:max-w-20 [&_img]:brightness-0 [&_img]:invert sm:[&_img]:max-w-28'}`}>
+      <Link href="/" aria-label={copy.brand} className={`fixed z-[96] font-display font-semibold tracking-tight text-white drop-shadow-lg transition-[top,left,transform,font-size] duration-500 ease-out motion-reduce:transition-none ${isHome && !scrolled ? 'left-1/2 top-20 -translate-x-1/2 text-4xl sm:top-14 sm:text-6xl' : cornerBadge}`}>
         {isHome && !scrolled ? copy.brand.toUpperCase() : logo}
       </Link>
       <div ref={islandRef} className="fixed right-3 top-2 z-[95] flex h-12 max-w-[calc(100vw-8rem)] items-center gap-0 rounded-full border border-white/20 bg-neutral-950/85 px-1 text-white shadow-xl backdrop-blur-xl sm:right-6 sm:top-3 sm:gap-1 sm:px-3">
