@@ -28,11 +28,11 @@ export type DesignRenderOptions = {
 
 /* ---------- built-in labels (admin text is edited in the design itself) ---------- */
 const LABELS = {
-  en: { material: "Material", moq: "MOQ", hsCode: "HS code", origin: "Origin", itemCode: "Item code", customizable: "Customizable", sku: "SKU", color: "Colour", size: "Size", dimensions: "Dimensions (W × H × D)", weight: "Weight", viewOnline: "View online", viewOnlineSub: "Specifications and photos", products: "products", variants: "variants", pcs: "pcs", set: "Set", sets: "sets", more: "more variants online", contact: "Contact", previewNote: "Preview shows the first product pages only." },
-  es: { material: "Material", moq: "Pedido mínimo", hsCode: "Código HS", origin: "Origen", itemCode: "Código", customizable: "Personalizable", sku: "SKU", color: "Color", size: "Talla", dimensions: "Medidas (An × Al × P)", weight: "Peso", viewOnline: "Ver en línea", viewOnlineSub: "Especificaciones y fotos", products: "productos", variants: "variantes", pcs: "uds", set: "Juego", sets: "juegos", more: "variantes más en línea", contact: "Contacto", previewNote: "La vista previa muestra solo las primeras páginas." },
-  nl: { material: "Materiaal", moq: "MOQ", hsCode: "HS-code", origin: "Herkomst", itemCode: "Artikelcode", customizable: "Aanpasbaar", sku: "SKU", color: "Kleur", size: "Maat", dimensions: "Afmetingen (B × H × D)", weight: "Gewicht", viewOnline: "Online bekijken", viewOnlineSub: "Specificaties en foto's", products: "producten", variants: "varianten", pcs: "st.", set: "Set", sets: "sets", more: "varianten meer online", contact: "Contact", previewNote: "Het voorbeeld toont alleen de eerste productpagina's." },
-  de: { material: "Material", moq: "MOQ", hsCode: "HS-Code", origin: "Herkunft", itemCode: "Artikelnr.", customizable: "Anpassbar", sku: "SKU", color: "Farbe", size: "Größe", dimensions: "Maße (B × H × T)", weight: "Gewicht", viewOnline: "Online ansehen", viewOnlineSub: "Spezifikationen und Fotos", products: "Produkte", variants: "Varianten", pcs: "Stk.", set: "Set", sets: "Sets", more: "weitere Varianten online", contact: "Kontakt", previewNote: "Die Vorschau zeigt nur die ersten Produktseiten." },
-  ar: { material: "الخامة", moq: "الحد الأدنى للطلب", hsCode: "رمز HS", origin: "بلد المنشأ", itemCode: "رمز المنتج", customizable: "قابل للتخصيص", sku: "SKU", color: "اللون", size: "المقاس", dimensions: "الأبعاد (عرض × ارتفاع × عمق)", weight: "الوزن", viewOnline: "اعرض عبر الإنترنت", viewOnlineSub: "المواصفات والصور", products: "منتجات", variants: "أنواع", pcs: "قطعة", set: "الطقم", sets: "أطقم", more: "أنواع أخرى عبر الإنترنت", contact: "التواصل", previewNote: "تعرض المعاينة صفحات المنتجات الأولى فقط." },
+  en: { perSet: "price per set", material: "Material", moq: "MOQ", hsCode: "HS code", origin: "Origin", itemCode: "Item code", customizable: "Customizable", sku: "SKU", color: "Colour", size: "Size", dimensions: "Dimensions (W × H × D)", weight: "Weight", viewOnline: "View online", viewOnlineSub: "Specifications and photos", products: "products", variants: "variants", pcs: "pcs", set: "Set", sets: "sets", more: "more variants online", contact: "Contact", previewNote: "Preview shows the first product pages only." },
+  es: { perSet: "precio por juego", material: "Material", moq: "Pedido mínimo", hsCode: "Código HS", origin: "Origen", itemCode: "Código", customizable: "Personalizable", sku: "SKU", color: "Color", size: "Talla", dimensions: "Medidas (An × Al × P)", weight: "Peso", viewOnline: "Ver en línea", viewOnlineSub: "Especificaciones y fotos", products: "productos", variants: "variantes", pcs: "uds", set: "Juego", sets: "juegos", more: "variantes más en línea", contact: "Contacto", previewNote: "La vista previa muestra solo las primeras páginas." },
+  nl: { perSet: "prijs per set", material: "Materiaal", moq: "MOQ", hsCode: "HS-code", origin: "Herkomst", itemCode: "Artikelcode", customizable: "Aanpasbaar", sku: "SKU", color: "Kleur", size: "Maat", dimensions: "Afmetingen (B × H × D)", weight: "Gewicht", viewOnline: "Online bekijken", viewOnlineSub: "Specificaties en foto's", products: "producten", variants: "varianten", pcs: "st.", set: "Set", sets: "sets", more: "varianten meer online", contact: "Contact", previewNote: "Het voorbeeld toont alleen de eerste productpagina's." },
+  de: { perSet: "Preis pro Set", material: "Material", moq: "MOQ", hsCode: "HS-Code", origin: "Herkunft", itemCode: "Artikelnr.", customizable: "Anpassbar", sku: "SKU", color: "Farbe", size: "Größe", dimensions: "Maße (B × H × T)", weight: "Gewicht", viewOnline: "Online ansehen", viewOnlineSub: "Spezifikationen und Fotos", products: "Produkte", variants: "Varianten", pcs: "Stk.", set: "Set", sets: "Sets", more: "weitere Varianten online", contact: "Kontakt", previewNote: "Die Vorschau zeigt nur die ersten Produktseiten." },
+  ar: { perSet: "السعر لكل طقم", material: "الخامة", moq: "الحد الأدنى للطلب", hsCode: "رمز HS", origin: "بلد المنشأ", itemCode: "رمز المنتج", customizable: "قابل للتخصيص", sku: "SKU", color: "اللون", size: "المقاس", dimensions: "الأبعاد (عرض × ارتفاع × عمق)", weight: "الوزن", viewOnline: "اعرض عبر الإنترنت", viewOnlineSub: "المواصفات والصور", products: "منتجات", variants: "أنواع", pcs: "قطعة", set: "الطقم", sets: "أطقم", more: "أنواع أخرى عبر الإنترنت", contact: "التواصل", previewNote: "تعرض المعاينة صفحات المنتجات الأولى فقط." },
 } satisfies Record<SupportedLocale, Record<string, string>>;
 
 /* ---------- fonts (bundled, embedded so the PDF looks the same on every server) ---------- */
@@ -235,18 +235,35 @@ export async function buildDesignHtml(design: CatalogueDesign, data: Data, optio
       if (key === "itemCode" && p.itemCode) specs.push([t.itemCode, p.itemCode]);
     }
     // A set's contents always print: without them buyers cannot tell what one unit is.
-    if (p.setSummary) specs.unshift([t.set, p.setSummary]);
+    // A set's contents always print. With piece sizes the table lists them, so the line stays short.
+    if (p.setPieces?.length) specs.unshift([t.set, `${p.setShort} · ${t.perSet}`]);
+    else if (p.setSummary) specs.unshift([t.set, p.setSummary]);
     const tag = fields.includes("customizable") && p.customizable ? ` · <span class="tag">${esc(t.customizable)}</span>` : "";
     const desc = fields.includes("description") && p.description ? `<p class="desc">${esc(p.description)}</p>` : "";
-    const rows = p.variants.slice(0, cap);
+    // A set is one SKU: its rows are the pieces (L, M, S…), SKU and colour on the first row only.
+    const pieces = p.setPieces ?? [];
+    const rows = p.variants.slice(0, pieces.length ? Math.max(1, Math.floor(cap / pieces.length)) : cap);
     const hidden = p.variants.length - rows.length;
+    const pieceCell = (key: (typeof columns)[number], v: Variant, piece: (typeof pieces)[number], index: number) => {
+      if (key === "sku" || key === "color") return index === 0 ? cell(key, v) : "";
+      if (key === "size") return piece.size;
+      if (key === "dimensions") {
+        const size = [piece.widthCm, piece.heightCm, piece.depthCm].filter(x => x != null).join(" × ");
+        const text = size ? `${size} cm` : "—";
+        return columns.includes("size") ? text : `${piece.size}: ${text}`;
+      }
+      return piece.weightKg != null ? `${piece.weightKg} kg` : "—";
+    };
+    const body = pieces.length
+      ? rows.map(v => pieces.map((piece, i) => `<tr class="${i ? "cont" : "first"}">${columns.map(k => `<td>${esc(pieceCell(k, v, piece, i))}</td>`).join("")}</tr>`).join("")).join("")
+      : rows.map(v => `<tr>${columns.map(k => `<td>${esc(cell(k, v))}</td>`).join("")}</tr>`).join("");
     const table = columns.length && p.variants.length
-      ? `<table><thead><tr>${columns.map(k => `<th>${esc(colLabel[k])}</th>`).join("")}</tr></thead><tbody>${rows.map(v => `<tr>${columns.map(k => `<td>${esc(cell(k, v))}</td>`).join("")}</tr>`).join("")}${hidden > 0 ? `<tr class="more"><td colspan="${columns.length}">+${hidden} ${esc(t.more)}</td></tr>` : ""}</tbody></table>` : "";
+      ? `<table${pieces.length ? ' class="set-table"' : ""}><thead><tr>${columns.map(k => `<th>${esc(colLabel[k])}</th>`).join("")}</tr></thead><tbody>${body}${hidden > 0 ? `<tr class="more"><td colspan="${columns.length}">+${hidden} ${esc(t.more)}</td></tr>` : ""}</tbody></table>` : "";
     const qrLink = design.products.showQr
       ? `<a class="p-link" href="${esc(link)}"><span class="qr-small"><img src="${await qr(link)}" alt=""></span><span>${esc(t.viewOnline)}<br><small>${esc(t.viewOnlineSub)}</small></span></a>` : "";
     return `<article class="product">
       <div class="p-top">
-        <div class="p-photos"><figure class="p-main" style="aspect-ratio:${ratioCss(design.products.imageRatio)}">${img(p.image, p.name)}</figure>${extras.length ? `<div class="p-thumbs">${extras.map(u => `<figure>${img(u)}</figure>`).join("")}</div>` : ""}</div>
+        <div class="p-photos"><figure class="p-main" style="aspect-ratio:${ratioCss(design.products.imageRatio)}">${img(p.image, p.name)}</figure>${extras.length ? `<div class="p-thumbs">${extras.map(u => `<figure>${img(u).replace("<img ", "<img data-optional ")}</figure>`).join("")}</div>` : ""}</div>
         <div class="p-info"><p class="kicker dark">${esc(cat.name)}${tag}</p><h3>${esc(cleanTitle(p.name))}</h3>${desc}${specs.length ? `<dl>${specs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}${qrLink}</div>
       </div>${table}
     </article>`;
@@ -385,11 +402,13 @@ img{display:block;width:100%;height:100%;object-fit:cover}
 .products .body{display:flex;flex-direction:column}
 .products hr{border:0;border-top:1px solid ${c.line};margin:6mm 0}
 .product{display:flex;flex-direction:column;gap:4mm;min-width:0}
-.p-top{display:grid;grid-template-columns:auto 1fr;gap:7mm}
-.p-photos{display:flex;gap:2mm}
-.p-main{margin:0;width:44mm;border-radius:${r};overflow:hidden;background:${c.line}}
+.p-top{display:grid;grid-template-columns:auto 1fr;gap:7mm;align-items:start}
+/* Photos keep their frame's ratio whatever the text height, and are never cropped. */
+.p-photos{display:flex;gap:2mm;align-items:flex-start}
+.p-main{margin:0;width:44mm;border-radius:${r};overflow:hidden;background:#fff}
 .p-thumbs{display:flex;flex-direction:column;gap:2mm;width:12mm}
-.p-thumbs figure{margin:0;width:12mm;height:12mm;border-radius:calc(${r} * .7);overflow:hidden;background:${c.line}}
+.p-thumbs figure{margin:0;width:12mm;height:12mm;border-radius:calc(${r} * .7);overflow:hidden;background:#fff}
+.p-main img,.p-thumbs img{object-fit:contain}
 .p-info{min-width:0;display:flex;flex-direction:column}
 .p-info h3{font-size:${s.productTitle}pt;margin:0 0 2mm;color:${c.text};font-weight:700}
 .tag{color:${c.primary};background:color-mix(in srgb,${c.accent} 30%,${c.page});padding:.4mm 2mm;border-radius:5mm;letter-spacing:.08em}
@@ -407,6 +426,9 @@ th{text-align:left;font-weight:600;color:${c.tableHeaderText};background:${c.tab
 th:first-child{border-top-left-radius:calc(${r} * .7)}th:last-child{border-top-right-radius:calc(${r} * .7)}
 td{padding:1.4mm 2mm;border-bottom:1px solid ${c.line}}
 tbody tr:nth-child(even) td{background:${c.tableStripe}}
+.set-table tbody tr:nth-child(even) td{background:none}
+/* One line under each whole set, none between its pieces. */
+.set-table tr:has(+ tr.cont) td{border-bottom:0}
 td:first-child{font-weight:600}
 tr.more td{font-weight:400;color:${c.primary};font-style:italic}
 .per-1 .p-top{grid-template-columns:auto 1fr}

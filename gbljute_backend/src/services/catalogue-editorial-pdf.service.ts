@@ -57,12 +57,13 @@ export async function inlineImages(html: string, placeholder = '<div class="plac
     if (raw.startsWith('data:image/png;base64,')) continue;
     if (!cache.has(raw)) cache.set(raw, loadEditorialImage(raw));
     const dataUrl = await cache.get(raw);
+    // An extra photo (data-optional) that cannot be loaded is left out; a main photo gets the placeholder.
     const replacement = dataUrl
       ? match[0].replace(`src="${match[1]}"`, `src="${dataUrl}"`)
-      : placeholder;
+      : /\sdata-optional[\s>]/.test(match[0]) ? '' : placeholder;
     html = html.replace(match[0], replacement);
   }
-  return html;
+  return html.replace(/<figure>\s*<\/figure>/g, '').replace(/<div class="p-thumbs">\s*<\/div>/g, '');
 }
 export async function renderEditorialPdf(language: SupportedLocale, category?: string): Promise<Buffer> {
   const executable = await resolveChromeExecutable();
