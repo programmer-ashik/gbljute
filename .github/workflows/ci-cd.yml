@@ -26,9 +26,28 @@ jobs:
           : "${HOME:?HOME must be set for SSH setup}"
           mkdir -p "$HOME/.ssh"
           chmod 700 "$HOME/.ssh"
-          ssh-keyscan -p "${VPS_PORT:-22}" -H "$VPS_HOST" >> "$HOME/.ssh/known_hosts"
+          # The VPS sometimes drops SSH connections. Retry the host key scan and a
+          # test connection; the deploy script itself still runs only once.
+          for attempt in 1 2 3 4 5 6; do
+            if ssh-keyscan -T 15 -p "${VPS_PORT:-22}" -H "$VPS_HOST" > "$HOME/.ssh/vps_host_keys" 2>/dev/null \
+              && [ -s "$HOME/.ssh/vps_host_keys" ]; then
+              cat "$HOME/.ssh/vps_host_keys" >> "$HOME/.ssh/known_hosts"
+              break
+            fi
+            echo "Host key scan failed (attempt $attempt of 6), retrying in 10 s"
+            [ "$attempt" = 6 ] && exit 1
+            sleep 10
+          done
 
-          ssh -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'set -e
+          SSH_OPTS="-o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=6"
+          for attempt in 1 2 3 4 5 6; do
+            if ssh $SSH_OPTS -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" true; then break; fi
+            echo "SSH connection failed (attempt $attempt of 6), retrying in 10 s"
+            [ "$attempt" = 6 ] && exit 1
+            sleep 10
+          done
+
+          ssh $SSH_OPTS -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'set -e
             cd /var/www/gbljute
             git fetch origin staging
             # Next.js rewrites tracked generated files such as next-env.d.ts during builds.
