@@ -27,6 +27,7 @@ import {
 import { PreferredLanguage } from "../models/user.model.js";
 import { getLocalizedField, Translatable } from "../utils/language.util.js";
 import { slugify } from "../utils/slug.js";
+import { isPlaceholderSize } from "../utils/product-shape.js";
 import {
   DEFAULT_BOX_PRICING,
   DEFAULT_CUSTOMIZATION,
@@ -1461,7 +1462,8 @@ export class ProductService {
             widthCm: variant.widthCm,
             heightCm: variant.heightCm,
             depthCm: variant.depthCm,
-            dimensions: variant.dimensions,
+            // The old "34x60-cm" placeholder is not a size: drop it when the product is saved.
+            dimensions: isPlaceholderSize(variant.dimensions) ? undefined : variant.dimensions,
             title,
             description,
             specifications,

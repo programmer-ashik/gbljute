@@ -397,7 +397,21 @@ export function ProductDetailPage({
     variantSizeLabel(selected) ||
     (product.dimensions && !isPlaceholderSize(product.dimensions) ? product.dimensions : "") ||
     (primaryDimensions ? `${primaryDimensions} cm` : "");
+  // The selected variant's size written for the product's shape, else the product's own size.
+  const sizeText = dimensions
+    ? formatShapeSize(shape, sizeOf(selected), language) ||
+      formatShapeSize(shape, sizeOf(product), language) ||
+      variantDisplaySize(selected, language) ||
+      dimensions
+    : "";
   const seoDimensions = seoDimensionLabel(selected);
+  // One size: shown right under Colour, in the same style ("DIAMETER × HEIGHT  Ø 90 cm").
+  const sizeLine = sizeText ? (
+    <p className='text-xs uppercase tracking-[0.16em] text-ink-muted'>
+      {shapeSizeLabel(shape, language)}
+      <span className='ml-2 font-medium normal-case tracking-normal text-ink'>{sizeText}</span>
+    </p>
+  ) : null;
   const baseName = productLocalizedTitle(product, language) || product.name;
   const displayTitle = buildVariantSeoTitle({
     variantTitle: pickLocaleValue(selected?.title, language),
@@ -672,10 +686,10 @@ export function ProductDetailPage({
                 </div>
               ) : null}
 
-              {dimensionChoices.length > 0 ? (
+              {dimensionChoices.length > 1 ? (
                 <div>
                   <p className='text-xs uppercase tracking-[0.16em] text-ink-muted'>
-                    {copy.product.dimensions}
+                    {shapeSizeLabel(shape, language)}
                   </p>
                   <div className='mt-2 flex flex-wrap gap-2'>
                     {dimensionChoices.map((item) => {
@@ -713,9 +727,13 @@ export function ProductDetailPage({
                     })}
                   </div>
                 </div>
-              ) : null}
+              ) : (
+                sizeLine
+              )}
             </div>
-          ) : null}
+          ) : (
+            sizeText ? <div className='mt-8'>{sizeLine}</div> : null
+          )}
 
           {canCustomize ? (
             <div className='mt-10'>
@@ -1165,12 +1183,7 @@ export function ProductDetailPage({
                 {dimensions ? (
                   <div className='flex justify-between gap-4'>
                     <dt>{shapeSizeLabel(shape, language)}</dt>
-                    <dd className='text-right text-ink'>
-                      {formatShapeSize(shape, sizeOf(selected), language) ||
-                        formatShapeSize(shape, sizeOf(product), language) ||
-                        variantDisplaySize(selected, language) ||
-                        dimensions}
-                    </dd>
+                    <dd className='text-right text-ink'>{sizeText}</dd>
                   </div>
                 ) : null}
                 {product.gsm ? (
