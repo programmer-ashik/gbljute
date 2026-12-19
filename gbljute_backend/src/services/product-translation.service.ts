@@ -29,7 +29,9 @@ export async function runProductTranslationJob(): Promise<boolean> {
       ],
     },
     { $set: { translationLeaseUntil: leaseUntil } },
-    { new: true, timestamps: false },
+    // Longest-waiting first: a product that keeps failing moves to the back
+    // (its retry time moves forward) instead of blocking newer products.
+    { new: true, timestamps: false, sort: { translationRetryAt: 1, _id: 1 } },
   ).lean();
   if (!product) return false;
 

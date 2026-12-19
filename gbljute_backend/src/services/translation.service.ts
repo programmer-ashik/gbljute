@@ -298,6 +298,12 @@ const isDistinctLocalization = (
   return trimmed !== sourceText.trim();
 };
 
+/** Up to four words and 40 characters: a name or label, not a sentence. */
+export const isSameWordTranslation = (text: string) => {
+  const trimmed = text.trim();
+  return trimmed.length > 0 && trimmed.length <= 40 && trimmed.split(/\s+/).length <= 4;
+};
+
 export async function fillLocaleMap(
   provided: Partial<LocaleMap> | undefined,
   fallbackText?: string,
@@ -360,10 +366,18 @@ export async function fillLocaleMap(
     }
 
     try {
+      const state = failureStore.getStore();
+      const failuresBefore = state?.count ?? 0;
       const translated = await translateText(source.text, source.from, locale);
+      const providerFailed = (state?.count ?? 0) > failuresBefore;
       if (translated.trim() === sourceText) {
-        const state = failureStore.getStore();
-        if (state) state.count += 1;
+        // Short names such as "Natural" (es) or "Bangladesh" (nl) are spelled
+        // the same in both languages: that is a real translation, not a failure.
+        if (!providerFailed && isSameWordTranslation(sourceText)) {
+          map[locale] = sourceText;
+          continue;
+        }
+        if (state && !providerFailed) state.count += 1;
         map[locale] = "";
       } else {
         map[locale] = translated;
