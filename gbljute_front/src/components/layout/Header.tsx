@@ -182,14 +182,26 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
   );
   // Collapsed corner badge: an uploaded logo keeps its own colours on a light pill;
   // without one, the brand name stays white on the dark pill.
-  const cornerBadge = logoUrl
-    ? 'left-3 top-2 translate-x-0 rounded-full border border-line bg-canvas/95 px-3 py-2.5 shadow-xl backdrop-blur-xl sm:left-6 sm:top-3 sm:px-4 sm:py-2 [&_img]:h-[1.4rem] [&_img]:max-w-[5.75rem] sm:[&_img]:h-8 sm:[&_img]:max-w-[9.5rem]'
-    : 'left-3 top-2 translate-x-0 rounded-full bg-neutral-950/85 px-3 py-3 text-lg backdrop-blur-xl sm:left-6 sm:top-3';
+  // The brand mark is large and centred over the home hero, then shrinks into the top-left
+  // corner on scroll (and on every other page). An uploaded logo keeps its own colours on a
+  // light pill, so it reads on any hero photo; without one, the brand name is white text.
+  const homeHero = isHome && !scrolled;
+  const brandBadge = logoUrl
+    ? `rounded-full border border-line bg-canvas/95 shadow-xl backdrop-blur-xl [&_img]:w-auto [&_img]:transition-[height,max-width] [&_img]:duration-500 motion-reduce:[&_img]:transition-none ${
+        homeHero
+          ? 'left-1/2 top-20 -translate-x-1/2 px-5 py-3 sm:top-14 sm:px-7 sm:py-4 [&_img]:h-10 [&_img]:max-w-[12rem] sm:[&_img]:h-14 sm:[&_img]:max-w-[17rem]'
+          : 'left-3 top-2 translate-x-0 px-3 py-2.5 sm:left-6 sm:top-3 sm:px-4 sm:py-2 [&_img]:h-[1.4rem] [&_img]:max-w-[5.75rem] sm:[&_img]:h-8 sm:[&_img]:max-w-[9.5rem]'
+      }`
+    : `text-white drop-shadow-lg ${
+        homeHero
+          ? 'left-1/2 top-20 -translate-x-1/2 text-4xl sm:top-14 sm:text-6xl'
+          : 'left-3 top-2 translate-x-0 rounded-full bg-neutral-950/85 px-3 py-3 text-lg backdrop-blur-xl sm:left-6 sm:top-3'
+      }`;
 
   return (
     <header className="absolute inset-x-0 top-0 z-50">
-      <Link href="/" aria-label={copy.brand} className={`fixed z-[96] font-display font-semibold tracking-tight text-white drop-shadow-lg transition-[top,left,transform,font-size] duration-500 ease-out motion-reduce:transition-none ${isHome && !scrolled ? 'left-1/2 top-20 -translate-x-1/2 text-4xl sm:top-14 sm:text-6xl' : cornerBadge}`}>
-        {isHome && !scrolled ? copy.brand.toUpperCase() : logo}
+      <Link href="/" aria-label={copy.brand} className={`fixed z-[96] font-display font-semibold tracking-tight transition-[top,left,transform,font-size,padding] duration-500 ease-out motion-reduce:transition-none ${brandBadge}`}>
+        {homeHero && !logoUrl ? copy.brand.toUpperCase() : logo}
       </Link>
       <div ref={islandRef} className="fixed right-3 top-2 z-[95] flex h-12 max-w-[calc(100vw-8rem)] items-center gap-0 rounded-full border border-white/20 bg-neutral-950/85 px-1 text-white shadow-xl backdrop-blur-xl sm:right-6 sm:top-3 sm:gap-1 sm:px-3">
         <Link href={isAuthenticated ? '/account/quotations' : '/login'} className="flex h-10 shrink-0 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{isAuthenticated ? copy.nav.account : copy.nav.login}</Link>
