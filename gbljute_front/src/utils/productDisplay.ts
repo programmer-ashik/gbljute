@@ -267,6 +267,13 @@ export function applyColorToCopy(text: string, colorNames: string[], nextColor: 
   return alreadyHasColor ? result : `${text} — ${nextColor}`.replace(/^ — /, nextColor);
 }
 
+/**
+ * Until 2026-12-18 the product form saved "34x60 cm" (stored as "34x60-cm") as a
+ * variant's size when none was entered. It is not a real size: treat it as empty.
+ */
+export const isPlaceholderSize = (text?: string | null) =>
+  /^\s*(?:D:)?\s*34\s*[x×]\s*60[\s-]*(?:\(?cm\)?)?\s*$/i.test(text ?? '');
+
 export function variantSizeLabel(variant?: {
   dimensions?: string;
   widthCm?: number;
@@ -275,7 +282,7 @@ export function variantSizeLabel(variant?: {
   size?: ProductSize;
 }): string {
   if (!variant) return '';
-  if (variant.dimensions?.trim()) {
+  if (variant.dimensions?.trim() && !isPlaceholderSize(variant.dimensions)) {
     const raw = variant.dimensions.trim();
     return /\bcm\b/i.test(raw) ? raw : `${raw} (cm)`;
   }

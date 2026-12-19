@@ -1,5 +1,6 @@
 import type { Language, Product, ProductRef, ProductShape } from '@/types';
 import { LOCALE_INTL } from '@/i18n/locales';
+import { isPlaceholderSize } from '@/utils/productDisplay';
 
 /**
  * How a product's size is shown, by shape:
@@ -44,6 +45,7 @@ export function sizeOf(item?: {
   const positive = (value?: number | null) => (typeof value === 'number' && value > 0 ? value : undefined);
   const stored = { w: positive(item.widthCm), h: positive(item.heightCm), d: positive(item.depthCm) };
   if (stored.w || stored.h || stored.d) return stored;
+  if (isPlaceholderSize(item.dimensions)) return {};
   const numbers = (item.dimensions ?? '')
     .replace(/(\d),(\d)/g, '$1.$2')
     .match(/\d+(?:\.\d+)?/g)

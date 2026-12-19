@@ -78,7 +78,7 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
   ]) : [[], [], [], []];
   const cleanValues = (values: unknown[]) => values.filter((v): v is string => typeof v === "string" && !!v.trim()).sort((a,b)=>a.localeCompare(b));
   const [products, total] = await Promise.all([
-    Product.find(filter).select("name itemCode slug translations images variants.sku variants.title variants.stock variants.color variants.colorName variants.size variants.weight variants.images variants.specifications variants.widthCm variants.heightCm variants.depthCm variants.dimensions variants.attributes category subcategory minimumOrderQty unitType setContents shape materials leadTimeDays hsCode description specifications packagingNotes careInstructions gsm countryOfOrigin isCustomizable isFeatured createdAt")
+    Product.find(filter).select("name itemCode slug translations images variants.sku variants.title variants.stock variants.color variants.colorName variants.size variants.weight variants.images variants.specifications variants.widthCm variants.heightCm variants.depthCm variants.dimensions variants.attributes category subcategory minimumOrderQty unitType setContents shape widthCm heightCm depthCm dimensions materials leadTimeDays hsCode description specifications packagingNotes careInstructions gsm countryOfOrigin isCustomizable isFeatured createdAt")
       .sort(input.sort === "name" ? { name: 1, _id: 1 } : { createdAt: -1, _id: 1 })
       .skip((input.page - 1) * input.limit).limit(input.limit).lean(), Product.countDocuments(filter),
   ]);
@@ -88,6 +88,8 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
     const img = product.images?.[0];
     // Round, box, bag or flat: how every size of this product is written (Ø 33 × H 30 cm…).
     const shape = productShape(product.shape, (entry?.path ?? []).map(node => node.slug));
+    // A variant without its own size uses the product's size.
+    const productSize = formatShapeSize(shape, sizeOf(product), language);
     return {
       id: String(product._id), itemCode: product.itemCode, name: product.translations?.title?.[language] || product.name,
       family: entry?.family, category: entry?.row.slug, image: typeof img === "string" ? img : img?.url,
@@ -123,7 +125,7 @@ export async function readCatalogue(input: Input, language: SupportedLocale, sku
         specifications: v.specifications?.[language] || v.specifications?.en,
         weightKg: v.weight == null ? undefined : v.weight / 1000, color: v.colorName?.[language] || v.color,
         widthCm: v.widthCm, heightCm: v.heightCm, depthCm: v.depthCm,
-        sizeText: formatShapeSize(shape, sizeOf(v), language),
+        sizeText: formatShapeSize(shape, sizeOf(v), language) || productSize,
         attributes: Object.fromEntries((entry?.fields ?? []).filter(f => f.buyerVisible && v.attributes?.[f.key])
           .map(f => [f.label, v.attributes![f.key]])),
       })),

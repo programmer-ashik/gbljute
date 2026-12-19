@@ -33,6 +33,7 @@ import {
   productLocalizedDescription,
   productLocalizedTitle,
   variantSizeLabel,
+  isPlaceholderSize,
   variantDisplaySize,
   seoDimensionLabel,
   buildVariantSeoTitle,
@@ -394,7 +395,8 @@ export function ProductDetailPage({
     .join(" × ");
   const dimensions =
     variantSizeLabel(selected) ||
-    product.dimensions || (primaryDimensions ? `${primaryDimensions} cm` : "");
+    (product.dimensions && !isPlaceholderSize(product.dimensions) ? product.dimensions : "") ||
+    (primaryDimensions ? `${primaryDimensions} cm` : "");
   const seoDimensions = seoDimensionLabel(selected);
   const baseName = productLocalizedTitle(product, language) || product.name;
   const displayTitle = buildVariantSeoTitle({

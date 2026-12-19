@@ -1,4 +1,5 @@
 import { reservedSkuKeys } from "../utils/sku-identity.js";
+import { isPlaceholderSize } from "../utils/product-shape.js";
 import { CUSTOMIZATION_MODULES, CUSTOMIZATION_PRESETS } from "../constants/customization.js";
 import mongoose, { Schema, Document, Model } from "mongoose";
 import { Category } from "./category.model.js";
@@ -777,7 +778,8 @@ productSchema.pre("validate", async function (next) {
       const hasPrimary = this.variants.some((item) => item.isPrimary);
       if (!hasPrimary) this.variants[0].isPrimary = true;
       this.variants.forEach((variant) => {
-        if (!variant.dimensions) {
+        // The old "34x60-cm" placeholder is not a size: replace it on the next save.
+        if (!variant.dimensions || isPlaceholderSize(variant.dimensions)) {
           variant.dimensions = variantDimensionSlug(variant) || undefined;
         }
       });

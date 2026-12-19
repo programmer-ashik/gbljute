@@ -24,12 +24,20 @@ export function productShape(shape: ProductShape | null | undefined, categorySlu
   return "box";
 }
 
+/**
+ * Until 2026-12-18 the product form saved "34x60 cm" (stored as "34x60-cm") as a
+ * variant's size when none was entered. It is not a real size: treat it as empty.
+ */
+export const isPlaceholderSize = (text?: string | null) =>
+  /^\s*(?:D:)?\s*34\s*[x×]\s*60[\s-]*(?:\(?cm\)?)?\s*$/i.test(text ?? "");
+
 /** Stored numbers, or a text like "D:34x60" / "40 × 30 × 25 cm". */
 export function sizeOf(item?: { widthCm?: number | null; heightCm?: number | null; depthCm?: number | null; dimensions?: string | null } | null): SizeCm {
   if (!item) return {};
   const positive = (value?: number | null) => (typeof value === "number" && value > 0 ? value : undefined);
   const stored = { w: positive(item.widthCm), h: positive(item.heightCm), d: positive(item.depthCm) };
   if (stored.w || stored.h || stored.d) return stored;
+  if (isPlaceholderSize(item.dimensions)) return {};
   const numbers = (item.dimensions ?? "").replace(/(\d),(\d)/g, "$1.$2").match(/\d+(?:\.\d+)?/g)?.map(Number).filter(n => n > 0);
   return numbers?.length ? { w: numbers[0], h: numbers[1], d: numbers[2] } : {};
 }
