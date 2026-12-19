@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import { settingsService } from "../services/settings.service.js";
+import { importCostService } from "../services/import-cost.service.js";
 import { quotationService } from "../services/quotation.service.js";
 import { canSeePrices, clearPriceVisibilityCache } from "../utils/price-access.js";
 import { clearEmailSettingsCache, emailService } from "../services/email.service.js";
@@ -42,6 +43,18 @@ export class SettingsController {
 
   updateCataloguePdfTemplate = asyncHandler(async (req: Request, res: Response) => {
     const data = await settingsService.updateCataloguePdfTemplate(req.body);
+    res.status(200).json({ success: true, data });
+  });
+
+  updateImportCostMode = asyncHandler(async (req: Request, res: Response) => {
+    if (req.body.importCostMode === "admin-rates" && !(await importCostService.ratesReviewed())) {
+      throw new ApiError(
+        409,
+        "Review and save the freight and import rates on the Import cost page first.",
+        "IMPORT_RATES_NOT_REVIEWED",
+      );
+    }
+    const data = await settingsService.updateImportCostMode(req.body.importCostMode);
     res.status(200).json({ success: true, data });
   });
 

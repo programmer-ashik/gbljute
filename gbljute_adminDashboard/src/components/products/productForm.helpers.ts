@@ -1,4 +1,6 @@
+import { modulesErrors, modulesFromProduct, modulesToPayload, type ModulesFormValue } from '@/components/customization/modulesForm';
 import { z } from 'zod';
+import { cartonListError, cartonRowsFromProduct, cartonRowsToPayload, type CartonRow } from './cartonRows';
 import type { CreateProductRequest, Product, ProductSize, SetContents } from '@/types';
 import { productImageSrc, refId } from '@/utils/product';
 
@@ -182,8 +184,18 @@ export const productFormSchema = z
     countryOfOrigin: z.string().max(80).optional(),
     volumeTiers: z.array(volumeTierRowSchema).min(1),
     customizationSides: z.array(customizationSideRowSchema).min(1),
+    /** Buyer customization modules, choices and price rules (edited as one block). */
+    customizationModules: z.custom<ModulesFormValue>((value) => typeof value === 'object' && value !== null),
+    /** Cartons buyers can choose (edited as one block). */
+    cartonOptions: z.custom<CartonRow[]>((value) => Array.isArray(value)),
   })
   .superRefine((values, ctx) => {
+    const cartonError = cartonListError(values.cartonOptions);
+    if (cartonError) ctx.addIssue({ code: z.ZodIssueCode.custom, message: cartonError, path: ['cartonOptions'] });
+    if (values.customizationEnabled) {
+      const [first] = modulesErrors(values.customizationModules);
+      if (first) ctx.addIssue({ code: z.ZodIssueCode.custom, message: first, path: ['customizationModules'] });
+    }
     if (values.unitType === 'set') {
       const total = values.setPieces.reduce((sum, piece) => sum + (Number(piece.quantity) || 0), 0);
       if (total < 2) {
@@ -342,6 +354,8 @@ export const defaultProductFormValues: ProductFormValues = {
   countryOfOrigin: 'Bangladesh',
   volumeTiers: defaultVolumeTiers,
   customizationSides: defaultCustomizationSides,
+  customizationModules: modulesFromProduct(),
+  cartonOptions: [],
 };
 
 const splitUrls = (value?: string): string[] =>
@@ -475,6 +489,8 @@ export function productToFormValues(product: Product): ProductFormValues {
           extraPrice: side.extraPrice ?? 0,
         }))
       : defaultCustomizationSides,
+    customizationModules: modulesFromProduct(product.customization),
+    cartonOptions: cartonRowsFromProduct(product.cartonOptions),
   };
 }
 
@@ -567,6 +583,7 @@ export function formValuesToPayload(
       height: values.boxHeight,
     },
     unitsPerBox: values.boxUnits,
+    cartonOptions: cartonRowsToPayload(values.cartonOptions),
     isB2B: values.isB2B,
     isB2C: values.isB2C,
     minimumOrderQty: values.minimumOrderQty,
@@ -659,6 +676,7 @@ export function formValuesToPayload(
           extraPrice: side.extraPrice,
         };
       }),
+      ...modulesToPayload(values.customizationModules),
     },
   } as CreateProductRequest;
 }

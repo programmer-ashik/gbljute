@@ -74,6 +74,13 @@ export class SettingsService {
     return settings;
   }
 
+  async updateImportCostMode(importCostMode: "buyer" | "admin-rates") {
+    const settings = await this.get();
+    settings.importCostMode = importCostMode;
+    await settings.save();
+    return settings;
+  }
+
   async updatePrintOptions(printOptions: IPrintOption[]) {
     const settings = await this.get();
     settings.printOptions = printOptions;

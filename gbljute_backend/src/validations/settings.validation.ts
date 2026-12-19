@@ -48,6 +48,10 @@ export const updatePrintOptionsSchema = z.object({
   }),
 });
 
+export const updateImportCostModeSchema = z.object({
+  body: z.object({ importCostMode: z.enum(["buyer", "admin-rates"]) }),
+});
+
 export const updatePricingSchema = z.object({
   body: z.object({
     visibility: z.enum(["approved", "public"]),

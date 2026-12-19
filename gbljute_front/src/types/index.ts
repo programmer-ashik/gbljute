@@ -96,11 +96,66 @@ export interface CustomizationSide {
   extraPrice: number;
 }
 
+export type CustomizationModule =
+  | 'size' | 'colour' | 'material' | 'parts' | 'print' | 'template' | 'attachment' | 'requirement' | 'proposal';
+
+/** One choice buyers can pick. extraPrice is only sent to buyers who may see prices. */
+export interface CustomizationChoice {
+  key: string;
+  label: Partial<Record<Language, string>>;
+  hex?: string;
+  extraPrice?: number | null;
+}
+
+export interface CustomizationPartOption {
+  key: string;
+  label: Partial<Record<Language, string>>;
+  choices: CustomizationChoice[];
+}
+
 export interface ProductCustomization {
   enabled: boolean;
   moq: number;
   brandedSurcharge: number;
   sides?: CustomizationSide[];
+  preset?: 'jute-bag' | 'seagrass' | 'jute-rug' | 'custom';
+  modules?: CustomizationModule[];
+  colours?: CustomizationChoice[];
+  materials?: CustomizationChoice[];
+  parts?: CustomizationPartOption[];
+  printOptionKeys?: string[];
+  sizeLimits?: { minCm?: number | null; maxCm?: number | null };
+  estimateEnabled?: boolean;
+}
+
+/** A print or finish method from the shared list. */
+export interface PrintOption {
+  key: string;
+  label: Partial<Record<Language, string>>;
+  extraPrice?: number | null;
+}
+
+export interface UploadedFile {
+  url: string;
+  name?: string;
+}
+
+type SpecLabel = Partial<Record<Language, string>>;
+
+/**
+ * A buyer's customization of one BOQ line. The labels are copies for display;
+ * the server checks the keys against the product and keeps its own copy.
+ */
+export interface CustomSpec {
+  size?: { length?: number; width?: number; height?: number; note?: string };
+  colour?: { key?: string; label?: SpecLabel; hex?: string; other?: string };
+  material?: { key?: string; label?: SpecLabel; other?: string };
+  parts?: Array<{ part: string; partLabel?: SpecLabel; choice?: string; label?: SpecLabel; other?: string }>;
+  print?: { method: string; label?: SpecLabel; other?: string; sides?: string[]; logo?: UploadedFile; mockupUrl?: string };
+  template?: { id: string; previewUrl?: string };
+  attachments?: UploadedFile[];
+  requirement?: string;
+  proposalPrice?: number;
 }
 
 export interface ProductImage {
@@ -320,6 +375,8 @@ export interface CatalogRef {
 }
 
 export interface CartItem {
+  /** Line id; older carts may not have one yet (use the SKU then). */
+  lineId?: string;
   product: string | CatalogRef;
   variant: CartItemVariant;
   quantity: number;
@@ -541,6 +598,8 @@ export type UnitType = 'piece' | 'set' | 'dozen';
 
 export interface AppSettings {
   businessMode: { b2b: boolean; b2c: boolean };
+  /** Print and finish methods for customizable products (active ones only). */
+  printOptions?: PrintOption[];
   /** Who sees wholesale prices. The server enforces it; this only picks the right message. */
   pricing?: { visibility: 'approved' | 'public' };
   container: {
@@ -618,6 +677,12 @@ export interface QuoteDraftItem {
   name: string;
   names?: Partial<Record<Language, string>>;
   variant?: QuoteDraftVariant;
+  /** What the buyer customized on this line (sent with the RFQ). */
+  customSpec?: CustomSpec;
+  /** Modules shown on this line, for the badges in the BOQ. */
+  customizedModules?: CustomizationModule[];
+  /** Customized lines without a price rule: the team quotes the price. */
+  priceOnRequest?: boolean;
   /** Copy of the product's set contents when it is sold as a set. */
   setContents?: SetContents;
   itemCode?: string;

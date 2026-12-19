@@ -28,11 +28,14 @@ export function quoteDraftFromProduct(
 
   const productId = String(product._id || extra?.productId || '');
   return {
-    key: buildQuoteLineKey(productId, extra?.variant),
+    key: buildQuoteLineKey(productId, extra?.variant, extra?.customSpec),
     productId,
     name: extra?.name || getProductTitle(product, language),
     names: extra?.names ?? namesForAllLanguages((lang) => getProductTitle(product, lang)),
     variant: extra?.variant,
+    customSpec: extra?.customSpec,
+    customizedModules: extra?.customizedModules,
+    priceOnRequest: extra?.priceOnRequest,
     setContents:
       extra?.setContents ??
       (product.unitType === 'set' && product.setContents?.pieces?.length ? product.setContents : undefined),

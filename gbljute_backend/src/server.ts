@@ -42,6 +42,8 @@ import templateRoutes from "./routes/template.routes.js";
 import quotationRoutes from "./routes/quotation.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import importRoutes from "./routes/import.routes.js";
+import staffRoleRoutes from "./routes/staff-role.routes.js";
+import portRoutes from "./routes/port.routes.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -94,6 +96,8 @@ app.use("/api/v1/templates", templateRoutes);
 app.use("/api/v1/quotations", quotationRoutes);
 app.use("/api/v1/settings", settingsRoutes);
 app.use("/api/v1/import", importRoutes);
+app.use("/api/v1/staff-roles", staffRoleRoutes);
+app.use("/api/v1/ports", portRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

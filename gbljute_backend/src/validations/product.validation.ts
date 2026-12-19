@@ -307,6 +307,22 @@ const productBodyObject = z.object({
     })
     .optional(),
   unitsPerBox: z.number().int().min(1).optional(),
+  cartonOptions: z
+    .array(
+      z.object({
+        key: z.string().trim().min(1).max(40).regex(/^[a-z0-9-]+$/),
+        label: optionalLocalizedTextSchema.optional(),
+        lengthCm: z.number().positive().max(500),
+        widthCm: z.number().positive().max(500),
+        heightCm: z.number().positive().max(500),
+        pcsPerCarton: z.number().int().min(1).max(100_000),
+        grossWeightKg: z.number().min(0).max(2000).nullable().optional(),
+        isDefault: z.boolean().optional(),
+      }),
+    )
+    .max(10)
+    .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "Each carton needs its own key")
+    .optional(),
   isB2B: z.boolean().optional(),
   isB2C: z.boolean().optional(),
   minimumOrderQty: z.number().int().min(1).optional(),

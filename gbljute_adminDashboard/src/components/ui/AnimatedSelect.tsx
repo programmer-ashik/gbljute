@@ -41,13 +41,16 @@ export function AnimatedSelect({
     const button = buttonRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
+    // The list may be wider than a narrow button, but never wider than the screen.
+    const width = Math.min(Math.max(rect.width, 240), window.innerWidth - 16);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     const estimatedHeight = Math.min(options.length * 44 + 8, 280);
     const spaceBelow = window.innerHeight - rect.bottom;
     const openUp = spaceBelow < estimatedHeight && rect.top > spaceBelow;
     setCoords({
       top: openUp ? rect.top - 4 : rect.bottom + 4,
-      left: rect.left,
-      width: rect.width,
+      left,
+      width,
       openUp,
     });
   };
@@ -145,7 +148,7 @@ export function AnimatedSelect({
                         : 'text-primaryText hover:bg-surface-foreground'
                     }`}
                   >
-                    <span className="block truncate">{option.label}</span>
+                    <span className="block break-words">{option.label}</span>
                     {option.description && (
                       <span className="mt-0.5 block text-xs text-mutedText">{option.description}</span>
                     )}

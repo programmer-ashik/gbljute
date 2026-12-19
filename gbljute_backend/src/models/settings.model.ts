@@ -126,6 +126,8 @@ export interface IPrintOption {
 export const defaultPrintOptions = (): IPrintOption[] =>
   DEFAULT_PRINT_OPTIONS.map((option) => ({ ...option, label: { ...option.label }, extraPrice: null, active: true }));
 
+export type ImportCostMode = "buyer" | "admin-rates";
+
 export interface IAppSettings extends Document {
   key: string;
   businessMode: IBusinessMode;
@@ -141,6 +143,11 @@ export interface IAppSettings extends Document {
   staffRolesSeeded?: boolean;
   /** Print and finish methods buyers can pick on customizable products ("Other" is always added). */
   printOptions: IPrintOption[];
+  /**
+   * How quotations handle import costs. "buyer": totals are FOB plus port charges, buyers add
+   * their own costs. "admin-rates": the admin's reviewed freight and import rates are added.
+   */
+  importCostMode: ImportCostMode;
   fxRates: IFxRates;
   createdAt: Date;
   updatedAt: Date;
@@ -197,6 +204,7 @@ const settingsSchema = new Schema<IAppSettings>(
       adminEmail: { type: String, default: "" },
     },
     staffRolesSeeded: { type: Boolean, default: false },
+    importCostMode: { type: String, enum: ["buyer", "admin-rates"], default: "buyer" },
     printOptions: {
       type: [
         new Schema<IPrintOption>(

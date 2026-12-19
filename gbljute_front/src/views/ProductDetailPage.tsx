@@ -58,7 +58,18 @@ import { quoteDraftFromProduct } from "@/utils/quoteDraft";
 import { t, dictTexts } from "@/i18n/dictionary";
 import { catalogueText } from "@/i18n/catalogue";
 import { setPieceCount, setPieceDetails, setPieceName } from "@/utils/productSet";
-import type { Product, ProductSize, QuoteDraftVariant } from "@/types";
+import type { CustomSpec, Product, ProductSize, QuoteDraftVariant } from "@/types";
+import { CustomizationPanel } from "@/components/product/CustomizationPanel";
+import { customizeText } from "@/i18n/customize";
+import { uploadDataUrl } from "@/utils/designUpload";
+import {
+  cleanSpec,
+  estimateExtra,
+  productModules,
+  productPrintOptions,
+  specProblem,
+  usedModules,
+} from "@/utils/customSpec";
 import { localizeColorKey } from "@/utils/colorLabels";
 import {
   categoryDisplayName,
@@ -106,6 +117,8 @@ export function ProductDetailPage({
   const [quantity, setQuantity] = useState(1);
   const [customized, setCustomized] = useState(false);
   const [selectedSides, setSelectedSides] = useState<string[]>([]);
+  const [specDraft, setSpecDraft] = useState<CustomSpec>({});
+  const [specTried, setSpecTried] = useState(false);
   const [grammage, setGrammage] = useState<GrammageOption>(
     defaultGrammage(product),
   );
@@ -185,9 +198,31 @@ export function ProductDetailPage({
   useEffect(() => {
     setActiveImage(0);
   }, [selectedColor]);
+  // Products set up with modules use the customization panel; older ones keep print sides only.
+  const modules = productModules(product);
+  const usesModules = Boolean(
+    product.customization?.modules?.length ||
+      (product.customization?.preset && product.customization.preset !== "custom"),
+  );
+  const printOptions = productPrintOptions(product, settings?.printOptions);
+  const customSpec: CustomSpec | undefined =
+    usesModules && customized
+      ? cleanSpec({
+          ...specDraft,
+          print: specDraft.print?.method ? { ...specDraft.print, sides: selectedSides } : undefined,
+          template:
+            modules.includes("template") && selectedTemplateId ? { id: selectedTemplateId } : undefined,
+        })
+      : undefined;
+  const specModules = customSpec ? usedModules(customSpec) : [];
+  // Branded surcharge and print sides apply when something is printed (or on older products).
+  const branded = customized && (!usesModules || Boolean(customSpec?.print || customSpec?.template));
+  const specExtra = customSpec ? estimateExtra(product, printOptions, customSpec) : 0;
+  const priceOnRequest = customSpec ? specExtra == null : false;
   const surcharge =
-    (customized ? (product.customization?.brandedSurcharge ?? 0) : 0) +
-    (customized ? customizationSideExtra(product, selectedSides) : 0);
+    (branded ? (product.customization?.brandedSurcharge ?? 0) : 0) +
+    (branded ? customizationSideExtra(product, selectedSides) : 0) +
+    (specExtra ?? 0);
   const baseUnit = selected?.price ?? effectivePrice(product);
   const listPrice = product.basePrice || baseUnit;
   const activeTier = tierForQuantity(quantity, volumeTiers);
@@ -220,7 +255,7 @@ export function ProductDetailPage({
   // The configuration this quote line is for, so two colours or customizations of the
   // same product stay separate lines in the quotation.
   const quoteVariant: QuoteDraftVariant | undefined =
-    selected || customized
+    selected || branded
       ? {
           sku: selected?.sku,
           size: selected?.size,
@@ -228,9 +263,9 @@ export function ProductDetailPage({
           color: selected?.color,
           colorName: selected?.colorName,
           weight: selected?.weight,
-          customization: customized ? 'branded' : undefined,
-          customizationSides: customized ? selectedSides : undefined,
-          sideNames: customized
+          customization: branded ? 'branded' : undefined,
+          customizationSides: branded ? selectedSides : undefined,
+          sideNames: branded
             ? Object.fromEntries(
                 SUPPORTED_LOCALES.map((lang) => [
                   lang,
@@ -253,7 +288,24 @@ export function ProductDetailPage({
   const customizationSides = product.customization?.sides ?? [];
   const setCount = setPieceCount(product);
   const canCustomize = productIsCustomizable(product);
-  const showCustomizer = customized && canCustomize;
+  const showCustomizer =
+    customized && canCustomize && (!usesModules || modules.includes("print") || modules.includes("template"));
+  const showSides = !usesModules || modules.includes("print");
+  const specIssue = customSpec ? specProblem(product, customSpec, language) : null;
+  // The 2D mockup goes with the print choice, or with the files when there is no print.
+  const mockupTarget: "print" | "attachment" | null = specDraft.print?.method
+    ? "print"
+    : modules.includes("attachment")
+      ? "attachment"
+      : null;
+  const attachMockup = async (dataUrl: string) => {
+    const file = await uploadDataUrl(dataUrl, "mockup.png");
+    setSpecDraft((current) =>
+      mockupTarget === "print" && current.print
+        ? { ...current, print: { ...current.print, mockupUrl: file.url } }
+        : { ...current, attachments: [...(current.attachments ?? []), { ...file, name: "2D mockup.png" }].slice(0, 5) },
+    );
+  };
   const canBuy = priced && showDirectPurchase(settings, product);
   const canQuote = showQuotation(settings, product);
 
@@ -553,6 +605,10 @@ export function ProductDetailPage({
                 onSelectTemplate={(template) =>
                   setSelectedTemplateId(template?._id)
                 }
+                onAttachMockup={usesModules && mockupTarget ? attachMockup : undefined}
+                attachLabel={customizeText(language).attachMockup}
+                attachedLabel={customizeText(language).mockupAttached}
+                mockupAttached={Boolean(specDraft.print?.mockupUrl)}
               />
             </>
           ) : (
@@ -806,7 +862,7 @@ export function ProductDetailPage({
                             String(brandedMoq || 50),
                           )}
                         </p>
-                        {customizationSides.length > 0 ? (
+                        {showSides && customizationSides.length > 0 ? (
                           <div>
                             <p className='text-xs uppercase tracking-[0.16em] text-ink-muted'>
                               {copy.product.customizationSides}
@@ -855,6 +911,20 @@ export function ProductDetailPage({
                           </div>
                         ) : null}
                       </motion.div>
+                      {usesModules ? (
+                        <CustomizationPanel
+                          product={product}
+                          language={language}
+                          modules={modules}
+                          printOptions={printOptions}
+                          spec={specDraft}
+                          onChange={setSpecDraft}
+                          priced={priced}
+                          format={format}
+                          templateChosen={Boolean(selectedTemplateId)}
+                          problem={specTried ? specIssue : null}
+                        />
+                      ) : null}
                       {priced ? (
                       <motion.div
                         initial={{ opacity: 0, y: 10 }}
@@ -1083,10 +1153,18 @@ export function ProductDetailPage({
             <button
               type='button'
               onClick={() => {
+                if (specIssue) {
+                  setSpecTried(true);
+                  return;
+                }
+                const hasSpec = Boolean(customSpec && specModules.length);
                 dispatch(
                   addQuoteItem(
                     quoteDraftFromProduct(product, language, {
                       variant: quoteVariant,
+                      customSpec: hasSpec ? customSpec : undefined,
+                      customizedModules: hasSpec ? specModules : undefined,
+                      priceOnRequest: hasSpec ? priceOnRequest : undefined,
                       quantity: Math.max(
                         quantity,
                         product.minimumOrderQty ?? 1,

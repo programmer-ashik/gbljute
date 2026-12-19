@@ -1,5 +1,8 @@
 import type { CustomSpec } from "../utils/customization.js";
 import mongoose, { Schema, Document } from "mongoose";
+import type { ImportCostMode } from "./settings.model.js";
+import type { ContainerPlan } from "../utils/port-charges.js";
+import { PORT_CHARGE_BASES, type PortChargeBasis } from "./port.model.js";
 
 export type UnitType = "piece" | "set" | "dozen";
 export type QuotationStatus = "draft" | "pending" | "reviewed" | "sent" | "approved" | "rejected";
@@ -60,6 +63,39 @@ export interface IQuotationItem {
   /** Unit price from the admin's rules, or null when the line needs a price from the team. */
   systemEstimate?: number | null;
   priceSource?: QuotationPriceSource;
+  /** Carton the buyer chose, as the product offered it at the time. */
+  carton?: IQuotationCarton;
+  cartons?: number;
+  lineWeightKg?: number;
+}
+
+export interface IQuotationCarton {
+  key: string;
+  label?: { en?: string; es?: string; nl?: string; de?: string; ar?: string };
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  pcsPerCarton: number;
+  grossWeightKg?: number;
+}
+
+export interface IQuotationLoadingPort {
+  portId?: mongoose.Types.ObjectId | string;
+  name: string;
+  code?: string;
+  city?: string;
+  country: string;
+  currency?: "EUR" | "USD";
+  /** USD per EUR used when the port's charges were converted into the quotation currency. */
+  fxUsdPerEur?: number;
+}
+
+export interface IQuotationPortCharge {
+  label: unknown;
+  basis: PortChargeBasis;
+  rate: number;
+  quantity: number;
+  total: number;
 }
 
 export interface ICostBreakdown {
@@ -90,6 +126,12 @@ export interface IQuotation extends Document {
   total: number;
   costBreakdown?: ICostBreakdown;
   shippingDetails?: IShippingDetails;
+  /** Which cost rule built the total: buyer-entered costs, or the admin's reviewed rates. */
+  importCostMode?: ImportCostMode;
+  loadingPort?: IQuotationLoadingPort | null;
+  containerPlan?: ContainerPlan | null;
+  portCharges?: IQuotationPortCharge[];
+  portChargesTotal?: number;
   currency: "USD" | "EUR";
   notes?: string;
   status: QuotationStatus;
@@ -159,6 +201,23 @@ const itemSchema = new Schema<IQuotationItem>(
     systemEstimate: { type: Number, default: undefined, min: 0 },
     // No default: lines saved before this field existed keep their price as it was.
     priceSource: { type: String, enum: ["system", "estimate", "on-request", "staff"] },
+    carton: {
+      type: new Schema<IQuotationCarton>(
+        {
+          key: { type: String, required: true, trim: true },
+          label: { type: Schema.Types.Mixed },
+          lengthCm: { type: Number, min: 0 },
+          widthCm: { type: Number, min: 0 },
+          heightCm: { type: Number, min: 0 },
+          pcsPerCarton: { type: Number, min: 0 },
+          grossWeightKg: { type: Number, min: 0 },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    cartons: { type: Number, min: 0 },
+    lineWeightKg: { type: Number, min: 0 },
   },
   { _id: false },
 );
@@ -189,6 +248,48 @@ const quotationSchema = new Schema<IQuotation>(
       boxesRequired: { type: Number, default: 0 },
       estimatedDelivery: { type: String, trim: true },
     },
+    importCostMode: { type: String, enum: ["buyer", "admin-rates"] },
+    loadingPort: {
+      type: new Schema<IQuotationLoadingPort>(
+        {
+          portId: { type: Schema.Types.ObjectId, ref: "Port" },
+          name: { type: String, trim: true },
+          code: { type: String, trim: true },
+          city: { type: String, trim: true },
+          country: { type: String, trim: true },
+          currency: { type: String, enum: ["EUR", "USD"] },
+          fxUsdPerEur: { type: Number, min: 0 },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    containerPlan: {
+      type: new Schema<ContainerPlan>(
+        {
+          type: { type: String, enum: ["lcl", "twentyFoot", "fortyFoot", "fortyHighCube"], required: true },
+          count: { type: Number, min: 1, max: 50, default: 1 },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    portCharges: {
+      type: [
+        new Schema<IQuotationPortCharge>(
+          {
+            label: { type: Schema.Types.Mixed },
+            basis: { type: String, enum: PORT_CHARGE_BASES },
+            rate: { type: Number, min: 0 },
+            quantity: { type: Number, min: 0 },
+            total: { type: Number, min: 0 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: undefined,
+    },
+    portChargesTotal: { type: Number, min: 0 },
     notes: { type: String, trim: true },
     designFiles: {
       type: [

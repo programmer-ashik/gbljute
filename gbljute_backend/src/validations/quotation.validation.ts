@@ -76,6 +76,13 @@ const quotationItemSchema = z.object({
     })
     .optional(),
   customSpec: customSpecSchema.optional(),
+  /** One of the carton options the product offers; the default carton when left out. */
+  cartonKey: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
+});
+
+const containerPlanSchema = z.object({
+  type: z.enum(["lcl", "twentyFoot", "fortyFoot", "fortyHighCube"]),
+  count: z.number().int().min(1).max(50),
 });
 
 export const listQuotationsQuerySchema = z.object({
@@ -105,6 +112,8 @@ export const createQuotationSchema = z.object({
     shippingMethod: z.enum(["sea", "air", "rail"]).optional(),
     containerType: z.enum(["twentyFoot", "fortyFoot"]).optional(),
     currency: z.enum(["USD", "EUR"]).optional(),
+    loadingPort: objectId.optional(),
+    containerPlan: containerPlanSchema.optional(),
   }),
 });
 
@@ -115,6 +124,8 @@ export const updateQuotationSchema = z.object({
     items: z.array(quotationItemSchema).min(1).optional(),
     notes: z.string().max(4000).optional(),
     validUntil: z.coerce.date().optional().nullable(),
+    loadingPort: objectId.nullable().optional(),
+    containerPlan: containerPlanSchema.nullable().optional(),
   }),
 });
 

@@ -6,6 +6,10 @@ import type {
   ImportCostConfig,
   DutyRate,
   PaginatedResponse,
+  ImportCostMode,
+  Port,
+  PortInput,
+  PrintOption,
   Quotation,
 } from '@/types';
 
@@ -29,6 +33,37 @@ export const commerceApi = apiSlice.injectEndpoints({
     >({
       query: (body) => ({ url: '/settings/business', method: 'PATCH', body }),
       invalidatesTags: ['AppSettings'],
+    }),
+    updatePrintOptions: builder.mutation<ApiSuccessResponse<AppSettings>, { printOptions: PrintOption[] }>({
+      query: (body) => ({ url: '/settings/print-options', method: 'PATCH', body }),
+      invalidatesTags: ['AppSettings'],
+    }),
+    updateImportCostMode: builder.mutation<ApiSuccessResponse<AppSettings>, ImportCostMode>({
+      query: (importCostMode) => ({ url: '/settings/import-cost-mode', method: 'PATCH', body: { importCostMode } }),
+      invalidatesTags: ['AppSettings'],
+    }),
+    getPorts: builder.query<ApiSuccessResponse<Port[]>, void>({
+      query: () => '/ports/all',
+      providesTags: ['Ports'],
+    }),
+    createPort: builder.mutation<ApiSuccessResponse<Port>, PortInput>({
+      query: (body) => ({ url: '/ports', method: 'POST', body }),
+      invalidatesTags: ['Ports'],
+    }),
+    updatePort: builder.mutation<ApiSuccessResponse<Port>, { id: string; body: Partial<PortInput> }>({
+      query: ({ id, body }) => ({ url: `/ports/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Ports'],
+    }),
+    deletePort: builder.mutation<ApiSuccessResponse<unknown>, string>({
+      query: (id) => ({ url: `/ports/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Ports'],
+    }),
+    setQuotationLinePrice: builder.mutation<
+      ApiSuccessResponse<Quotation>,
+      { id: string; index: number; unitPrice: number; lineId?: string }
+    >({
+      query: ({ id, index, ...body }) => ({ url: `/quotations/${id}/items/${index}/price`, method: 'PATCH', body }),
+      invalidatesTags: ['Quotations'],
     }),
     updatePricing: builder.mutation<
       ApiSuccessResponse<AppSettings>,
@@ -191,6 +226,13 @@ export const {
   useLazyGetNextItemCodeQuery,
   useUpdateBusinessModeMutation,
   useUpdatePricingMutation,
+  useUpdatePrintOptionsMutation,
+  useUpdateImportCostModeMutation,
+  useGetPortsQuery,
+  useCreatePortMutation,
+  useUpdatePortMutation,
+  useDeletePortMutation,
+  useSetQuotationLinePriceMutation,
   useUpdateContainerSettingsMutation,
   useUpdateQuotationSettingsMutation,
   useUpdateImportLiteSettingsMutation,

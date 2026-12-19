@@ -11,6 +11,7 @@ import notificationRoutes from "./notification.routes.js";
 import wholesaleRoutes from "./wholesale.routes.js";
 import paymentRoutes from "./payment.routes.js";
 import uploadRoutes from "./upload.routes.js";
+import portRoutes from "./port.routes.js";
 import staffRoleRoutes from "./staff-role.routes.js";
 
 const router = Router();
@@ -28,5 +29,6 @@ router.use("/wholesale", wholesaleRoutes);
 router.use("/payments", paymentRoutes);
 router.use("/uploads", uploadRoutes);
 router.use("/staff-roles", staffRoleRoutes);
+router.use("/ports", portRoutes);
 
 export default router;

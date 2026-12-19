@@ -53,6 +53,7 @@ export const navGroups: NavGroup[] = [
       { to: '/categories', label: 'Categories', icon: 'tag', keywords: 'families collections', area: 'products' },
       { to: '/reviews', label: 'Reviews', icon: 'star', keywords: 'ratings feedback', area: 'reviews' },
       { to: '/templates', label: 'Design templates', icon: 'palette', keywords: 'print artwork customization logo', area: 'products' },
+      { to: '/print-options', label: 'Print & finish options', icon: 'layers', keywords: 'customization laminated screen print embroidery logo finish', area: 'products' },
     ],
   },
   {
@@ -82,7 +83,8 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/settings', label: 'General settings', icon: 'settings', keywords: 'account b2b b2c containers' },
       { to: '/staff', label: 'Staff & roles', icon: 'shield', keywords: 'team permissions roles access invite users', area: 'staff' },
-      { to: '/import-cost', label: 'Import costs', icon: 'calculator', keywords: 'vat freight duty hs insurance landed', area: 'settings' },
+      { to: '/import-cost', label: 'Import costs', icon: 'calculator', keywords: 'vat freight duty hs insurance landed buyer rates', area: 'settings' },
+      { to: '/ports', label: 'Loading ports', icon: 'ship', keywords: 'port charges thc locode fob loading container', area: 'settings' },
     ],
   },
 ];

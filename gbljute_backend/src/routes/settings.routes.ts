@@ -9,6 +9,7 @@ import {
   updateBusinessModeSchema,
   updatePricingSchema,
   updatePrintOptionsSchema,
+  updateImportCostModeSchema,
   updateCataloguePdfTemplateSchema,
   updateContainerSettingsSchema,
   updateEmailConfigSchema,
@@ -30,6 +31,12 @@ router.get(
   ...adminRead, requirePermission("products:view"),
   validate(nextItemCodeQuerySchema),
   settingsController.nextItemCode,
+);
+router.patch(
+  "/import-cost-mode",
+  ...adminWrite, requirePermission("settings:edit"),
+  validate(updateImportCostModeSchema),
+  settingsController.updateImportCostMode,
 );
 router.patch(
   "/print-options",

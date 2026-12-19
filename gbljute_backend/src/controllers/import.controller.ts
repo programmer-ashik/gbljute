@@ -1,3 +1,4 @@
+import { ApiError } from "../utils/api-error.js";
 import type { Request, Response } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import { importCostService } from "../services/import-cost.service.js";
@@ -36,6 +37,9 @@ export class ImportController {
   });
 
   calculate = asyncHandler(async (req: Request, res: Response) => {
+    if (!(await importCostService.adminRatesActive())) {
+      throw new ApiError(409, "Import cost rates are not published. Enter your own costs in the calculator.", "IMPORT_RATES_NOT_SET");
+    }
     const data = await importCostService.calculate(req.body);
     res.status(200).json({ success: true, data });
   });

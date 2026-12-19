@@ -32,6 +32,18 @@ export const SET_PIECE_NAMES = ["large", "medium", "small", "extraSmall", "piece
 export type SetPieceName = (typeof SET_PIECE_NAMES)[number];
 
 /** One kind of piece in a set, e.g. "Large · 1 · 40×40×35 cm". */
+/** One export carton for a product: outer size, pieces inside and gross weight. */
+export interface ICartonOption {
+  key: string;
+  label?: { en?: string; es?: string; nl?: string; de?: string; ar?: string };
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  pcsPerCarton: number;
+  grossWeightKg?: number | null;
+  isDefault?: boolean;
+}
+
 export interface ISetPiece {
   name: SetPieceName;
   /** Admin's own wording when name is "custom" (shown as typed in every language). */
@@ -176,6 +188,8 @@ export interface IProduct extends Document {
   primaryMeasure?: "size" | "weight";
   boxSize: IBoxSize;
   unitsPerBox: number;
+  /** Export cartons buyers can choose from (the admin sets them; buyers cannot enter their own). */
+  cartonOptions?: ICartonOption[];
   containerCapacity: IContainerCapacity;
   isB2B: boolean;
   isB2C: boolean;
@@ -627,6 +641,24 @@ const productSchema = new Schema<IProduct>(
       height: { type: Number, default: 0, min: 0 },
     },
     unitsPerBox: { type: Number, default: 1, min: 1 },
+    cartonOptions: {
+      type: [
+        new Schema<ICartonOption>(
+          {
+            key: { type: String, required: true, trim: true },
+            label: { type: localizedTextSchema, default: () => ({}) },
+            lengthCm: { type: Number, required: true, min: 0.1 },
+            widthCm: { type: Number, required: true, min: 0.1 },
+            heightCm: { type: Number, required: true, min: 0.1 },
+            pcsPerCarton: { type: Number, required: true, min: 1 },
+            grossWeightKg: { type: Number, default: null, min: 0 },
+            isDefault: { type: Boolean, default: false },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     containerCapacity: {
       twentyFoot: { type: Number, default: 0, min: 0 },
       fortyFoot: { type: Number, default: 0, min: 0 },

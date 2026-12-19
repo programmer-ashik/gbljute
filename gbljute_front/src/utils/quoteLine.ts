@@ -1,4 +1,5 @@
-import type { Language, QuotationItemVariant, QuoteDraftItem, QuoteDraftVariant } from '@/types';
+import type { CustomSpec, Language, QuotationItemVariant, QuoteDraftItem, QuoteDraftVariant } from '@/types';
+import { specKey, specSummary } from '@/utils/customSpec';
 import { SUPPORTED_LOCALES } from '@/i18n/locales';
 import { t } from '@/i18n/dictionary';
 
@@ -6,13 +7,15 @@ import { t } from '@/i18n/dictionary';
  * A quote line is one product configuration. Two colours, sizes or customizations of the
  * same product are separate lines, so adding one never overwrites the other.
  */
-export function buildQuoteLineKey(productId: string, variant?: QuoteDraftVariant): string {
-  if (!variant) return productId;
+export function buildQuoteLineKey(productId: string, variant?: QuoteDraftVariant, spec?: CustomSpec): string {
+  const custom = specKey(spec);
+  if (!variant) return custom ? `${productId}|custom:${custom}` : productId;
   const parts = [
     variant.sku || [variant.size, variant.color, variant.weight].filter(Boolean).join('/'),
     variant.customization === 'branded'
       ? `branded:${[...(variant.customizationSides ?? [])].sort().join('+')}`
       : '',
+    custom ? `custom:${custom}` : '',
   ].filter(Boolean);
   return parts.length ? `${productId}|${parts.join('|')}` : productId;
 }
@@ -38,7 +41,7 @@ export function namesForAllLanguages(title: (language: Language) => string): Par
 /** "Large · Natural · 300 gr · Branded: Front, Back", in the current language. */
 export function quoteVariantLabel(item: QuoteDraftItem, language: Language): string {
   const variant = item.variant;
-  if (!variant) return '';
+  if (!variant) return specSummary(item.customSpec, language);
   const copy = t(language).quote;
   const productCopy = t(language).product;
   const parts: string[] = [];
@@ -51,10 +54,28 @@ export function quoteVariantLabel(item: QuoteDraftItem, language: Language): str
     const sides = variant.sideNames?.[language] ?? variant.sideNames?.en ?? variant.customizationSides ?? [];
     parts.push(sides.length ? `${copy.customizedLine}: ${sides.join(', ')}` : copy.customizedLine);
   }
+  const custom = specSummary(item.customSpec, language);
+  if (custom) parts.push(custom);
   return parts.join(' · ');
 }
 
 /** The part of the configuration the server stores and prices from. */
+/** The customization the server checks and stores for a line (labels and file names stay local). */
+export function quotationCustomSpec(spec?: CustomSpec): CustomSpec | undefined {
+  if (!spec) return undefined;
+  const { colour, material, parts, print, ...rest } = spec;
+  const out: CustomSpec = { ...rest };
+  if (colour) out.colour = { key: colour.key, other: colour.other };
+  if (material) out.material = { key: material.key, other: material.other };
+  if (parts?.length) out.parts = parts.map(({ part, choice, other }) => ({ part, choice, other }));
+  if (print) {
+    const { label: _label, ...printRest } = print;
+    void _label;
+    out.print = printRest;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function quotationVariant(variant?: QuoteDraftVariant): QuotationItemVariant | undefined {
   if (!variant) return undefined;
   const { sku, size, color, weight, customization, customizationSides } = variant;

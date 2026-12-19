@@ -244,6 +244,9 @@ export function ProductDetailPage() {
               </div>
             )}
           </Card>
+
+          {/* Full width of the main column: the form needs room for SKU labels, and the history has 7 columns. */}
+          <ProductStockPanel key={`${product._id}-${product.updatedAt}`} product={product} />
         </div>
 
         {/* Side column */}
@@ -269,7 +272,6 @@ export function ProductDetailPage() {
               </dl>
             </CardBody>
           </Card>
-          <ProductStockPanel key={`${product._id}-${product.updatedAt}`} product={product} />
         </div>
       </div>
     </div>

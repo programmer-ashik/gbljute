@@ -71,15 +71,15 @@ export function ProductStockPanel({ product }: ProductStockPanelProps) {
   };
 
   return (
-    <section className="surface-card space-y-4 p-6">
+    <section className="surface-card space-y-4 p-6" aria-labelledby="stock-heading">
       <div>
-        <h3 className="font-semibold text-heading">Stock</h3>
+        <h2 id="stock-heading" className="font-semibold text-heading">Stock</h2>
         <p className="text-sm text-secondaryText">
-          Adjust variant stock through the admin stock API. History is paginated 8 per page.
+          Record stock coming in or going out for each variant. Every change is kept in the history below.
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Variant SKU" required tooltip="Must match an existing product variant SKU.">
           <AnimatedSelect
             aria-label="Variant SKU"

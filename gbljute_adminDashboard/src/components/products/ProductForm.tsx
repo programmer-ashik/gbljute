@@ -34,6 +34,8 @@ import {
 } from "@/hooks/useIsolatedVariantFields";
 import type { Category, CategoryTreeNode, CreateProductRequest, Product } from "@/types";
 import { ImageGuideNote } from '@/components/media/ImageGuideNote';
+import { CustomizationModulesEditor } from '@/components/customization/CustomizationModulesEditor';
+import { CartonOptionsEditor } from '@/components/products/CartonOptionsEditor';
 import { Alert, Button, PageHeader, Spinner, TabPanel, Tabs, useConfirm } from '@/components/ui';
 
 const SIZE_OPTIONS = [
@@ -105,7 +107,7 @@ const TAB_FIELDS: Record<ProductTab, readonly string[]> = {
   pricing: ['autoItemCode', 'itemCode', 'sku', 'slug', 'price', 'discountPrice', 'stock', 'lifecycle', 'isFeatured', 'isB2B', 'isB2C', 'productMeasure', 'productWeightGr', 'productWidthCm', 'productHeightCm', 'productDepthCm'],
   images: ['images'],
   variants: ['variants'],
-  customization: ['customizationEnabled', 'customizationMoq', 'customizationSides', 'brandedSurcharge', 'minimumOrderQty', 'unitType', 'setPieces', 'setNested', 'boxUnits', 'boxLength', 'boxWidth', 'boxHeight', 'boxExtraDiscount', 'hsCode', 'countryOfOrigin'],
+  customization: ['customizationEnabled', 'customizationModules', 'customizationMoq', 'customizationSides', 'brandedSurcharge', 'minimumOrderQty', 'unitType', 'setPieces', 'setNested', 'boxUnits', 'boxLength', 'boxWidth', 'boxHeight', 'boxExtraDiscount', 'cartonOptions', 'hsCode', 'countryOfOrigin'],
   seo: ['metaTitleEn', 'metaDescriptionEn', 'keywords', 'canonicalUrl'],
 };
 
@@ -136,7 +138,7 @@ export function ProductForm({
     setValue,
     setError,
     control,
-    formState: { errors },
+    formState: { errors, isSubmitted },
   } = useForm<ProductFormValues>({
     resolver: zodResolver(productFormSchema),
     defaultValues: {
@@ -202,6 +204,7 @@ export function ProductForm({
   const boxLength = watch("boxLength");
   const boxWidth = watch("boxWidth");
   const boxHeight = watch("boxHeight");
+  const boxUnits = watch("boxUnits");
   const productWidthCm = watch('productWidthCm');
   const productHeightCm = watch('productHeightCm');
   const productDepthCm = watch('productDepthCm');
@@ -1000,7 +1003,7 @@ export function ProductForm({
           <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
             <label className='flex items-center gap-2 text-sm text-primaryText'>
               <input type='checkbox' className='h-4 w-4' {...register('customizationEnabled')} />
-              Customizable (isCustomizable)
+              Customizable
             </label>
             <FormField label='MOQ (default 50 pcs)' error={errors.customizationMoq?.message}>
               <FormInput type='number' min='1' {...register('customizationMoq')} />
@@ -1044,6 +1047,24 @@ export function ProductForm({
               <FormInput value={cbmPreview} readOnly />
             </FormField>
           </div>
+
+          <Controller
+            name='cartonOptions'
+            control={control}
+            render={({ field }) => (
+              <div className='space-y-2'>
+                <CartonOptionsEditor
+                  value={field.value}
+                  onChange={field.onChange}
+                  showErrors={isSubmitted}
+                  fallback={{ length: Number(boxLength) || 0, width: Number(boxWidth) || 0, height: Number(boxHeight) || 0, units: Number(boxUnits) || 0 }}
+                />
+                {errors.cartonOptions?.message && (
+                  <p className='text-sm text-error' role='alert'>{errors.cartonOptions.message}</p>
+                )}
+              </div>
+            )}
+          />
 
           {unitType === 'set' ? (
             <fieldset className='space-y-3 rounded-lg border border-border-default p-4'>
@@ -1220,6 +1241,19 @@ export function ProductForm({
             ))}
           </div>
         </section>
+
+        <Controller
+          name='customizationModules'
+          control={control}
+          render={({ field }) => (
+            <CustomizationModulesEditor
+              value={field.value}
+              onChange={field.onChange}
+              enabled={watch('customizationEnabled')}
+              showErrors={isSubmitted}
+            />
+          )}
+        />
         </TabPanel>
 
         <TabPanel id='seo' active={tab === 'seo'} className='space-y-6'>

@@ -25,9 +25,11 @@ import {
   BlogAdminPage,
   UsersPage,
   TemplatesPage,
+  PrintOptionsPage,
   QuotationsPage,
   QuotationTemplatePage,
   ImportCostPage,
+  PortsPage,
   FrontTemplatesPage,
   BookViewSettingsPage,
   PdfTemplatePage,
@@ -48,12 +50,14 @@ function App() {
           <Route path="products/:id/edit" element={<EditProductPage />} />
           <Route path="products/:id" element={<ProductDetailPage />} />
           <Route path="templates" element={<TemplatesPage />} />
+          <Route path="print-options" element={<PrintOptionsPage />} />
           <Route path="front-templates" element={<FrontTemplatesPage />} />
           <Route path="book-view" element={<BookViewSettingsPage />} />
           <Route path="pdf-template" element={<PdfTemplatePage />} />
           <Route path="quotations" element={<QuotationsPage />} />
           <Route path="quotations/template" element={<QuotationTemplatePage />} />
           <Route path="import-cost" element={<ImportCostPage />} />
+          <Route path="ports" element={<PortsPage />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="carts" element={<CartsPage />} />

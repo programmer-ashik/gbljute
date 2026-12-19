@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'react-toastify';
 import {
+  useGetAppSettingsQuery,
   useGetImportConfigQuery,
+  useUpdateImportCostModeMutation,
   useUpdateImportConfigMutation,
   useUpsertDutyRateMutation,
   useDeleteDutyRateMutation,
@@ -27,8 +29,10 @@ import {
 } from '@/components/ui';
 import { publicSiteUrl } from '@/config/navigation';
 import { getErrorMessage } from '@/utils';
-import type { DutyRate, ImportCostConfig } from '@/types';
-import { EditOnly } from '@/components/auth/ReadOnly';
+import type { DutyRate, ImportCostConfig, ImportCostMode } from '@/types';
+import { EditOnly, useReadOnly } from '@/components/auth/ReadOnly';
+
+const reviewedFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 type Rates = Pick<
   ImportCostConfig,
@@ -86,6 +90,9 @@ export function ImportCostPage() {
   }, [configKey]);
 
   const dirty = Boolean(rates && saved) && JSON.stringify(rates) !== JSON.stringify(saved);
+  const reviewedAt = config?.ratesReviewedAt ? new Date(config.ratesReviewedAt) : null;
+  // Unreviewed rates can be confirmed as they are, without changing a figure.
+  const canSave = dirty || (Boolean(config) && !reviewedAt);
   const errorFor = (key: NumberKey) => {
     const value = rates?.[key];
     if (value === undefined || !Number.isFinite(value) || value < 0) return 'Enter 0 or more';
@@ -119,7 +126,7 @@ export function ImportCostPage() {
     try {
       await updateConfig(rates).unwrap();
       setSaved(rates);
-      toast.success('Import cost rates saved');
+      toast.success(reviewedAt ? 'Import cost rates saved' : 'Rates reviewed and saved');
     } catch (error) {
       toast.error(getErrorMessage(error, 'Could not save import rates'));
     }
@@ -182,11 +189,11 @@ export function ImportCostPage() {
         title="Import costs"
         description={
           <>
-            Default rates for the public{' '}
+            Your freight and import rates, used in quotation totals and the public{' '}
             <a href={`${publicSiteUrl}/import-calculator`} target="_blank" rel="noopener noreferrer" className="font-medium text-heading underline underline-offset-2">
               import calculator
-            </a>
-            . Buyers see the results as estimates of their landed cost.
+            </a>{' '}
+            only when you choose “Use my rates” below.
           </>
         }
         breadcrumbs={[{ label: 'Settings' }, { label: 'Import costs' }]}
@@ -196,6 +203,15 @@ export function ImportCostPage() {
         Enter rates from current freight quotes and official tariff sources. Buyers rely on these estimates when
         planning orders.
       </Alert>
+
+      {config && !reviewedAt && (
+        <Alert tone="warning" title="These rates have not been reviewed">
+          They are starter values and are not used anywhere. Check every figure against current quotes, then save them
+          before you switch quotations to your rates.
+        </Alert>
+      )}
+
+      <CostModeCard reviewed={Boolean(reviewedAt)} />
 
       {isError && (
         <Alert
@@ -220,7 +236,11 @@ export function ImportCostPage() {
           <CardHeader
             headingLevel={2}
             title="Rates"
-            description="Freight and fees are in the calculation currency."
+            description={
+              reviewedAt
+                ? `Freight and fees are in the calculation currency. Last reviewed ${reviewedFormat.format(reviewedAt)}.`
+                : 'Freight and fees are in the calculation currency. Not reviewed yet.'
+            }
             actions={
               <label className="flex items-center gap-2 text-sm text-secondary-text">
                 Currency
@@ -264,7 +284,7 @@ export function ImportCostPage() {
           </CardBody>
           <CardFooter>
             <span className={`mr-auto text-sm ${invalid ? 'text-error' : 'text-secondary-text'}`} aria-live="polite">
-              {invalid ? 'Fix the highlighted fields' : dirty ? 'Unsaved changes' : 'Saved'}
+              {invalid ? 'Fix the highlighted fields' : dirty ? 'Unsaved changes' : reviewedAt ? 'Saved' : 'Not reviewed yet'}
             </span>
             {dirty && (
               <Button variant="ghost" size="sm" disabled={saving} onClick={() => setRates(saved)}>
@@ -272,8 +292,8 @@ export function ImportCostPage() {
               </Button>
             )}
             <EditOnly>
-            <Button size="sm" disabled={!dirty || invalid || saving} loading={saving} loadingText="Saving…" onClick={() => void save()}>
-              Save rates
+            <Button size="sm" disabled={!canSave || invalid || saving} loading={saving} loadingText="Saving…" onClick={() => void save()}>
+              {reviewedAt || dirty ? 'Save rates' : 'Confirm these rates'}
             </Button>
             </EditOnly>
           </CardFooter>
@@ -401,5 +421,87 @@ export function ImportCostPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+const MODES: Array<{ value: ImportCostMode; title: string; body: string }> = [
+  {
+    value: 'buyer',
+    title: 'Buyers add their own costs',
+    body: 'Quotation totals are FOB plus loading port charges. Buyers enter their own freight, insurance, duty, clearance and inland costs in the landed-cost calculator.',
+  },
+  {
+    value: 'admin-rates',
+    title: 'Use my rates',
+    body: 'Your reviewed freight and import rates are added to quotation totals as an estimate, and buyers see them pre-filled in the calculator. VAT is shown separately.',
+  },
+];
+
+/** How quotation totals treat freight and import costs. */
+function CostModeCard({ reviewed }: { reviewed: boolean }) {
+  const readOnly = useReadOnly();
+  const { data, isLoading } = useGetAppSettingsQuery();
+  const [updateMode, { isLoading: saving }] = useUpdateImportCostModeMutation();
+  const current: ImportCostMode = data?.data.importCostMode ?? 'buyer';
+
+  const choose = async (mode: ImportCostMode) => {
+    if (mode === current) return;
+    try {
+      await updateMode(mode).unwrap();
+      toast.success(mode === 'buyer' ? 'Buyers now add their own costs' : 'Quotations now use your rates');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Could not change the setting'));
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader
+        headingLevel={2}
+        title="Quotation totals"
+        description="Applies to new quotations and to drafts when they are next saved. Sent quotations keep their figures."
+      />
+      <CardBody>
+        {isLoading ? (
+          <SkeletonText lines={3} />
+        ) : (
+          <fieldset disabled={readOnly || saving} aria-busy={saving || undefined}>
+            <legend className="sr-only">How quotation totals treat freight and import costs</legend>
+            <div className="grid gap-3 md:grid-cols-2">
+              {MODES.map((mode) => {
+                const locked = mode.value === 'admin-rates' && !reviewed;
+                const selected = current === mode.value;
+                return (
+                  <label
+                    key={mode.value}
+                    className={`flex gap-3 rounded-lg border p-4 transition-colors ${
+                      selected ? 'border-accent bg-accent-muted/40 ring-1 ring-accent' : 'border-border-default'
+                    } ${locked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:border-border-strong'}`}
+                  >
+                    <input
+                      type="radio"
+                      name="import-cost-mode"
+                      className="mt-1 h-4 w-4"
+                      checked={selected}
+                      disabled={locked}
+                      onChange={() => void choose(mode.value)}
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-medium text-heading">{mode.title}</span>
+                      <span className="mt-1 block text-sm text-secondary-text">{mode.body}</span>
+                      {locked && (
+                        <span className="mt-2 block text-xs font-medium text-heading">
+                          Review and save the rates below to turn this on.
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+      </CardBody>
+    </Card>
   );
 }

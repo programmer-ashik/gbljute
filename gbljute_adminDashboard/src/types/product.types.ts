@@ -51,11 +51,37 @@ export interface CustomizationSide {
   extraPrice: number;
 }
 
+export type CustomizationModule =
+  | 'size' | 'colour' | 'material' | 'parts' | 'print' | 'template' | 'attachment' | 'requirement' | 'proposal';
+export type CustomizationPreset = 'jute-bag' | 'seagrass' | 'jute-rug' | 'custom';
+
+/** One choice buyers can pick. extraPrice null: no price rule (price on request). */
+export interface CustomizationChoice {
+  key: string;
+  label: Partial<LocalizedText> & { en: string };
+  hex?: string;
+  extraPrice?: number | null;
+}
+
+export interface CustomizationPartOption {
+  key: string;
+  label: Partial<LocalizedText> & { en: string };
+  choices: CustomizationChoice[];
+}
+
 export interface ProductCustomization {
   enabled: boolean;
   moq: number;
   brandedSurcharge: number;
   sides?: CustomizationSide[];
+  preset?: CustomizationPreset;
+  modules?: CustomizationModule[];
+  colours?: CustomizationChoice[];
+  materials?: CustomizationChoice[];
+  parts?: CustomizationPartOption[];
+  printOptionKeys?: string[];
+  sizeLimits?: { minCm?: number | null; maxCm?: number | null };
+  estimateEnabled?: boolean;
 }
 
 export interface ProductTranslation {
@@ -111,6 +137,8 @@ export interface Product {
   primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
+  /** Cartons the buyer can choose from; the default first. */
+  cartonOptions?: CartonOption[];
   containerCapacity?: { twentyFoot: number; fortyFoot: number };
   isB2B?: boolean;
   isB2C?: boolean;
@@ -200,6 +228,8 @@ export interface CreateProductRequest {
   primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
+  /** Cartons the buyer can choose from; the default first. */
+  cartonOptions?: CartonOption[];
   isB2B?: boolean;
   isB2C?: boolean;
   minimumOrderQty?: number;
@@ -273,4 +303,16 @@ export interface SetPiece {
 export interface SetContents {
   nested: boolean;
   pieces: SetPiece[];
+}
+
+/** A carton the product ships in. Buyers pick one; they cannot enter their own size. */
+export interface CartonOption {
+  key: string;
+  label?: { en?: string; es?: string; nl?: string; de?: string; ar?: string };
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  pcsPerCarton: number;
+  grossWeightKg?: number | null;
+  isDefault?: boolean;
 }

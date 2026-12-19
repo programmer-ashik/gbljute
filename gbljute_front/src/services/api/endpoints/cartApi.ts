@@ -21,14 +21,14 @@ export const cartApi = apiSlice.injectEndpoints({
       { sku: string; quantity: number }
     >({
       query: ({ sku, quantity }) => ({
-        url: `/cart/items/${sku}`,
+        url: `/cart/items/${encodeURIComponent(sku)}`,
         method: 'PATCH',
         body: { quantity },
       }),
       invalidatesTags: ['Cart'],
     }),
     removeCartItem: builder.mutation<ApiSuccessResponse<Cart>, string>({
-      query: (sku) => ({ url: `/cart/items/${sku}`, method: 'DELETE' }),
+      query: (sku) => ({ url: `/cart/items/${encodeURIComponent(sku)}`, method: 'DELETE' }),
       invalidatesTags: ['Cart'],
     }),
     getWishlist: builder.query<ApiSuccessResponse<Wishlist>, void>({

@@ -23,11 +23,13 @@ import { getProductTitle } from '@/utils/productDisplay';
 import { setSummary } from '@/utils/productSet';
 import {
   namesForAllLanguages,
+  quotationCustomSpec,
   quotationVariant,
   quoteItemName,
   quoteLineKey,
   quoteVariantLabel,
 } from '@/utils/quoteLine';
+import { CustomLineBadges } from '@/components/wholesale/CustomLineBadges';
 import type { Language, UnitType } from '@/types';
 
 
@@ -220,6 +222,7 @@ function WholesaleForm({ language }: { language: Language }) {
       quantity: item.quantity,
       unitType: item.unitType,
       variant: quotationVariant(item.variant),
+      customSpec: quotationCustomSpec(item.customSpec),
     })),
     notes: notesFrom(values) || undefined,
     designFiles,
@@ -396,9 +399,10 @@ function WholesaleForm({ language }: { language: Language }) {
                 ) : null}
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{quoteItemName(item, language)}</p>
-                  {item.variant ? (
+                  {item.variant || item.customSpec ? (
                     <p className="text-xs text-ink">{quoteVariantLabel(item, language)}</p>
                   ) : null}
+                  <CustomLineBadges item={item} language={language} />
                   {item.setContents ? (
                     <p className="text-xs text-ink">{setSummary(item.setContents, language)}</p>
                   ) : null}
@@ -567,7 +571,7 @@ function WholesaleForm({ language }: { language: Language }) {
                   <li key={quoteLineKey(item)} className="flex items-center gap-3 text-sm">
                     <span className="min-w-0 flex-1 truncate">
                       {quoteItemName(item, language)}
-                      {item.variant ? ` · ${quoteVariantLabel(item, language)}` : ''}
+                      {item.variant || item.customSpec ? ` · ${quoteVariantLabel(item, language)}` : ''}
                       {item.setContents ? ` · ${setSummary(item.setContents, language)}` : ''}
                       <span className="ml-2 text-xs text-ink-muted">
                         {copy.quote.itemCode}: {item.itemCode || '—'}

@@ -3,7 +3,7 @@ import { Quotation, type IQuotation, type IQuotationItem, type QuotationStatus }
 import { User } from "../models/user.model.js";
 import { Product } from "../models/product.model.js";
 import { ApiError } from "../utils/api-error.js";
-import { boxesNeeded, totalCbm } from "../utils/cbm.js";
+import { totalCbm } from "../utils/cbm.js";
 import { formatQuotationNumber } from "../utils/quotation-number.js";
 import { settingsService } from "./settings.service.js";
 import { importCostService } from "./import-cost.service.js";
@@ -17,6 +17,9 @@ import { emailService } from "./email.service.js";
 import { randomUUID } from "node:crypto";
 import { normalizeCustomSpec, type CustomSpecInput } from "../utils/customization.js";
 import { roundMoney } from "../utils/pricing.js";
+import { cartonCbm, cartonsFor, productCartonOptions } from "../utils/carton.js";
+import { portChargeLines, type ContainerPlan } from "../utils/port-charges.js";
+import { portService } from "./port.service.js";
 
 type IncomingItem = {
   product: string;
@@ -28,7 +31,12 @@ type IncomingItem = {
   customDesign?: IQuotationItem["customDesign"];
   lineId?: string;
   customSpec?: CustomSpecInput;
+  /** The carton option chosen for this line (the product's default when missing). */
+  cartonKey?: string;
 };
+
+/** The loading port and container plan a quotation is for. */
+type ShipmentChoice = { portId?: string | null; containerPlan?: ContainerPlan | null };
 
 /** The product's own variant for a quote line: by SKU, else by size, colour and grammage. */
 const findVariant = (
@@ -175,8 +183,16 @@ export class QuotationService {
       let lineId = row.lineId || randomUUID();
       if (lineIds.has(lineId)) lineId = randomUUID();
       lineIds.add(lineId);
-      const cbmPerUnit = product.cbmPerUnit ?? 0;
-      const lineCbm = totalCbm(qty, cbmPerUnit);
+      // Cartons and CBM from the carton the buyer chose; products without cartons use CBM per unit.
+      const cartonOptions = productCartonOptions(product);
+      const carton = row.cartonKey ? cartonOptions.find((item) => item.key === row.cartonKey) : cartonOptions[0];
+      if (row.cartonKey && !carton) {
+        throw new ApiError(400, `Carton "${row.cartonKey}" is not offered for ${product.name}`, "CARTON_NOT_OFFERED");
+      }
+      const cartons = carton ? cartonsFor(qty, carton) : undefined;
+      const cbmPerUnit = carton ? Number((cartonCbm(carton) / carton.pcsPerCarton).toFixed(6)) : product.cbmPerUnit ?? 0;
+      const lineCbm = carton && cartons != null ? Number((cartons * cartonCbm(carton)).toFixed(6)) : totalCbm(qty, cbmPerUnit);
+      const lineWeightKg = carton?.grossWeightKg != null && cartons != null ? Number((cartons * carton.grossWeightKg).toFixed(2)) : undefined;
       const lineTotal = Number((row.quantity * unitPrice).toFixed(2));
       const snap = productQuoteSnapshot(product);
       items.push({
@@ -205,6 +221,19 @@ export class QuotationService {
           : undefined,
         customDesign: row.customDesign,
         lineId,
+        carton: carton
+          ? {
+              key: carton.key,
+              label: carton.label,
+              lengthCm: carton.lengthCm,
+              widthCm: carton.widthCm,
+              heightCm: carton.heightCm,
+              pcsPerCarton: carton.pcsPerCarton,
+              grossWeightKg: carton.grossWeightKg ?? undefined,
+            }
+          : undefined,
+        cartons,
+        lineWeightKg,
         customSpec: custom?.spec,
         customizedModules: custom?.modules,
         systemEstimate: systemEstimate ?? undefined,
@@ -237,6 +266,7 @@ export class QuotationService {
     shippingMethod?: "sea" | "air" | "rail";
     containerType?: "twentyFoot" | "fortyFoot";
     currency?: "USD" | "EUR";
+    shipment?: ShipmentChoice;
   }) {
     const settings = await settingsService.get();
     const shippingMethod =
@@ -245,28 +275,65 @@ export class QuotationService {
       args.containerType ?? settings.importConfig?.defaultContainer ?? "twentyFoot";
     const currency = args.currency ?? settings.importConfig?.currency ?? "EUR";
     const qty = args.items.reduce((sum, item) => sum + item.quantity, 0) || 1;
-    const hsCode = args.firstProductId
-      ? (await Product.findById(args.firstProductId).lean())?.hsCode
-      : undefined;
+    const boxesRequired = args.items.reduce((sum, item) => sum + (item.cartons ?? 0), 0);
     let landed = this.emptyLanded(args.subtotal);
-    try {
-      landed = await importCostService.calculate({
-        fobPrice: args.subtotal / qty,
-        quantity: qty,
-        cbm: args.cbm,
-        shippingMethod,
-        containerType,
-        hsCode,
-        currency,
-      });
-    } catch {
-      // Keep FOB totals if import rates are not ready.
+    // Admin freight and import rates are added only when the admin chose them and reviewed them.
+    const adminRates = await importCostService.adminRatesActive();
+    if (adminRates) {
+      const hsCode = args.firstProductId
+        ? (await Product.findById(args.firstProductId).lean())?.hsCode
+        : undefined;
+      try {
+        landed = await importCostService.calculate({
+          fobPrice: args.subtotal / qty,
+          quantity: qty,
+          cbm: args.cbm,
+          shippingMethod,
+          containerType,
+          hsCode,
+          currency,
+        });
+      } catch {
+        // Keep FOB totals if import rates are not ready.
+      }
     }
-    const boxesRequired = args.items.reduce(
-      (sum, item) => sum + boxesNeeded(item.quantity, 1),
-      0,
-    );
-    return { landed, shippingMethod, containerType, currency, boxesRequired };
+    // Loading port charges, from the port's own list (kept as a copy on the quotation).
+    const port = await portService.forQuotation(args.shipment?.portId ?? null);
+    const plan = args.shipment?.containerPlan ?? null;
+    // Charges are converted into the quotation currency at the admin's USD/EUR rate from settings.
+    const usdPerEur = Number(settings.fxRates?.usdPerEur);
+    const converts = Boolean(port && port.currency !== currency);
+    if (converts && !(usdPerEur > 0)) {
+      throw new ApiError(409, "Set the USD/EUR exchange rate in settings before using this port", "FX_RATE_MISSING");
+    }
+    const factor = !converts ? 1 : currency === "EUR" ? 1 / usdPerEur : usdPerEur;
+    const charges = port
+      ? portChargeLines(
+          port.charges.map((charge) => ({ label: charge.label, basis: charge.basis, amount: Number((charge.amount * factor).toFixed(4)) })),
+          { cbm: args.cbm, cartons: boxesRequired, plan },
+        )
+      : { lines: [], total: 0 };
+    const loadingPort = port
+      ? {
+          portId: port._id, name: port.name, code: port.code, city: port.city, country: port.country, currency: port.currency,
+          fxUsdPerEur: converts ? usdPerEur : undefined,
+        }
+      : undefined;
+    // VAT is shown in the breakdown but kept out of the total (businesses reclaim it).
+    const total = Number(((adminRates ? landed.totalLandedCost - landed.vatAmount : args.subtotal) + charges.total).toFixed(2));
+    return {
+      landed,
+      shippingMethod,
+      containerType,
+      currency,
+      boxesRequired,
+      total,
+      importCostMode: adminRates ? ("admin-rates" as const) : ("buyer" as const),
+      loadingPort,
+      containerPlan: plan ?? undefined,
+      portCharges: charges.lines,
+      portChargesTotal: charges.total,
+    };
   }
 
   async create(body: {
@@ -286,29 +353,37 @@ export class QuotationService {
     containerType?: "twentyFoot" | "fortyFoot";
     currency?: "USD" | "EUR";
     createdBy?: string;
+    loadingPort?: string;
+    containerPlan?: ContainerPlan;
   }, staffOverride = false) {
     const settings = await settingsService.get();
     const { items, subtotal, totalCbm: cbm } = await this.buildItems(body.items, staffOverride);
     const validUntil = new Date();
     validUntil.setDate(validUntil.getDate() + (settings.quotation.validDays || 30));
     const quotationNumber = await this.nextNumber();
-    const { landed, shippingMethod, containerType, currency, boxesRequired } =
-      await this.computeImportCost({
-        items,
-        subtotal,
-        cbm,
-        firstProductId: body.items[0]?.product,
-        shippingMethod: body.shippingMethod,
-        containerType: body.containerType,
-        currency: body.currency,
-      });
+    const costs = await this.computeImportCost({
+      items,
+      subtotal,
+      cbm,
+      firstProductId: body.items[0]?.product,
+      shippingMethod: body.shippingMethod,
+      containerType: body.containerType,
+      currency: body.currency,
+      shipment: { portId: body.loadingPort, containerPlan: body.containerPlan },
+    });
+    const { landed, shippingMethod, containerType, currency, boxesRequired } = costs;
     const created = await Quotation.create({
       quotationNumber,
       client: body.client,
       items,
       subtotal,
       totalCbm: cbm,
-      total: landed.totalLandedCost || subtotal,
+      total: costs.total,
+      importCostMode: costs.importCostMode,
+      loadingPort: costs.loadingPort,
+      containerPlan: costs.containerPlan,
+      portCharges: costs.portCharges,
+      portChargesTotal: costs.portChargesTotal,
       currency,
       costBreakdown: {
         subtotal: landed.subtotal,
@@ -358,10 +433,14 @@ export class QuotationService {
       items?: IncomingItem[];
       notes?: string;
       validUntil?: Date | null;
+      loadingPort?: string | null;
+      containerPlan?: ContainerPlan | null;
     },
     staffOverride = false,
   ) {
     const doc = await this.getById(id);
+    const shipmentChanged = body.loadingPort !== undefined || body.containerPlan !== undefined;
+    if (body.containerPlan !== undefined) doc.containerPlan = body.containerPlan ?? undefined;
     if (body.client) Object.assign(doc.client, body.client);
     if (staffOverride && body.client?.email) {
       doc.buyerAccountId = (await User.findOne({ email: body.client.email.toLowerCase(), isActive: true }).select("_id"))?._id as mongoose.Types.ObjectId ?? null;
@@ -369,15 +448,18 @@ export class QuotationService {
     if (body.notes !== undefined) doc.notes = body.notes;
     if (body.validUntil !== undefined) doc.validUntil = body.validUntil ?? undefined;
     if (body.items) {
-      await this.refreshDraft(doc, body.items, staffOverride);
+      await this.refreshDraft(doc, body.items, staffOverride, body.loadingPort);
+    } else if (shipmentChanged) {
+      const first = doc.items[0]?.product as unknown as { _id?: unknown } | undefined;
+      await this.applyTotals(doc, { items: doc.items, subtotal: doc.subtotal, totalCbm: doc.totalCbm }, String(first?._id ?? first ?? ""), body.loadingPort);
     }
     await doc.save();
     return doc;
   }
 
-  private async refreshDraft(doc: IQuotation, lines: IncomingItem[], staffOverride: boolean) {
+  private async refreshDraft(doc: IQuotation, lines: IncomingItem[], staffOverride: boolean, requestedPort?: string | null) {
     const built = await this.buildItems(lines, staffOverride);
-    await this.applyTotals(doc, built, lines[0]?.product);
+    await this.applyTotals(doc, built, lines[0]?.product, requestedPort);
   }
 
   /** Puts lines on the quotation and works out subtotal, CBM and the landed cost again. */
@@ -385,15 +467,32 @@ export class QuotationService {
     doc: IQuotation,
     built: { items: IQuotationItem[]; subtotal: number; totalCbm: number },
     firstProductId?: string,
+    /** A port the request asks for; undefined keeps the quotation's own port. */
+    requested?: string | null,
   ) {
-    const { landed, shippingMethod, containerType, boxesRequired } = await this.computeImportCost({
+    const portId = requested !== undefined ? requested : doc.loadingPort?.portId ? String(doc.loadingPort.portId) : null;
+    const costs = await this.computeImportCost({
       items: built.items, subtotal: built.subtotal, cbm: built.totalCbm, firstProductId,
       currency: doc.currency, shippingMethod: doc.shippingDetails?.method, containerType: doc.shippingDetails?.containerType,
+      shipment: { portId, containerPlan: doc.containerPlan ?? null },
+    }).catch(async (error: unknown) => {
+      // A port switched off since the quote was made: keep the stored copy rather than fail.
+      if ((error as { code?: string })?.code !== "PORT_NOT_AVAILABLE" || requested !== undefined) throw error;
+      return this.computeImportCost({
+        items: built.items, subtotal: built.subtotal, cbm: built.totalCbm, firstProductId,
+        currency: doc.currency, shippingMethod: doc.shippingDetails?.method, containerType: doc.shippingDetails?.containerType,
+        shipment: { portId: null, containerPlan: doc.containerPlan ?? null },
+      });
     });
+    const { landed, shippingMethod, containerType, boxesRequired } = costs;
     doc.items = built.items;
     doc.subtotal = built.subtotal;
     doc.totalCbm = built.totalCbm;
-    doc.total = landed.totalLandedCost;
+    doc.total = costs.total;
+    doc.importCostMode = costs.importCostMode;
+    doc.loadingPort = costs.loadingPort;
+    doc.portCharges = costs.portCharges;
+    doc.portChargesTotal = costs.portChargesTotal;
     doc.costBreakdown = { subtotal: landed.subtotal, shippingCost: landed.shippingCost, insuranceCost: landed.insuranceCost,
       customsDuty: landed.customsDuty, vatAmount: landed.vatAmount, handlingFees: landed.handlingFees,
       agentCommission: landed.agentCommission, totalCost: landed.totalLandedCost };
@@ -457,6 +556,7 @@ export class QuotationService {
       // Staff keep the prices they set; everyone else is priced again from the database.
       unitPrice: line.priceSource === "staff" || !line.priceSource ? line.unitPrice : undefined,
       lineId: line.lineId, customSpec: line.customSpec as CustomSpecInput | undefined,
+      cartonKey: line.carton?.key,
     })), Boolean(user?.canEdit));
     doc.status = "pending";
     await doc.save();
@@ -532,25 +632,33 @@ export class QuotationService {
     notes?: string;
     designFiles?: Array<{ url: string; name?: string }>;
     currency?: "USD" | "EUR";
+    loadingPort?: string;
+    containerPlan?: ContainerPlan;
   }, staffOverride = false) {
     const { items, subtotal, totalCbm: cbm } = await this.buildItems(body.items, staffOverride);
     const settings = await settingsService.get();
     const template = settings.quotationPdfTemplate ?? defaultQuotationPdfTemplate();
-    const { landed, shippingMethod, containerType, currency, boxesRequired } =
-      await this.computeImportCost({
-        items,
-        subtotal,
-        cbm,
-        firstProductId: body.items[0]?.product,
-        currency: body.currency,
-      });
+    const costs = await this.computeImportCost({
+      items,
+      subtotal,
+      cbm,
+      firstProductId: body.items[0]?.product,
+      currency: body.currency,
+      shipment: { portId: body.loadingPort, containerPlan: body.containerPlan },
+    });
+    const { landed, shippingMethod, containerType, currency, boxesRequired } = costs;
     return buildQuotationPdf({
       quotationNumber: "PREVIEW",
       client: body.client,
       items,
       subtotal,
       totalCbm: cbm,
-      total: landed.totalLandedCost || subtotal,
+      total: costs.total,
+      importCostMode: costs.importCostMode,
+      loadingPort: costs.loadingPort,
+      containerPlan: costs.containerPlan,
+      portCharges: costs.portCharges,
+      portChargesTotal: costs.portChargesTotal,
       currency,
       costBreakdown: {
         subtotal: landed.subtotal,

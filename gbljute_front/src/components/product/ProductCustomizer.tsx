@@ -154,6 +154,10 @@ export function ProductCustomizer({
   templates: templatesProp,
   selectedTemplateId,
   onSelectTemplate,
+  onAttachMockup,
+  attachLabel,
+  attachedLabel,
+  mockupAttached = false,
 }: {
   images?: GalleryImage[];
   language: Language;
@@ -165,6 +169,11 @@ export function ProductCustomizer({
   templates?: DesignTemplate[];
   selectedTemplateId?: string;
   onSelectTemplate?: (template: DesignTemplate | null) => void;
+  /** Saves the current preview with the quote line (PNG data URL). */
+  onAttachMockup?: (dataUrl: string) => Promise<void>;
+  attachLabel?: string;
+  attachedLabel?: string;
+  mockupAttached?: boolean;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasElRef = useRef<HTMLCanvasElement>(null);
@@ -498,11 +507,11 @@ export function ProductCustomizer({
     setActiveKind("none");
   };
 
-  const downloadPreview = async () => {
+  /** The bag photo with the design printed on it, as a PNG data URL. */
+  const renderPreview = async (): Promise<string | null> => {
     const canvas = canvasRef.current;
     const bag = bagImgRef.current;
-    if (!canvas) return;
-    setDownloading(true);
+    if (!canvas) return null;
     const previous = canvas.getActiveObject();
     try {
       canvas.discardActiveObject();
@@ -531,6 +540,32 @@ export function ProductCustomizer({
       ctx.drawImage(canvas.toCanvasElement(multiplier), 0, 0);
       const dataUrl = output.toDataURL("image/png");
       if (dataUrl.length < 32) throw new Error("empty");
+      return dataUrl;
+    } finally {
+      if (previous) canvas.setActiveObject(previous);
+      canvas.requestRenderAll();
+    }
+  };
+
+  const [attaching, setAttaching] = useState(false);
+  const attachMockup = async () => {
+    if (!onAttachMockup) return;
+    setAttaching(true);
+    try {
+      const dataUrl = await renderPreview();
+      if (dataUrl) await onAttachMockup(dataUrl);
+    } catch {
+      toast.error(copy.downloadFailed);
+    } finally {
+      setAttaching(false);
+    }
+  };
+
+  const downloadPreview = async () => {
+    setDownloading(true);
+    try {
+      const dataUrl = await renderPreview();
+      if (!dataUrl) return;
       const link = document.createElement("a");
       const slug = productName
         .toLowerCase()
@@ -542,8 +577,6 @@ export function ProductCustomizer({
     } catch {
       toast.error(copy.downloadFailed);
     } finally {
-      if (previous) canvas.setActiveObject(previous);
-      canvas.requestRenderAll();
       setDownloading(false);
     }
   };
@@ -840,6 +873,17 @@ export function ProductCustomizer({
         >
           {downloading ? copy.saveDesign : copy.downloadPreview}
         </button>
+        {onAttachMockup ? (
+          <button
+            type='button'
+            disabled={attaching}
+            onClick={() => void attachMockup()}
+            aria-live='polite'
+            className='w-full rounded-full border border-ink py-3.5 text-sm font-bold uppercase tracking-[0.16em] text-ink transition hover:bg-ink hover:text-canvas disabled:opacity-50'
+          >
+            {attaching ? copy.saveDesign : mockupAttached && attachedLabel ? attachedLabel : attachLabel}
+          </button>
+        ) : null}
       </div>
     </div>
     <TemplateModal

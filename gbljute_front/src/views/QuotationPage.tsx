@@ -7,7 +7,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'react-toastify';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { clearQuote, removeQuoteItem, updateQuoteItem } from '@/store';
-import { quotationVariant, quoteItemName, quoteLineKey, quoteVariantLabel } from '@/utils/quoteLine';
+import { quotationCustomSpec, quotationVariant, quoteItemName, quoteLineKey, quoteVariantLabel } from '@/utils/quoteLine';
+import { CustomLineBadges } from '@/components/wholesale/CustomLineBadges';
 import { setSummary } from '@/utils/productSet';
 import { useCreateQuotationMutation } from '@/services/api';
 import { t } from '@/i18n/dictionary';
@@ -68,6 +69,7 @@ export function QuotationPage() {
         quantity: item.quantity,
         unitType: item.unitType,
         variant: quotationVariant(item.variant),
+        customSpec: quotationCustomSpec(item.customSpec),
       })),
       notes: values.notes,
     }).unwrap();
@@ -90,9 +92,10 @@ export function QuotationPage() {
             <li key={quoteLineKey(item)} className="flex flex-wrap items-center gap-4 py-4">
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{quoteItemName(item, language)}</p>
-                {item.variant ? (
+                {item.variant || item.customSpec ? (
                   <p className="text-xs text-ink">{quoteVariantLabel(item, language)}</p>
                 ) : null}
+                <CustomLineBadges item={item} language={language} />
                 {item.setContents ? (
                   <p className="text-xs text-ink">{setSummary(item.setContents, language)}</p>
                 ) : null}

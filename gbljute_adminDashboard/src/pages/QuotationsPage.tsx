@@ -17,6 +17,7 @@ import type { Quotation, QuotationStatus } from '@/types';
 import {
   ActionDropdown,
   Alert,
+  Badge,
   Button,
   EmptyState,
   Icon,
@@ -29,6 +30,7 @@ import {
   TableSkeleton,
 } from '@/components/ui';
 import { EditOnly } from '@/components/auth/ReadOnly';
+import { QuotationDetail } from '@/components/quotations/QuotationDetail';
 
 const STATUSES: QuotationStatus[] = ['draft', 'pending', 'reviewed', 'sent', 'approved', 'rejected'];
 const STATUS_LABEL: Record<QuotationStatus, string> = {
@@ -58,6 +60,7 @@ export function QuotationsPage() {
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [sendTarget, setSendTarget] = useState<Quotation | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [sendMessage, setSendMessage] = useState('');
 
   useEffect(() => {
@@ -344,7 +347,14 @@ export function QuotationsPage() {
                 quotations.map((quotation) => (
                   <tr key={quotation._id}>
                     <td className="whitespace-nowrap">
-                      <p className="font-medium text-heading">{quotation.quotationNumber}</p>
+                      <button
+                        type="button"
+                        className="font-medium text-heading underline-offset-2 hover:text-accent hover:underline"
+                        onClick={() => setDetailId(quotation._id)}
+                      >
+                        {quotation.quotationNumber}
+                        <span className="sr-only"> – open details</span>
+                      </button>
                       <p className="text-xs text-muted-text">
                         <time dateTime={quotation.createdAt}>{dateFormat.format(new Date(quotation.createdAt))}</time>
                         {quotation.validUntil && <> · valid to {dateFormat.format(new Date(quotation.validUntil))}</>}
@@ -357,7 +367,15 @@ export function QuotationsPage() {
                         {quotation.client.email}
                       </p>
                     </td>
-                    <td className="text-right tabular-nums">{quotation.items.length}</td>
+                    <td className="text-right tabular-nums">
+                      {quotation.items.length}
+                      {quotation.items.some((item) => item.customizedModules?.some((key) => key !== 'proposal')) && (
+                        <span className="mt-1 block"><Badge tone="jute">Customized</Badge></span>
+                      )}
+                      {quotation.items.some((item) => item.priceSource === 'on-request') && (
+                        <span className="mt-1 block"><Badge tone="warning">Needs price</Badge></span>
+                      )}
+                    </td>
                     <td className="whitespace-nowrap text-right tabular-nums">{quotation.totalCbm.toFixed(3)} m³</td>
                     <td className="whitespace-nowrap text-right font-medium tabular-nums text-heading">{euro.format(quotation.total)}</td>
                     <td><StatusBadge status={quotation.status} /></td>
@@ -406,6 +424,11 @@ export function QuotationsPage() {
           </table>
         </TableContainer>
       )}
+
+      <QuotationDetail
+        quotation={quotations.find((item) => item._id === detailId) ?? null}
+        onClose={() => setDetailId(null)}
+      />
 
       {/* Send confirmation */}
       <Modal
