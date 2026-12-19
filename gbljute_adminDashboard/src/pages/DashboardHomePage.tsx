@@ -68,7 +68,7 @@ export function DashboardHomePage() {
   const { can } = usePermissions();
   const orderStats = useGetOrderStatsQuery(undefined, { skip: !can('orders') });
   const cartStats = useGetCartStatsQuery(undefined, { skip: !can('orders') });
-  const pendingQuotes = useGetQuotationsQuery({ page: 1, limit: 1, status: 'pending' }, { skip: !can('quotations') });
+  const pendingQuotes = useGetQuotationsQuery({ page: 1, limit: 1, status: 'new' }, { skip: !can('quotations') });
   const latestQuotes = useGetQuotationsQuery({ page: 1, limit: 5 }, { skip: !can('quotations') });
   const bestSellers = useGetBestSellingProductsQuery({ limit: 6 });
 
@@ -123,7 +123,7 @@ export function DashboardHomePage() {
             count={pendingQuotes.data?.data.total}
             loading={pendingQuotes.isLoading}
             failed={pendingQuotes.isError}
-            to="/quotations?status=pending"
+            to="/quotations?status=new"
           />}
           {can('orders') && (<>
           <TaskCard

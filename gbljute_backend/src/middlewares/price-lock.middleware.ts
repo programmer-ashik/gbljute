@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { optionalAuthMiddleware } from "./auth.middleware.js";
 import { canSeePrices, stripPrices, TOTAL_KEYS } from "../utils/price-access.js";
+import { PRICED_STATUSES } from "../utils/quotation-workflow.js";
 
 /** Routes whose responses can contain catalogue prices. */
 const CATALOGUE_PREFIXES = [
@@ -18,7 +19,7 @@ const CATALOGUE_PREFIXES = [
 const MONEY_TOTAL_PREFIXES = ["/api/v1/cart", "/api/v1/quotations"];
 
 /** Quotation statuses in which the admin has priced and sent the quote to the buyer. */
-const QUOTED_STATUSES = new Set(["sent", "approved"]);
+const QUOTED_STATUSES = PRICED_STATUSES;
 const isSentQuotation = (obj: Record<string, unknown>) =>
   typeof obj.quotationNumber === "string" && QUOTED_STATUSES.has(String(obj.status));
 

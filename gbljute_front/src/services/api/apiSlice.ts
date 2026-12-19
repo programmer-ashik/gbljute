@@ -71,6 +71,7 @@ export const apiSlice = createApi({
     'AppSettings',
     'Templates',
     'Quotations',
+    'QuotationMessages',
   ],
   endpoints: () => ({}),
 });

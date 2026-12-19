@@ -75,6 +75,7 @@ export function statusTone(status: string | undefined | null): BadgeTone {
     case 'cancelled':
     case 'canceled':
     case 'rejected':
+    case 'declined':
     case 'failed':
     case 'refunded':
     case 'expired':

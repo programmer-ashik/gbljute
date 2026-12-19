@@ -44,6 +44,7 @@ import settingsRoutes from "./routes/settings.routes.js";
 import importRoutes from "./routes/import.routes.js";
 import staffRoleRoutes from "./routes/staff-role.routes.js";
 import portRoutes from "./routes/port.routes.js";
+import { quotationService } from "./services/quotation.service.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -118,6 +119,9 @@ process.on("uncaughtException", (error: Error) => {
 const start = async () => {
   await connectDatabase();
   await connectRedis();
+  // Quotation statuses were renamed in Phase 6 (pending → new, sent → quoted, …).
+  const renamed = await quotationService.migrateLegacyStatuses();
+  if (renamed) logger.info(`Renamed the status of ${renamed} quotation(s) to the Phase 6 names`);
   startCronJobs();
 
   app.listen(env.PORT, "0.0.0.0", () => {

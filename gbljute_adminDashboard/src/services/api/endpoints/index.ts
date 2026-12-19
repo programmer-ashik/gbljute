@@ -102,7 +102,7 @@ export {
   useGetCustomerProfileQuery,
 } from './adminApi';
 
-export { useUploadImagesMutation, useDeleteImagesMutation } from './uploadApi';
+export { useUploadImagesMutation, useUploadDesignFilesMutation, useDeleteImagesMutation } from './uploadApi';
 export {
   useGetSiteSettingsQuery,
   useUpdateSiteSettingsMutation,
@@ -165,6 +165,12 @@ export {
   useUpdateQuotationMutation,
   useUpdateQuotationStatusMutation,
   useSendQuotationMutation,
+  useGetQuotationQuery,
+  useSendQuoteMutation,
+  useGetQuotationMessagesQuery,
+  usePostQuotationMessageMutation,
+  useAddQuotationProofMutation,
+  useQuotationSampleActionMutation,
 } from './commerceApi';
 
 export {

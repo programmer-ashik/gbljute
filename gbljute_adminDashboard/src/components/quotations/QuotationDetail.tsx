@@ -1,11 +1,15 @@
-import { useState } from 'react';
-import { toast } from 'react-toastify';
-import { useSetQuotationLinePriceMutation } from '@/services/api';
-import { Badge, Button, Card, CardBody, CardHeader, SlideOver, StatusBadge, type BadgeTone } from '@/components/ui';
-import { FormInput } from '@/components/forms/FormInput';
-import { useReadOnly } from '@/components/auth/ReadOnly';
-import { getErrorMessage } from '@/utils';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useGetQuotationQuery } from '@/services/api';
+import { EditOnly } from '@/components/auth/ReadOnly';
+import { Alert, Badge, Button, Card, CardBody, CardHeader, SlideOver, Spinner, StatusBadge, TabPanel, Tabs, type BadgeTone } from '@/components/ui';
 import type { Quotation, QuotationCustomSpec, QuotationItem, QuotationPriceSource, UploadedFile } from '@/types';
+import { ActivityPanel } from './ActivityPanel';
+import { MessagesPanel } from './MessagesPanel';
+import { ProofsPanel } from './ProofsPanel';
+import { QuotePanel } from './QuotePanel';
+import { SamplesPanel } from './SamplesPanel';
+import { StagePanel } from './StagePanel';
+import { dateFormat, isHttps, linesAwaitingApproval } from './workflow';
 
 const MODULE_LABEL: Record<string, string> = {
   size: 'Size',
@@ -45,41 +49,130 @@ const BASIS_UNIT: Record<string, string> = {
 const labelText = (label: unknown) =>
   typeof label === 'string' ? label : ((label as { en?: string } | undefined)?.en ?? '');
 
-const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const isHttps = (url?: string) => Boolean(url && /^https:\/\//i.test(url));
+export type WorkspaceTab = 'overview' | 'quote' | 'messages' | 'proofs' | 'samples' | 'activity';
 
 interface QuotationDetailProps {
-  quotation: Quotation | null;
+  /** The quotation to open; null closes the panel. */
+  quotationId: string | null;
+  /** The copy from the list, shown while the fresh one loads. */
+  fallback?: Quotation | null;
+  initialTab?: WorkspaceTab;
   onClose: () => void;
+  /** Header buttons, for example PDF preview. */
+  actions?: (quotation: Quotation) => ReactNode;
 }
 
-/** One quotation: client, totals and every line with what the buyer customized. */
-export function QuotationDetail({ quotation, onClose }: QuotationDetailProps) {
-  const money = new Intl.NumberFormat('en-IE', { style: 'currency', currency: quotation?.currency ?? 'EUR' });
-  const onRequest = quotation?.items.filter((item) => item.priceSource === 'on-request').length ?? 0;
-  const designFiles = (quotation?.designFiles ?? []).filter((file) => isHttps(file.url));
-  const cartonCount = quotation?.items.reduce((sum, item) => sum + (item.cartons ?? 0), 0) ?? 0;
-  const totalLabel =
-    quotation?.importCostMode === 'buyer'
-      ? (quotation.portChargesTotal ?? 0) > 0 ? 'Total (FOB + port)' : 'Total (FOB)'
-      : quotation?.importCostMode === 'admin-rates' ? 'Landed, excl. VAT' : 'Total';
+/** Workspace for one quotation: stage, request details, quote versions, messages, proofs, samples and history. */
+export function QuotationDetail({ quotationId, fallback, initialTab = 'overview', onClose, actions }: QuotationDetailProps) {
+  const { data, isError, isFetching, refetch } = useGetQuotationQuery(quotationId ?? '', { skip: !quotationId, refetchOnMountOrArgChange: true });
+  const fresh = data?.data && data.data._id === quotationId ? data.data : null;
+  const quotation = quotationId ? (fresh ?? (fallback?._id === quotationId ? fallback : null)) : null;
+  const [tab, setTab] = useState<WorkspaceTab>(initialTab);
+
+  useEffect(() => {
+    if (quotationId) setTab(initialTab);
+  }, [quotationId, initialTab]);
+
+  const unread = quotation?.unreadForStaff ?? 0;
+  const awaiting = quotation ? linesAwaitingApproval(quotation).length : 0;
+  const openSamples = (quotation?.samples ?? []).filter((sample) => ['requested', 'quoted', 'confirmed', 'sent'].includes(sample.status)).length;
 
   return (
     <SlideOver
-      open={Boolean(quotation)}
+      open={Boolean(quotationId)}
       onClose={onClose}
-      title={quotation?.quotationNumber ?? ''}
+      title={quotation?.quotationNumber ?? 'Quotation'}
       description={quotation ? `${quotation.client.company || quotation.client.name} · ${quotation.client.email}` : undefined}
+      actions={quotation && actions?.(quotation)}
       meta={quotation && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-secondary-text">
           <StatusBadge status={quotation.status} />
           <span>Received {dateFormat.format(new Date(quotation.createdAt))}</span>
           {quotation.validUntil && <span>· valid to {dateFormat.format(new Date(quotation.validUntil))}</span>}
+          {quotation.language && quotation.language !== 'en' && <span>· emails in {LANGUAGE[quotation.language]}</span>}
         </div>
       )}
     >
-      {quotation && (
-        <div className="space-y-6">
+      {!quotation ? (
+        isError ? (
+          <Alert
+            tone="danger"
+            title="This quotation could not be loaded"
+            action={
+              <Button size="sm" variant="secondary" icon="refresh" onClick={() => void refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : (
+          <div className="flex justify-center py-12">
+            <Spinner label="Loading quotation…" />
+          </div>
+        )
+      ) : (
+        <div className={isFetching && !fresh ? 'opacity-70' : undefined}>
+          <StagePanel quotation={quotation} />
+          <div className="mt-5">
+            <Tabs
+              label="Quotation sections"
+              sticky={false}
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { id: 'overview', label: 'Request' },
+                { id: 'quote', label: 'Quote', count: quotation.versions?.length || undefined },
+                { id: 'messages', label: 'Messages', count: unread || undefined },
+                { id: 'proofs', label: 'Design approval', count: awaiting || undefined },
+                { id: 'samples', label: 'Samples', count: openSamples || undefined },
+                { id: 'activity', label: 'Activity' },
+              ]}
+            />
+          </div>
+          <TabPanel id="overview" active={tab === 'overview'}>
+            <Overview quotation={quotation} onQuote={() => setTab('quote')} />
+          </TabPanel>
+          <TabPanel id="quote" active={tab === 'quote'}>
+            <QuotePanel key={quotation._id} quotation={quotation} />
+          </TabPanel>
+          <TabPanel id="messages" active={tab === 'messages'}>
+            <MessagesPanel quotation={quotation} active={tab === 'messages'} />
+          </TabPanel>
+          <TabPanel id="proofs" active={tab === 'proofs'}>
+            <ProofsPanel quotation={quotation} />
+          </TabPanel>
+          <TabPanel id="samples" active={tab === 'samples'}>
+            <SamplesPanel quotation={quotation} />
+          </TabPanel>
+          <TabPanel id="activity" active={tab === 'activity'}>
+            <ActivityPanel quotation={quotation} />
+          </TabPanel>
+        </div>
+      )}
+    </SlideOver>
+  );
+}
+
+const LANGUAGE: Record<NonNullable<Quotation['language']>, string> = {
+  en: 'English',
+  es: 'Spanish',
+  nl: 'Dutch',
+  de: 'German',
+  ar: 'Arabic',
+};
+
+/** What the buyer asked for: totals, shipment and every line with its customization. */
+function Overview({ quotation, onQuote }: { quotation: Quotation; onQuote: () => void }) {
+  const money = new Intl.NumberFormat('en-IE', { style: 'currency', currency: quotation.currency ?? 'EUR' });
+  const onRequest = quotation.items.filter((item) => item.priceSource === 'on-request').length;
+  const designFiles = (quotation.designFiles ?? []).filter((file) => isHttps(file.url));
+  const cartonCount = quotation.items.reduce((sum, item) => sum + (item.cartons ?? 0), 0);
+  const totalLabel =
+    quotation.importCostMode === 'buyer'
+      ? (quotation.portChargesTotal ?? 0) > 0 ? 'Total (FOB + port)' : 'Total (FOB)'
+      : quotation.importCostMode === 'admin-rates' ? 'Landed, excl. VAT' : 'Total';
+
+  return (
+    <div className="space-y-6">
           <Card>
             <CardBody>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -92,8 +185,9 @@ export function QuotationDetail({ quotation, onClose }: QuotationDetailProps) {
                 <Stat label={totalLabel} value={money.format(quotation.total)} />
               </div>
               {onRequest > 0 && (
-                <p className="mt-4 rounded-lg bg-warning-muted px-3 py-2 text-sm text-heading">
-                  {onRequest} {onRequest === 1 ? 'line needs' : 'lines need'} a price from you. They are not in the totals yet.
+                <p className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning-muted px-3 py-2 text-sm text-heading">
+                  <span>{onRequest} {onRequest === 1 ? 'line needs' : 'lines need'} a price from you. They are not in the totals yet.</span>
+                  <EditOnly><Button size="sm" variant="secondary" onClick={onQuote}>Set prices</Button></EditOnly>
                 </p>
               )}
             </CardBody>
@@ -104,7 +198,7 @@ export function QuotationDetail({ quotation, onClose }: QuotationDetailProps) {
           <section aria-labelledby="lines-heading" className="space-y-3">
             <h3 id="lines-heading" className="text-sm font-semibold text-heading">Lines</h3>
             {quotation.items.map((item, index) => (
-              <LineCard key={item.lineId ?? index} quotation={quotation} item={item} index={index} money={money} />
+              <LineCard key={item.lineId ?? index} item={item} money={money} />
             ))}
           </section>
 
@@ -117,35 +211,17 @@ export function QuotationDetail({ quotation, onClose }: QuotationDetailProps) {
               </CardBody>
             </Card>
           )}
-        </div>
-      )}
-    </SlideOver>
+    </div>
   );
 }
 
-function LineCard({ quotation, item, index, money }: { quotation: Quotation; item: QuotationItem; index: number; money: Intl.NumberFormat }) {
-  const readOnly = useReadOnly();
-  const [setPrice, { isLoading: saving }] = useSetQuotationLinePriceMutation();
-  const [price, setPriceText] = useState('');
+function LineCard({ item, money }: { item: QuotationItem; money: Intl.NumberFormat }) {
   const source = item.priceSource ? PRICE_SOURCE[item.priceSource] : null;
   const modules = item.customizedModules ?? [];
   const spec = item.customSpec;
   const variant = [item.variant?.size && item.variant.size !== 'ONE' ? item.variant.size : '', item.variant?.color, item.variant?.weight ? `${item.variant.weight} gr` : '']
     .filter(Boolean)
     .join(' · ');
-  const priceError = price.trim() !== '' && !(Number(price) >= 0) ? 'Enter 0 or more' : undefined;
-
-  const save = async () => {
-    if (price.trim() === '' || priceError) return;
-    try {
-      await setPrice({ id: quotation._id, index, unitPrice: Number(price), lineId: item.lineId }).unwrap();
-      setPriceText('');
-      toast.success(`Price saved for ${item.name}`);
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'Could not save the price'));
-    }
-  };
-
   return (
     <article className="surface-card space-y-4 p-4" aria-label={item.name}>
       <div className="flex gap-3">
@@ -201,38 +277,7 @@ function LineCard({ quotation, item, index, money }: { quotation: Quotation; ite
             label="Buyer's target"
             value={spec?.proposalPrice != null ? `${money.format(spec.proposalPrice)} / unit` : 'Not given'}
           />
-          {readOnly ? (
-            <Stat label="Your price" value={item.priceSource === 'staff' ? `${money.format(item.unitPrice)} / unit` : 'Not set'} />
-          ) : (
-            <form
-              className="space-y-1.5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save();
-              }}
-            >
-              <label htmlFor={`line-price-${index}`} className="block text-xs text-muted-text">
-                Your price per unit
-              </label>
-              <div className="flex gap-2">
-                <FormInput
-                  id={`line-price-${index}`}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.01"
-                  value={price}
-                  placeholder={item.priceSource === 'on-request' ? '0.00' : item.unitPrice.toFixed(2)}
-                  aria-invalid={Boolean(priceError) || undefined}
-                  onChange={(event) => setPriceText(event.target.value)}
-                />
-                <Button type="submit" size="sm" disabled={price.trim() === '' || Boolean(priceError) || saving} loading={saving} loadingText="Saving…">
-                  Save
-                </Button>
-              </div>
-              {priceError && <p className="text-xs text-error">{priceError}</p>}
-            </form>
-          )}
+          <Stat label="Your price" value={item.priceSource === 'staff' ? `${money.format(item.unitPrice)} / unit` : 'Not set'} />
         </div>
       )}
     </article>

@@ -1,6 +1,16 @@
 export type UnitType = 'piece' | 'set' | 'dozen';
 export type DesignPosition = 'front' | 'back' | 'side' | 'handle';
-export type QuotationStatus = 'draft' | 'pending' | 'reviewed' | 'sent' | 'approved' | 'rejected';
+export type QuotationStatus =
+  | 'draft'
+  | 'new'
+  | 'in-review'
+  | 'quoted'
+  | 'negotiating'
+  | 'accepted'
+  | 'sample'
+  | 'order'
+  | 'declined'
+  | 'expired';
 
 export interface BoxSize {
   length: number;
@@ -154,8 +164,85 @@ export interface Quotation {
   status: QuotationStatus;
   validUntil?: string;
   pdfUrl?: string;
+  /** Site language of the buyer; their emails go out in it. */
+  language?: 'en' | 'es' | 'nl' | 'de' | 'ar';
+  versions?: QuoteVersion[];
+  acceptedVersion?: number;
+  acceptedAt?: string;
+  proofs?: QuotationProof[];
+  samples?: QuotationSample[];
+  activity?: QuotationActivity[];
+  unreadForStaff?: number;
+  unreadForBuyer?: number;
+  lastMessageAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One round of the negotiation: a quote from staff or a counter from the buyer. */
+export interface QuoteVersion {
+  _id?: string;
+  number: number;
+  by: 'staff' | 'buyer';
+  status: 'open' | 'countered' | 'superseded' | 'accepted';
+  lines: Array<{ lineId: string; quantity: number; unitPrice?: number | null; targetPrice?: number | null }>;
+  subtotal?: number;
+  total?: number;
+  currency?: 'USD' | 'EUR';
+  validUntil?: string | null;
+  terms?: { payment?: string; leadTime?: string; other?: string };
+  note?: string;
+  createdAt: string;
+}
+
+export type ProofStatus = 'pending' | 'approved' | 'changes-requested';
+
+/** A design proof for one customized line, approved by the buyer before production. */
+export interface QuotationProof {
+  _id: string;
+  lineId: string;
+  version: number;
+  file: UploadedFile;
+  note?: string;
+  status: ProofStatus;
+  uploadedAt: string;
+  decidedAt?: string;
+  decisionNote?: string;
+}
+
+export type SampleStatus = 'requested' | 'quoted' | 'confirmed' | 'sent' | 'received' | 'cancelled';
+
+export interface QuotationSample {
+  _id: string;
+  lines: Array<{ lineId: string; quantity: number }>;
+  note?: string;
+  status: SampleStatus;
+  charge?: number | null;
+  courierCost?: number | null;
+  free?: boolean;
+  carrier?: string;
+  trackingNumber?: string;
+  feedback?: string;
+  approved?: boolean | null;
+  requestedAt: string;
+  updatedAt?: string;
+}
+
+export interface QuotationActivity {
+  _id?: string;
+  at: string;
+  by: 'buyer' | 'staff' | 'system';
+  type: string;
+  detail?: string;
+}
+
+export interface QuotationMessage {
+  _id: string;
+  author: 'buyer' | 'staff';
+  authorName?: string;
+  body: string;
+  attachments: UploadedFile[];
+  createdAt: string;
 }
 
 export interface PrintOption {

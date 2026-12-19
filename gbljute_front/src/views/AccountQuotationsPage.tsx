@@ -3,13 +3,28 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { logout, useAppDispatch, useAppSelector } from '@/store';
-import { API_BASE_URL } from '@/utils/constants';
 import { t } from '@/i18n/dictionary';
 import { useGetMyQuotationsQuery, useLogoutMutation } from '@/services/api';
-import { useShopCurrency } from '@/hooks/useShopCurrency';
+import { fillCopy, quotationText } from '@/i18n/quotations';
+import { latestOf } from '@/components/quotations/OfferSection';
+import { Pill, dateFormat, localeOf, moneyFormat } from '@/components/quotations/shared';
+import { statusTone } from '@/views/AccountQuotationPage';
+import type { BuyerQuotation } from '@/types/quotation';
+
+const PRICED = new Set(['quoted', 'negotiating', 'accepted', 'sample', 'order']);
+
+/** What the buyer should look at first on a row, if anything. */
+const needsReply = (row: BuyerQuotation) => {
+  const latest = latestOf(row.versions);
+  const offer = (row.status === 'quoted' || row.status === 'negotiating') && latest?.by === 'staff' && latest.status === 'open';
+  const proof = (row.proofs ?? []).some((item) => item.status === 'pending');
+  const sample = (row.samples ?? []).some((item) => item.status === 'quoted' || item.status === 'sent');
+  return offer || proof || sample;
+};
 
 export function AccountQuotationsPage() {
-  const { language, format } = useShopCurrency('b2b');
+  const language = useAppSelector((state) => state.locale.language);
+  const qcopy = quotationText(language);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const sessionChecked = useAppSelector((state) => state.auth.sessionChecked);
   const dispatch = useAppDispatch();
@@ -82,31 +97,42 @@ export function AccountQuotationsPage() {
         <p className="mt-10 text-ink-muted">{copy.quote.empty}</p>
       ) : (
         <ul className="mt-10 divide-y divide-line border-y border-line">
-          {rows.map((row) => (
-            <li key={row._id} className="flex flex-wrap items-center justify-between gap-4 py-5">
-              <div>
-                <p className="font-medium">{row.quotationNumber}</p>
-                <p className="text-xs uppercase tracking-[0.14em] text-ink-muted">{row.status}</p>
-              </div>
-              <div className="flex flex-wrap gap-3 text-sm">
-                {format(row.total)} · {row.totalCbm.toFixed(4)} CBM
-              </div>
-              <a
-                href={`${API_BASE_URL}/quotations/${row._id}/pdf?inline=1`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs uppercase tracking-[0.14em] underline"
-              >
-                {copy.quote.previewPdf}
-              </a>
-              <a
-                href={`${API_BASE_URL}/quotations/${row._id}/pdf`}
-                className="text-xs uppercase tracking-[0.14em] underline"
-              >
-                {copy.quote.downloadPdf}
-              </a>
-            </li>
-          ))}
+          {rows.map((row) => {
+            const unread = row.unreadForBuyer ?? 0;
+            const priced = PRICED.has(row.status) && !row.pricesHidden && typeof row.total === 'number';
+            return (
+              <li key={row._id} className="grid gap-3 py-5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-6">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/account/quotations/${row._id}`}
+                      className="font-medium text-ink underline-offset-4 hover:underline"
+                      dir="ltr"
+                    >
+                      {row.quotationNumber}
+                    </Link>
+                    <Pill tone={statusTone(row.status)}>{qcopy.status[row.status] ?? row.status}</Pill>
+                    {needsReply(row) && <Pill tone="attention">{qcopy.needsYou}</Pill>}
+                    {unread > 0 && <Pill tone="info">{fillCopy(qcopy.newMessages, { n: unread })}</Pill>}
+                  </div>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {fillCopy(qcopy.received, { date: dateFormat(language).format(new Date(row.createdAt)) })} ·{' '}
+                    {row.totalCbm.toLocaleString(localeOf(language), { maximumFractionDigits: 3 })} m³
+                  </p>
+                </div>
+                <p className="text-sm font-medium tabular-nums text-ink sm:text-end">
+                  {priced ? moneyFormat(language, row.currency ?? 'EUR').format(row.total) : ''}
+                </p>
+                <Link
+                  href={`/account/quotations/${row._id}`}
+                  className="text-xs uppercase tracking-[0.14em] underline underline-offset-4"
+                  aria-label={`${qcopy.view} ${row.quotationNumber}`}
+                >
+                  {qcopy.view}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

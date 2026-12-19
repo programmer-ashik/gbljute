@@ -580,6 +580,11 @@ export class EmailService {
     return this.send(payload.to, `Quotation ${payload.quotationNumber} — ${payload.status}`, html);
   }
 
+  /** For other services that build their own emails (quotation workflow). */
+  async sendHtml(to: string, subject: string, html: string) {
+    return this.send(to, subject, html);
+  }
+
   private async send(
     to: string,
     subject: string,

@@ -92,6 +92,7 @@ export const apiSlice = createApi({
     "Quotations",
     "ImportConfig",
     "Ports",
+    "QuotationMessages",
   ],
   endpoints: () => ({}),
 });

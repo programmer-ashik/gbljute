@@ -5,7 +5,74 @@ import type { ContainerPlan } from "../utils/port-charges.js";
 import { PORT_CHARGE_BASES, type PortChargeBasis } from "./port.model.js";
 
 export type UnitType = "piece" | "set" | "dozen";
-export type QuotationStatus = "draft" | "pending" | "reviewed" | "sent" | "approved" | "rejected";
+import { QUOTATION_STATUSES, SAMPLE_STATUSES, type QuotationStatus, type SampleStatus } from "../utils/quotation-workflow.js";
+export type { QuotationStatus } from "../utils/quotation-workflow.js";
+
+type Lang = "en" | "es" | "nl" | "de" | "ar";
+
+/** One negotiation round. Staff rounds carry prices; buyer rounds carry target prices. */
+export interface IQuoteVersionLine {
+  lineId: string;
+  quantity: number;
+  /** Staff round: the unit price offered. */
+  unitPrice?: number | null;
+  /** Buyer round: the unit price the buyer asks for. */
+  targetPrice?: number | null;
+}
+
+export interface IQuoteVersion {
+  number: number;
+  by: "staff" | "buyer";
+  status: "open" | "countered" | "superseded" | "accepted";
+  lines: IQuoteVersionLine[];
+  subtotal?: number;
+  total?: number;
+  currency?: "USD" | "EUR";
+  validUntil?: Date | null;
+  /** Staff round: terms in the team's own words. */
+  terms?: { payment?: string; leadTime?: string; other?: string };
+  note?: string;
+  createdBy?: mongoose.Types.ObjectId;
+  createdAt: Date;
+}
+
+export interface IQuotationProof {
+  _id?: mongoose.Types.ObjectId;
+  lineId: string;
+  version: number;
+  file: { url: string; name?: string };
+  note?: string;
+  status: "pending" | "approved" | "changes-requested";
+  uploadedBy?: mongoose.Types.ObjectId;
+  uploadedAt: Date;
+  decidedAt?: Date;
+  decisionNote?: string;
+}
+
+export interface IQuotationSample {
+  _id?: mongoose.Types.ObjectId;
+  lines: Array<{ lineId: string; quantity: number }>;
+  note?: string;
+  status: SampleStatus;
+  /** Set by staff; null when the team marks the sample free. */
+  charge?: number | null;
+  courierCost?: number | null;
+  free?: boolean;
+  carrier?: string;
+  trackingNumber?: string;
+  feedback?: string;
+  approved?: boolean | null;
+  requestedAt: Date;
+  updatedAt?: Date;
+}
+
+export interface IQuotationActivity {
+  at: Date;
+  by: "buyer" | "staff" | "system";
+  type: string;
+  userId?: mongoose.Types.ObjectId;
+  detail?: string;
+}
 
 export interface IQuotationClient {
   name: string;
@@ -126,6 +193,18 @@ export interface IQuotation extends Document {
   total: number;
   costBreakdown?: ICostBreakdown;
   shippingDetails?: IShippingDetails;
+  /** Buyer's site language, for emails. */
+  language?: Lang;
+  versions: IQuoteVersion[];
+  acceptedVersion?: number | null;
+  acceptedAt?: Date | null;
+  proofs: IQuotationProof[];
+  samples: IQuotationSample[];
+  activity: IQuotationActivity[];
+  unreadForStaff: number;
+  unreadForBuyer: number;
+  lastMessageAt?: Date | null;
+  lastMessageEmail?: { buyer?: Date | null; staff?: Date | null };
   /** Which cost rule built the total: buyer-entered costs, or the admin's reviewed rates. */
   importCostMode?: ImportCostMode;
   loadingPort?: IQuotationLoadingPort | null;
@@ -222,6 +301,84 @@ const itemSchema = new Schema<IQuotationItem>(
   { _id: false },
 );
 
+const versionSchema = new Schema<IQuoteVersion>(
+  {
+    number: { type: Number, required: true, min: 1 },
+    by: { type: String, enum: ["staff", "buyer"], required: true },
+    status: { type: String, enum: ["open", "countered", "superseded", "accepted"], default: "open" },
+    lines: {
+      type: [
+        new Schema<IQuoteVersionLine>(
+          {
+            lineId: { type: String, required: true },
+            quantity: { type: Number, required: true, min: 1 },
+            unitPrice: { type: Number, default: null, min: 0 },
+            targetPrice: { type: Number, default: null, min: 0 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    subtotal: { type: Number, min: 0 },
+    total: { type: Number, min: 0 },
+    currency: { type: String, enum: ["USD", "EUR"] },
+    validUntil: { type: Date, default: null },
+    terms: {
+      payment: { type: String, trim: true },
+      leadTime: { type: String, trim: true },
+      other: { type: String, trim: true },
+    },
+    note: { type: String, trim: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User" },
+    createdAt: { type: Date, default: () => new Date() },
+  },
+  { _id: false },
+);
+
+const fileSchema = new Schema({ url: { type: String, required: true }, name: { type: String, trim: true } }, { _id: false });
+
+const proofSchema = new Schema<IQuotationProof>({
+  lineId: { type: String, required: true },
+  version: { type: Number, required: true, min: 1 },
+  file: { type: fileSchema, required: true },
+  note: { type: String, trim: true },
+  status: { type: String, enum: ["pending", "approved", "changes-requested"], default: "pending" },
+  uploadedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  uploadedAt: { type: Date, default: () => new Date() },
+  decidedAt: { type: Date },
+  decisionNote: { type: String, trim: true },
+});
+
+const sampleSchema = new Schema<IQuotationSample>({
+  lines: {
+    type: [new Schema({ lineId: { type: String, required: true }, quantity: { type: Number, required: true, min: 1 } }, { _id: false })],
+    default: [],
+  },
+  note: { type: String, trim: true },
+  status: { type: String, enum: SAMPLE_STATUSES as unknown as string[], default: "requested" },
+  charge: { type: Number, default: null, min: 0 },
+  courierCost: { type: Number, default: null, min: 0 },
+  free: { type: Boolean, default: false },
+  carrier: { type: String, trim: true },
+  trackingNumber: { type: String, trim: true },
+  feedback: { type: String, trim: true },
+  approved: { type: Boolean, default: null },
+  requestedAt: { type: Date, default: () => new Date() },
+  updatedAt: { type: Date },
+});
+
+const activitySchema = new Schema<IQuotationActivity>(
+  {
+    at: { type: Date, default: () => new Date() },
+    by: { type: String, enum: ["buyer", "staff", "system"], required: true },
+    type: { type: String, required: true },
+    userId: { type: Schema.Types.ObjectId, ref: "User" },
+    detail: { type: String, trim: true },
+  },
+  { _id: false },
+);
+
 const quotationSchema = new Schema<IQuotation>(
   {
     quotationNumber: { type: String, required: true, unique: true, index: true },
@@ -290,6 +447,20 @@ const quotationSchema = new Schema<IQuotation>(
       default: undefined,
     },
     portChargesTotal: { type: Number, min: 0 },
+    language: { type: String, enum: ["en", "es", "nl", "de", "ar"], default: "en" },
+    versions: { type: [versionSchema], default: [] },
+    acceptedVersion: { type: Number, default: null },
+    acceptedAt: { type: Date, default: null },
+    proofs: { type: [proofSchema], default: [] },
+    samples: { type: [sampleSchema], default: [] },
+    activity: { type: [activitySchema], default: [] },
+    unreadForStaff: { type: Number, default: 0, min: 0 },
+    unreadForBuyer: { type: Number, default: 0, min: 0 },
+    lastMessageAt: { type: Date, default: null },
+    lastMessageEmail: {
+      buyer: { type: Date, default: null },
+      staff: { type: Date, default: null },
+    },
     notes: { type: String, trim: true },
     designFiles: {
       type: [
@@ -302,8 +473,8 @@ const quotationSchema = new Schema<IQuotation>(
     },
     status: {
       type: String,
-      enum: ["draft", "pending", "reviewed", "sent", "approved", "rejected"],
-      default: "pending",
+      enum: QUOTATION_STATUSES as unknown as string[],
+      default: "new",
       index: true,
     },
     validUntil: { type: Date },
@@ -317,5 +488,6 @@ const quotationSchema = new Schema<IQuotation>(
 
 quotationSchema.index({ "client.email": 1, createdAt: -1 });
 quotationSchema.index({ status: 1, createdAt: -1 });
+quotationSchema.index({ unreadForStaff: 1, lastMessageAt: -1 });
 
 export const Quotation = mongoose.model<IQuotation>("Quotation", quotationSchema);

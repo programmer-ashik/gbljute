@@ -11,6 +11,9 @@ import type {
   PortInput,
   PrintOption,
   Quotation,
+  QuotationMessage,
+  QuotationStatus,
+  UploadedFile,
 } from '@/types';
 
 export const commerceApi = apiSlice.injectEndpoints({
@@ -185,7 +188,7 @@ export const commerceApi = apiSlice.injectEndpoints({
         client: Quotation['client'];
         items: Array<{ product: string; quantity: number; unitType?: string; unitPrice?: number }>;
         notes?: string;
-        status?: 'draft' | 'pending';
+        status?: 'draft' | 'new';
       }
     >({
       query: (body) => ({ url: '/quotations', method: 'POST', body }),
@@ -198,23 +201,57 @@ export const commerceApi = apiSlice.injectEndpoints({
       query: ({ id, body }) => ({ url: `/quotations/${id}`, method: 'PATCH', body }),
       invalidatesTags: ['Quotations'],
     }),
+    getQuotation: builder.query<ApiSuccessResponse<Quotation>, string>({
+      query: (id) => `/quotations/${id}`,
+      providesTags: ['Quotations'],
+    }),
     updateQuotationStatus: builder.mutation<
       ApiSuccessResponse<Quotation>,
-      { id: string; status: string }
+      { id: string; status: QuotationStatus; note?: string }
     >({
-      query: ({ id, status }) => ({
-        url: `/quotations/${id}/status`,
-        method: 'PATCH',
-        body: { status },
-      }),
+      query: ({ id, ...body }) => ({ url: `/quotations/${id}/status`, method: 'PATCH', body }),
       invalidatesTags: ['Quotations'],
     }),
+    /** Older route: sends a new quote with only an email message. Prefer sendQuote. */
     sendQuotation: builder.mutation<ApiSuccessResponse<Quotation>, { id: string; message?: string }>({
       query: ({ id, message }) => ({
         url: `/quotations/${id}/send`,
         method: 'POST',
         body: { message },
       }),
+      invalidatesTags: ['Quotations'],
+    }),
+    /** Saves a new quote version, moves the status on and emails the PDF. */
+    sendQuote: builder.mutation<
+      ApiSuccessResponse<{ quotation: Quotation; version: number; emailed: boolean }>,
+      { id: string } & SendQuoteInput
+    >({
+      query: ({ id, ...body }) => ({ url: `/quotations/${id}/quote`, method: 'POST', body }),
+      invalidatesTags: ['Quotations'],
+    }),
+    getQuotationMessages: builder.query<ApiSuccessResponse<QuotationMessage[]>, string>({
+      query: (id) => `/quotations/${id}/messages`,
+      providesTags: (_result, _error, id) => [{ type: 'QuotationMessages', id }],
+    }),
+    postQuotationMessage: builder.mutation<
+      ApiSuccessResponse<QuotationMessage>,
+      { id: string; body?: string; attachments?: UploadedFile[] }
+    >({
+      query: ({ id, ...body }) => ({ url: `/quotations/${id}/messages`, method: 'POST', body }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'QuotationMessages', id }, 'Quotations'],
+    }),
+    addQuotationProof: builder.mutation<
+      ApiSuccessResponse<Quotation>,
+      { id: string; lineId: string; file: UploadedFile; note?: string }
+    >({
+      query: ({ id, ...body }) => ({ url: `/quotations/${id}/proofs`, method: 'POST', body }),
+      invalidatesTags: ['Quotations'],
+    }),
+    quotationSampleAction: builder.mutation<
+      ApiSuccessResponse<Quotation>,
+      { id: string; sampleId: string } & SampleActionInput
+    >({
+      query: ({ id, sampleId, ...body }) => ({ url: `/quotations/${id}/samples/${sampleId}`, method: 'POST', body }),
       invalidatesTags: ['Quotations'],
     }),
   }),
@@ -253,4 +290,25 @@ export const {
   useUpdateQuotationMutation,
   useUpdateQuotationStatusMutation,
   useSendQuotationMutation,
+  useGetQuotationQuery,
+  useSendQuoteMutation,
+  useGetQuotationMessagesQuery,
+  usePostQuotationMessageMutation,
+  useAddQuotationProofMutation,
+  useQuotationSampleActionMutation,
 } = commerceApi;
+
+export interface SendQuoteInput {
+  lines?: Array<{ lineId: string; unitPrice?: number; quantity?: number }>;
+  validUntil?: string | null;
+  terms?: { payment?: string; leadTime?: string; other?: string };
+  /** Shown to the buyer with this version. */
+  note?: string;
+  /** Extra text in the email. */
+  message?: string;
+}
+
+export type SampleActionInput =
+  | { action: 'quote'; charge?: number | null; courierCost?: number | null; free?: boolean }
+  | { action: 'send'; carrier?: string; trackingNumber?: string }
+  | { action: 'cancel'; reason?: string };

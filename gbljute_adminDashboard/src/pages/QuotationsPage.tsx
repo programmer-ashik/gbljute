@@ -5,17 +5,14 @@ import {
   useCreateQuotationMutation,
   useGetProductsQuery,
   useGetQuotationsQuery,
-  useSendQuotationMutation,
-  useUpdateQuotationStatusMutation,
 } from '@/services/api';
 import { API_BASE_URL } from '@/utils/constants';
 import { getAccessToken } from '@/utils/storage';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput, FormSelect, FormTextarea } from '@/components/forms/FormInput';
 import { getErrorMessage } from '@/utils';
-import type { Quotation, QuotationStatus } from '@/types';
+import type { Quotation } from '@/types';
 import {
-  ActionDropdown,
   Alert,
   Badge,
   Button,
@@ -30,18 +27,11 @@ import {
   TableSkeleton,
 } from '@/components/ui';
 import { EditOnly } from '@/components/auth/ReadOnly';
-import { QuotationDetail } from '@/components/quotations/QuotationDetail';
+import { QuotationDetail, type WorkspaceTab } from '@/components/quotations/QuotationDetail';
+import { STAGE_FILTERS, STATUS_LABEL, latestVersion, linesAwaitingApproval, normalizeStatus } from '@/components/quotations/workflow';
 
-const STATUSES: QuotationStatus[] = ['draft', 'pending', 'reviewed', 'sent', 'approved', 'rejected'];
-const STATUS_LABEL: Record<QuotationStatus, string> = {
-  draft: 'Draft',
-  pending: 'Pending',
-  reviewed: 'Reviewed',
-  sent: 'Sent',
-  approved: 'Approved',
-  rejected: 'Rejected',
-};
 const PAGE_SIZE = 20;
+const TABS: WorkspaceTab[] = ['overview', 'quote', 'messages', 'proofs', 'samples', 'activity'];
 const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -53,15 +43,31 @@ const openBlob = (blob: Blob) => {
 };
 
 export function QuotationsPage() {
-  const [searchParams] = useSearchParams();
-  const [status, setStatus] = useState<string>(() => searchParams.get('status') ?? '');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [status, setStatus] = useState<string>(() => normalizeStatus(searchParams.get('status')));
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') ?? '');
   const [search, setSearch] = useState(searchInput);
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
-  const [sendTarget, setSendTarget] = useState<Quotation | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
-  const [sendMessage, setSendMessage] = useState('');
+  // Team emails link to /quotations?open=<id>, optionally with &tab=messages.
+  const [detailId, setDetailId] = useState<string | null>(() => searchParams.get('open'));
+  const [detailTab, setDetailTab] = useState<WorkspaceTab>(() => {
+    const tab = searchParams.get('tab') as WorkspaceTab | null;
+    return tab && TABS.includes(tab) ? tab : 'overview';
+  });
+  const openDetail = (id: string, tab: WorkspaceTab = 'overview') => {
+    setDetailTab(tab);
+    setDetailId(id);
+  };
+  const closeDetail = () => {
+    setDetailId(null);
+    if (searchParams.has('open') || searchParams.has('tab')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('open');
+      next.delete('tab');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -79,8 +85,6 @@ export function QuotationsPage() {
   });
   const { data: productsData } = useGetProductsQuery({ page: 1, limit: 100, includeInactive: false });
   const [createQuotation, { isLoading: creating }] = useCreateQuotationMutation();
-  const [updateStatus] = useUpdateQuotationStatusMutation();
-  const [sendQuotation, { isLoading: sending }] = useSendQuotationMutation();
 
   const [client, setClient] = useState({ name: '', email: '', phone: '', company: '' });
   const [productId, setProductId] = useState('');
@@ -205,41 +209,20 @@ export function QuotationsPage() {
     openBlob(await response.blob());
   };
 
-  const changeStatus = async (quotation: Quotation, next: QuotationStatus) => {
-    try {
-      await updateStatus({ id: quotation._id, status: next }).unwrap();
-      toast.success(`${quotation.quotationNumber} marked as ${STATUS_LABEL[next].toLowerCase()}`);
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'Could not update the status'));
-    }
-  };
-
-  const confirmSend = async () => {
-    if (!sendTarget) return;
-    try {
-      await sendQuotation({ id: sendTarget._id, message: sendMessage.trim() || undefined }).unwrap();
-      toast.success(`Quotation emailed to ${sendTarget.client.email}`);
-      setSendTarget(null);
-      setSendMessage('');
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'The quotation could not be sent'));
-    }
-  };
-
   const filtersActive = Boolean(search || status);
   const lineTotal = (line: (typeof lines)[number]) =>
     (line.unitPrice ?? products.find((item) => item._id === line.product)?.basePrice ?? 0) * line.quantity;
 
   const statusFilters: Array<{ value: string; label: string }> = [
     { value: '', label: 'All' },
-    ...STATUSES.map((item) => ({ value: item, label: STATUS_LABEL[item] })),
+    ...STAGE_FILTERS.map((item) => ({ value: item, label: STATUS_LABEL[item] })),
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Quotations"
-        description="Review requests, adjust prices, create PDFs and email them to buyers."
+        description="Work through buyer requests: quote, negotiate, approve designs, handle samples and confirm orders."
         actions={
           <EditOnly>
           <Button icon="plus" onClick={() => setCreateOpen(true)}>
@@ -350,7 +333,7 @@ export function QuotationsPage() {
                       <button
                         type="button"
                         className="font-medium text-heading underline-offset-2 hover:text-accent hover:underline"
-                        onClick={() => setDetailId(quotation._id)}
+                        onClick={() => openDetail(quotation._id)}
                       >
                         {quotation.quotationNumber}
                         <span className="sr-only"> – open details</span>
@@ -378,7 +361,10 @@ export function QuotationsPage() {
                     </td>
                     <td className="whitespace-nowrap text-right tabular-nums">{quotation.totalCbm.toFixed(3)} m³</td>
                     <td className="whitespace-nowrap text-right font-medium tabular-nums text-heading">{euro.format(quotation.total)}</td>
-                    <td><StatusBadge status={quotation.status} /></td>
+                    <td>
+                      <StatusBadge status={quotation.status} />
+                      <RowSignals quotation={quotation} onOpen={(tab) => openDetail(quotation._id, tab)} />
+                    </td>
                     <td>
                       <div className="flex items-center justify-end gap-0.5">
                         <IconButton
@@ -393,28 +379,9 @@ export function QuotationsPage() {
                           label={`Download PDF of ${quotation.quotationNumber}`}
                           onClick={() => void downloadPdf(quotation._id, quotation.quotationNumber)}
                         />
-                        <Button
-                          variant={quotation.status === 'sent' ? 'secondary' : 'primary'}
-                          size="sm"
-                          icon="mail"
-                          className="ml-1"
-                          onClick={() => {
-                            setSendMessage('');
-                            setSendTarget(quotation);
-                          }}
-                        >
-                          {quotation.status === 'sent' ? 'Resend' : 'Send'}
+                        <Button variant="secondary" size="sm" className="ml-1" onClick={() => openDetail(quotation._id)}>
+                          Open
                         </Button>
-                        <ActionDropdown
-                          iconOnly
-                          label={`Change status of ${quotation.quotationNumber}`}
-                          items={STATUSES.filter((item) => item !== quotation.status).map((item) => ({
-                            label: `Mark as ${STATUS_LABEL[item].toLowerCase()}`,
-                            icon: item === 'approved' ? 'checkCircle' : item === 'rejected' ? 'x' : 'clipboard',
-                            variant: item === 'rejected' ? ('danger' as const) : undefined,
-                            onClick: () => void changeStatus(quotation, item),
-                          }))}
-                        />
                       </div>
                     </td>
                   </tr>
@@ -426,38 +393,17 @@ export function QuotationsPage() {
       )}
 
       <QuotationDetail
-        quotation={quotations.find((item) => item._id === detailId) ?? null}
-        onClose={() => setDetailId(null)}
-      />
-
-      {/* Send confirmation */}
-      <Modal
-        open={Boolean(sendTarget)}
-        title={`Email ${sendTarget?.quotationNumber ?? ''}?`}
-        description={sendTarget ? `The PDF is sent to ${sendTarget.client.email}.` : undefined}
-        onClose={() => setSendTarget(null)}
-        size="sm"
-        footer={
+        quotationId={detailId}
+        fallback={quotations.find((item) => item._id === detailId) ?? null}
+        initialTab={detailTab}
+        onClose={closeDetail}
+        actions={(quotation) => (
           <>
-            <Button variant="secondary" onClick={() => setSendTarget(null)}>
-              Cancel
-            </Button>
-            <Button icon="mail" loading={sending} loadingText="Sending…" onClick={() => void confirmSend()}>
-              Send email
-            </Button>
+            <IconButton icon="eye" label="Preview PDF" onClick={() => void downloadPdf(quotation._id, quotation.quotationNumber, true)} />
+            <IconButton icon="download" label="Download PDF" onClick={() => void downloadPdf(quotation._id, quotation.quotationNumber)} />
           </>
-        }
-      >
-        <FormField label="Personal message" htmlFor="send-message" hint="Optional. Shown below the standard email text.">
-          <FormTextarea
-            id="send-message"
-            rows={4}
-            value={sendMessage}
-            onChange={(event) => setSendMessage(event.target.value)}
-            placeholder="For example, a note about lead time or samples."
-          />
-        </FormField>
-      </Modal>
+        )}
+      />
 
       {/* Create quotation */}
       <Modal
@@ -621,6 +567,44 @@ export function QuotationsPage() {
           </FormField>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/** Small cues on a row: unread messages, a counter-offer to answer, designs waiting. */
+function RowSignals({ quotation, onOpen }: { quotation: Quotation; onOpen: (tab: WorkspaceTab) => void }) {
+  const unread = quotation.unreadForStaff ?? 0;
+  const latest = latestVersion(quotation);
+  const countered = latest?.by === 'buyer' && latest.status === 'open';
+  const proofs = linesAwaitingApproval(quotation);
+  const proofsChanges = (quotation.proofs ?? []).some((proof) => proof.status === 'changes-requested');
+  const samples = (quotation.samples ?? []).some((sample) => sample.status === 'requested' || sample.status === 'confirmed');
+  if (!unread && !countered && !samples && !(proofsChanges && proofs.length)) return null;
+  const cue = 'mt-1 flex rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2';
+  return (
+    <div className="mt-0.5 space-y-0.5">
+      {unread > 0 && (
+        <button type="button" className={cue} onClick={() => onOpen('messages')}>
+          <Badge tone="info">
+            {unread} new {unread === 1 ? 'message' : 'messages'}
+          </Badge>
+        </button>
+      )}
+      {countered && (
+        <button type="button" className={cue} onClick={() => onOpen('quote')}>
+          <Badge tone="warning">Counter-offer</Badge>
+        </button>
+      )}
+      {proofsChanges && proofs.length > 0 && (
+        <button type="button" className={cue} onClick={() => onOpen('proofs')}>
+          <Badge tone="danger">Design changes</Badge>
+        </button>
+      )}
+      {samples && (
+        <button type="button" className={cue} onClick={() => onOpen('samples')}>
+          <Badge tone="jute">Sample to handle</Badge>
+        </button>
+      )}
     </div>
   );
 }

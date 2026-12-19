@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
-import { Quotation, type IQuotation, type IQuotationItem, type QuotationStatus } from "../models/quotation.model.js";
+import { Quotation, type IQuotation, type IQuotationItem } from "../models/quotation.model.js";
+import { LEGACY_STATUS, LOCKED_STATUSES, normalizeStatus } from "../utils/quotation-workflow.js";
+
+/** A line's product id, whether or not the product was populated. */
+const productIdOf = (product: unknown): string =>
+  String((product as { _id?: unknown } | null)?._id ?? product);
 import { User } from "../models/user.model.js";
 import { Product } from "../models/product.model.js";
 import { ApiError } from "../utils/api-error.js";
@@ -70,7 +75,7 @@ export class QuotationService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const filter: Record<string, unknown> = {};
-    if (query.status) filter.status = query.status;
+    if (query.status) filter.status = normalizeStatus(query.status) ?? query.status;
     if (query.search) {
       const rx = new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
       filter.$or = [
@@ -348,11 +353,12 @@ export class QuotationService {
     items: IncomingItem[];
     notes?: string;
     designFiles?: Array<{ url: string; name?: string }>;
-    status?: "draft" | "pending";
+    status?: "draft" | "new" | "pending";
     shippingMethod?: "sea" | "air" | "rail";
     containerType?: "twentyFoot" | "fortyFoot";
     currency?: "USD" | "EUR";
     createdBy?: string;
+    language?: "en" | "es" | "nl" | "de" | "ar";
     loadingPort?: string;
     containerPlan?: ContainerPlan;
   }, staffOverride = false) {
@@ -361,6 +367,12 @@ export class QuotationService {
     const validUntil = new Date();
     validUntil.setDate(validUntil.getDate() + (settings.quotation.validDays || 30));
     const quotationNumber = await this.nextNumber();
+    const buyerAccountId = staffOverride
+      ? (await User.findOne({ email: body.client.email.toLowerCase(), isActive: true }).select("_id").lean())?._id ?? null
+      : body.createdBy;
+    const buyer = buyerAccountId
+      ? await User.findById(buyerAccountId).select("preferredLanguage").lean<{ preferredLanguage?: "en" | "es" | "nl" | "de" | "ar" }>()
+      : null;
     const costs = await this.computeImportCost({
       items,
       subtotal,
@@ -403,17 +415,24 @@ export class QuotationService {
       },
       notes: body.notes,
       designFiles: body.designFiles ?? [],
-      status: body.status ?? "pending",
+      status: body.status === "draft" ? "draft" : "new",
       validUntil,
       createdBy: body.createdBy,
-      buyerAccountId: staffOverride
-        ? (await User.findOne({ email: body.client.email.toLowerCase(), isActive: true }).select("_id").lean())?._id ?? null
-        : body.createdBy,
+      buyerAccountId,
+      language: body.language ?? buyer?.preferredLanguage ?? "en",
+      activity: [
+        {
+          at: new Date(),
+          by: staffOverride ? "staff" : "buyer",
+          type: body.status === "draft" ? "created" : "submitted",
+          userId: body.createdBy,
+        },
+      ],
     });
     created.pdfUrl = `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/api/v1/quotations/${created._id}/pdf`;
     await created.save();
 
-    if (created.status === "pending") {
+    if (created.status === "new") {
       await emailService.sendQuotationRequestToAdmin({
         quotationNumber: created.quotationNumber,
         client: created.client,
@@ -439,6 +458,9 @@ export class QuotationService {
     staffOverride = false,
   ) {
     const doc = await this.getById(id);
+    if ((body.items || body.loadingPort !== undefined || body.containerPlan !== undefined) && LOCKED_STATUSES.has(doc.status)) {
+      throw new ApiError(409, "This quotation was accepted. Reopen the negotiation to change it.", "QUOTE_LOCKED");
+    }
     const shipmentChanged = body.loadingPort !== undefined || body.containerPlan !== undefined;
     if (body.containerPlan !== undefined) doc.containerPlan = body.containerPlan ?? undefined;
     if (body.client) Object.assign(doc.client, body.client);
@@ -502,6 +524,9 @@ export class QuotationService {
   /** Staff set their own unit price on one line (for example a customized line on request). */
   async setLinePrice(id: string, index: number, unitPrice: number, lineId?: string) {
     const doc = await this.getById(id);
+    if (LOCKED_STATUSES.has(doc.status)) {
+      throw new ApiError(409, "This quotation was accepted. Reopen the negotiation to change prices.", "QUOTE_LOCKED");
+    }
     const line = doc.items[index];
     if (!line) throw new ApiError(404, "Quotation line not found", "LINE_NOT_FOUND");
     if (lineId && line.lineId && line.lineId !== lineId) {
@@ -520,27 +545,41 @@ export class QuotationService {
     return doc;
   }
 
-  async updateStatus(
-    id: string,
-    status: QuotationStatus,
-    reviewedBy?: string,
-  ) {
-    const doc = await this.getById(id);
-    const previous = doc.status;
-    doc.status = status;
-    if (reviewedBy && (status === "reviewed" || status === "sent" || status === "approved" || status === "rejected")) {
-      doc.reviewedBy = reviewedBy as unknown as typeof doc.reviewedBy;
+  /**
+   * Prices the lines again with staff overrides (unit price and/or quantity per line id).
+   * Lines without an override keep a staff price, otherwise they are priced from the product.
+   */
+  async repriceLines(doc: IQuotation, overrides: Map<string, { unitPrice?: number; quantity?: number }>) {
+    await this.refreshDraft(
+      doc,
+      doc.items.map((line) => {
+        const override = line.lineId ? overrides.get(line.lineId) : undefined;
+        const kept = line.priceSource === "staff" || !line.priceSource ? line.unitPrice : undefined;
+        return {
+          variant: line.variant,
+          product: productIdOf(line.product),
+          quantity: override?.quantity ?? line.quantity,
+          unitType: line.unitType,
+          notes: line.notes,
+          customDesign: line.customDesign,
+          unitPrice: override?.unitPrice ?? kept,
+          lineId: line.lineId,
+          customSpec: line.customSpec as CustomSpecInput | undefined,
+          cartonKey: line.carton?.key,
+        };
+      }),
+      true,
+    );
+  }
+
+  /** Legacy status names (before Phase 6) are renamed once, at start-up. */
+  async migrateLegacyStatuses() {
+    let changed = 0;
+    for (const [legacy, status] of Object.entries(LEGACY_STATUS)) {
+      const result = await Quotation.collection.updateMany({ status: legacy }, { $set: { status } });
+      changed += result.modifiedCount;
     }
-    await doc.save();
-    if (previous !== status) {
-      await emailService.sendQuotationStatusUpdate({
-        to: doc.client.email,
-        quotationNumber: doc.quotationNumber,
-        clientName: doc.client.name,
-        status,
-      });
-    }
-    return doc;
+    return changed;
   }
 
   async submit(id: string, user: Parameters<QuotationService["assertAccess"]>[1]) {
@@ -551,14 +590,15 @@ export class QuotationService {
     }
     await this.refreshDraft(doc, doc.items.map(line => ({
       variant: line.variant,
-      product: String(line.product), quantity: line.quantity, unitType: line.unitType,
+      product: productIdOf(line.product), quantity: line.quantity, unitType: line.unitType,
       notes: line.notes, customDesign: line.customDesign,
       // Staff keep the prices they set; everyone else is priced again from the database.
       unitPrice: line.priceSource === "staff" || !line.priceSource ? line.unitPrice : undefined,
       lineId: line.lineId, customSpec: line.customSpec as CustomSpecInput | undefined,
       cartonKey: line.carton?.key,
     })), Boolean(user?.canEdit));
-    doc.status = "pending";
+    doc.status = "new";
+    doc.activity.push({ at: new Date(), by: "buyer", type: "submitted", userId: user?.id as unknown as mongoose.Types.ObjectId });
     await doc.save();
     await emailService.sendQuotationRequestToAdmin({
       quotationNumber: doc.quotationNumber,
@@ -588,12 +628,13 @@ export class QuotationService {
     throw new ApiError(403, "Forbidden");
   }
 
-  async send(id: string, message?: string) {
-    const doc = await this.getById(id);
+  /** Emails the quotation PDF to the buyer. Status and versions are handled by the workflow service. */
+  async emailQuote(doc: IQuotation, message?: string) {
     const settings = await settingsService.get();
     const template = settings.quotationPdfTemplate ?? defaultQuotationPdfTemplate();
     const pdf = await buildQuotationPdf(doc, template);
-    const sent = await emailService.sendQuotationToClient({
+    doc.pdfUrl = `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/api/v1/quotations/${doc._id}/pdf`;
+    return emailService.sendQuotationToClient({
       to: doc.client.email,
       quotationNumber: doc.quotationNumber,
       clientName: doc.client.name,
@@ -602,13 +643,6 @@ export class QuotationService {
       message,
       pdf,
     });
-    if (!sent) {
-      throw new ApiError(502, "Could not send quotation email");
-    }
-    doc.status = "sent";
-    doc.pdfUrl = `${env.APP_PUBLIC_URL.replace(/\/$/, "")}/api/v1/quotations/${doc._id}/pdf`;
-    await doc.save();
-    return doc;
   }
 
   async pdfBuffer(id: string, user: Parameters<QuotationService["assertAccess"]>[1]) {
