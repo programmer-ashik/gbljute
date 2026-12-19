@@ -146,6 +146,11 @@ export class ProductController {
     res.json({ success: true, data });
   });
 
+  importRows = asyncHandler(async (req: Request, res: Response) => {
+    const data = await this.productService.importProductRows(req.body.rows, req.body.apply === true);
+    res.json({ success: true, data });
+  });
+
   createProduct = asyncHandler(async (req: Request, res: Response) => {
     const validated = createProductSchema.parse({ body: req.body }).body;
     const product = await this.productService.createProduct(validated);

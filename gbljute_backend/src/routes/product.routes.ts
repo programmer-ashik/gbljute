@@ -28,6 +28,15 @@ router.use((req, res, next) => req.method === "GET" ? optionalAuthMiddleware(req
 router.post("/import-csv", writeLimiter, authMiddleware, requirePermission("products:edit"),
   validate(z.object({ body: z.object({ csv: z.string().min(1).max(400000), apply: z.boolean().default(false) }) })),
   productController.importCsv);
+router.post("/import-rows", writeLimiter, authMiddleware, requirePermission("products:edit"),
+  validate(z.object({ body: z.object({
+    rows: z.array(z.object({
+      row: z.number().int().min(1).max(100000),
+      values: z.record(z.string().max(40), z.string().max(5000)),
+    })).min(1, "The sheet has no product rows").max(500, "Import at most 500 rows at a time"),
+    apply: z.boolean().default(false),
+  }) })),
+  productController.importRows);
 router.get("/", validate(getProductsQuerySchema), productController.getAllProducts);
 router.get(
   "/prices",

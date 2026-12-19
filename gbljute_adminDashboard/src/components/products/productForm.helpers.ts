@@ -256,7 +256,7 @@ export const emptyVariantRow = {
   stock: 0,
   price: 0,
   sku: '',
-  weight: 170,
+  weight: 0,
   // No pre-filled size: the storefront must only show sizes the admin really entered.
   widthCm: 0,
   heightCm: 0,
@@ -405,10 +405,11 @@ export function productToFormValues(product: Product): ProductFormValues {
       stock: variant.stock,
       price: variant.price,
       sku: variant.sku,
-      weight: variant.weight ?? 170,
-      widthCm: variant.widthCm ?? 40,
-      heightCm: variant.heightCm ?? 58,
-      depthCm: variant.depthCm ?? 20,
+      // Empty stays empty: a missing size or weight must never be saved back as a made-up value.
+      weight: variant.weight ?? 0,
+      widthCm: variant.widthCm ?? 0,
+      heightCm: variant.heightCm ?? 0,
+      depthCm: variant.depthCm ?? 0,
       dimensions: variant.dimensions ?? '',
       isPrimary: variant.isPrimary ?? index === 0,
       imagesText: (variant.images ?? [])
@@ -660,4 +661,29 @@ export function formValuesToPayload(
       }),
     },
   } as CreateProductRequest;
+}
+
+/**
+ * Form values for "Duplicate product": everything is copied except identity.
+ * Item code, SKUs and web addresses are cleared so the form assigns new ones,
+ * and the copy starts as a draft so nothing goes live by accident.
+ */
+export function productToDuplicateFormValues(product: Product): ProductFormValues {
+  const values = productToFormValues(product);
+  return {
+    ...values,
+    titleEn: `${values.titleEn} (copy)`,
+    titleEs: values.titleEs ? `${values.titleEs} (copia)` : values.titleEs,
+    slug: '',
+    sku: '',
+    itemCode: '',
+    autoItemCode: true,
+    canonicalUrl: '',
+    metaTitleEn: '',
+    metaTitleEs: '',
+    lifecycle: 'draft',
+    isActive: false,
+    isFeatured: false,
+    variants: values.variants.map((variant) => ({ ...variant, sku: '', itemCode: '', slug: '' })),
+  };
 }

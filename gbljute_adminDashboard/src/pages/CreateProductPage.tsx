@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import { useCreateProductMutation, useLazyGetProductByIdQuery } from "@/services/api";
+import { useCreateProductMutation, useGetProductByIdQuery, useLazyGetProductByIdQuery } from "@/services/api";
 import { getErrorMessage } from "@/utils";
 import type { CreateProductRequest } from "@/types";
 import { ProductForm } from "@/components/products/ProductForm";
+import { productToDuplicateFormValues } from "@/components/products/productForm.helpers";
+import { Alert, LoadingRegion, Skeleton, buttonClass } from "@/components/ui";
 
 export function CreateProductPage() {
   const navigate = useNavigate();
+  const duplicateId = useSearchParams()[0].get("duplicate") ?? "";
+  const source = useGetProductByIdQuery({ id: duplicateId }, { skip: !duplicateId });
+  const original = source.data?.data;
   const [createProduct, { isLoading }] = useCreateProductMutation();
   const [getProduct] = useLazyGetProductByIdQuery();
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -55,10 +60,38 @@ export function CreateProductPage() {
     }
   };
 
+  if (duplicateId && source.isLoading) {
+    return (
+      <LoadingRegion label="Loading the product to copy…">
+        <div className="mx-auto max-w-5xl space-y-4">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      </LoadingRegion>
+    );
+  }
+
+  if (duplicateId && !original) {
+    return (
+      <Alert
+        tone="danger"
+        title="The product to copy could not be loaded"
+        action={<Link to="/products/new" className={buttonClass("secondary", "sm")}>Start an empty product</Link>}
+      >
+        {getErrorMessage(source.error, "Check your session and try again.")}
+      </Alert>
+    );
+  }
+
   return (
     <ProductForm
-      title='Add product'
-      subtitle='Write the content in English; Spanish, Dutch, German and Arabic are translated after saving.'
+      key={original?._id ?? "new"}
+      title={original ? 'Duplicate product' : 'Add product'}
+      subtitle={original
+        ? `Copy of "${original.name}". Change the name, photos and anything else that differs; item code, SKUs and web address are new. Saved as a draft.`
+        : 'Write the content in English; Spanish, Dutch, German and Arabic are translated after saving.'}
+      defaultValues={original ? productToDuplicateFormValues(original) : undefined}
+      product={original}
       submitLabel='Create product'
       isSubmitting={isLoading || stage !== null}
       submitProgress={stage === "saving" ? `Saving product… ${elapsedSeconds}s` : stage === "translating" ? `Translating product… ${elapsedSeconds}s` : undefined}

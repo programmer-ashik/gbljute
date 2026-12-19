@@ -1,4 +1,4 @@
-import { ProductCsvImport } from "@/components/products/ProductCsvImport";
+import { ProductExcelImport } from "@/components/products/ProductExcelImport";
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -383,7 +383,7 @@ export function ProductsPage() {
               />
             )}
             <EditOnly>
-            <ProductCsvImport />
+            <ProductExcelImport />
             <Link to="/products/new" className={buttonClass('primary')}>
               <Icon name="plus" size={16} /> Add product
             </Link>
@@ -537,6 +537,7 @@ export function ProductsPage() {
                             label={`More actions for ${name}`}
                             items={[
                               { label: 'View details', icon: 'eye', onClick: () => navigate(`/products/${product._id}`) },
+                              { label: 'Duplicate', icon: 'copy', hidden: readOnly, onClick: () => navigate(`/products/new?duplicate=${product._id}`) },
                               { label: 'Set discount', icon: 'tag', onClick: () => setDiscountProduct(product) },
                               {
                                 label: product.isFeatured ? 'Remove from featured' : 'Mark as featured',
