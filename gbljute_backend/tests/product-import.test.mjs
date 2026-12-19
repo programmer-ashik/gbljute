@@ -75,6 +75,7 @@ test('a set product carries its set contents and counts per set', () => {
   assert.equal(body.setContents.pieces.length, 3);
   assert.deepEqual(body.boxSize, { length: 42, width: 42, height: 30 });
   assert.equal(body.minimumOrderQty, 100);
+  assert.equal(body.cbmPerUnit, undefined);
   assert.ok(createProductSchema.safeParse({ body }).success);
 });
 
@@ -89,4 +90,12 @@ test('readable errors for missing or inconsistent cells', () => {
     row(3, { group: 'G' }),
   ])[0];
   assert.throws(() => buildImportProduct(twoRows, CAT), /Row 3: Colour/);
+});
+
+test('CBM per carton becomes CBM per unit and needs units per carton', () => {
+  const body = buildImportProduct(one({ name: 'Fruit bowl set', price: '3', unitspercarton: '8', cbmpercarton: '0,095', photos: 'https://x.test/a.jpg' }), CAT);
+  assert.equal(body.cbmPerUnit, 0.011875);
+  assert.ok(createProductSchema.safeParse({ body }).success);
+  assert.equal(normalizeImportHeader('CBM per carton'), 'cbmpercarton');
+  assert.throws(() => buildImportProduct(one({ name: 'Bowl', price: '3', cbmpercarton: '0.1', photos: 'https://x.test/a.jpg' }), CAT), /Units per carton/);
 });

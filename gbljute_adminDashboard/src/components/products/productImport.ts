@@ -27,6 +27,7 @@ export const IMPORT_TEMPLATE_COLUMNS: TemplateColumn[] = [
   { header: 'Carton L (cm)', key: 'cartonl', width: 11, help: 'Export carton length. Fill in L, W and H together.' },
   { header: 'Carton W (cm)', key: 'cartonw', width: 11, help: 'Export carton width.' },
   { header: 'Carton H (cm)', key: 'cartonh', width: 11, help: 'Export carton height.' },
+  { header: 'CBM per carton', key: 'cbmpercarton', width: 12, help: 'Volume of one export carton in m³, e.g. 0.095. Used for the container calculator when carton L, W and H are unknown.' },
   { header: 'HS code', key: 'hscode', width: 10, help: '4 to 12 characters, e.g. 630510.' },
   { header: 'Country of origin', key: 'countryoforigin', width: 14, help: 'Empty = Bangladesh.' },
   { header: 'Customizable', key: 'customizable', width: 11, help: 'yes or no.' },
@@ -49,6 +50,7 @@ const ALIASES: Record<string, string> = {
   size: 'sizecode', widthcm: 'width', heightcm: 'height', depthcm: 'depth', weightg: 'weight',
   priceeur: 'price', variantpriceeur: 'variantprice', photo: 'photos', images: 'photos', image: 'photos',
   setcontents: 'setpieces', nested: 'nestedset', origin: 'countryoforigin', hs: 'hscode',
+  cartoncbm: 'cbmpercarton', cbm: 'cbmpercarton',
 };
 
 /** "Carton L (cm)" -> "cartonl". Same rule as the backend. */

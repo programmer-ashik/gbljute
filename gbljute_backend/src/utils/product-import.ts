@@ -10,7 +10,7 @@ export type ImportRowValues = Record<string, string>;
 /** Column keys, as produced by normalizeImportHeader from the template's headers. */
 export const IMPORT_COLUMNS = [
   "group", "name", "description", "category", "subcategory", "materials", "specifications",
-  "price", "moq", "unittype", "setpieces", "nestedset", "unitspercarton", "cartonl", "cartonw", "cartonh",
+  "price", "moq", "unittype", "setpieces", "nestedset", "unitspercarton", "cartonl", "cartonw", "cartonh", "cbmpercarton",
   "hscode", "countryoforigin", "customizable",
   "sku", "colour", "colourhex", "sizecode", "width", "height", "depth", "weight", "variantprice", "stock", "photos",
 ] as const;
@@ -21,6 +21,7 @@ const HEADER_ALIASES: Record<string, ImportColumn> = {
   size: "sizecode", widthcm: "width", heightcm: "height", depthcm: "depth", weightg: "weight",
   priceeur: "price", variantpriceeur: "variantprice", photo: "photos", images: "photos", image: "photos",
   setcontents: "setpieces", nested: "nestedset", origin: "countryoforigin", hs: "hscode",
+  cartoncbm: "cbmpercarton", cbm: "cbmpercarton",
 };
 
 /** "Carton L (cm)" -> "cartonl", "Price (EUR)*" -> "price". */
@@ -174,6 +175,10 @@ export function buildImportProduct(group: ImportGroup, categories: CategoryIds) 
 
   const box = (["cartonl", "cartonw", "cartonh"] as const).map((column) => positive(pick(group, column), "Carton size"));
   if (box.some(Boolean) && !box.every(Boolean)) throw new ImportRowError("Carton size: fill in L, W and H, or leave all three empty");
+  const unitsPerCarton = positive(pick(group, "unitspercarton"), "Units per carton", true);
+  const cartonCbm = positive(pick(group, "cbmpercarton"), "CBM per carton");
+  if (cartonCbm && !unitsPerCarton) throw new ImportRowError("CBM per carton needs Units per carton, to work out the CBM of one unit");
+  if (cartonCbm && cartonCbm > 5) throw new ImportRowError("CBM per carton looks too large (more than 5 m³)");
   const customizable = importYesNo(pick(group, "customizable"), "Customizable");
   const hsCode = pick(group, "hscode");
   if (hsCode && (hsCode.length < 4 || hsCode.length > 12)) throw new ImportRowError("HS code must be 4 to 12 characters");
@@ -229,7 +234,8 @@ export function buildImportProduct(group: ImportGroup, categories: CategoryIds) 
     ...(unitType ? { unitType } : {}),
     ...(setContents ? { setContents } : {}),
     minimumOrderQty: positive(pick(group, "moq"), "MOQ", true),
-    unitsPerBox: positive(pick(group, "unitspercarton"), "Units per carton", true),
+    unitsPerBox: unitsPerCarton,
+    ...(cartonCbm && unitsPerCarton ? { cbmPerUnit: Number((cartonCbm / unitsPerCarton).toFixed(6)) } : {}),
     ...(box.every(Boolean) ? { boxSize: { length: box[0]!, width: box[1]!, height: box[2]! } } : {}),
     ...(hsCode ? { hsCode } : {}),
     ...(pick(group, "countryoforigin") ? { countryOfOrigin: pick(group, "countryoforigin") } : {}),
