@@ -5,13 +5,15 @@
  * fills in sizes, weights or prices that the sheet does not give.
  */
 
+import { DEFAULT_BOX_PRICING } from "./pricing.js";
+
 export type ImportRowValues = Record<string, string>;
 
 /** Column keys, as produced by normalizeImportHeader from the template's headers. */
 export const IMPORT_COLUMNS = [
   "group", "name", "description", "category", "subcategory", "materials", "specifications",
   "price", "moq", "unittype", "setpieces", "nestedset", "unitspercarton", "cartonl", "cartonw", "cartonh", "cbmpercarton",
-  "hscode", "countryoforigin", "customizable",
+  "hscode", "countryoforigin", "customizable", "volumediscounts",
   "sku", "colour", "colourhex", "sizecode", "width", "height", "depth", "weight", "variantprice", "stock", "photos",
 ] as const;
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
@@ -180,6 +182,7 @@ export function buildImportProduct(group: ImportGroup, categories: CategoryIds) 
   if (cartonCbm && !unitsPerCarton) throw new ImportRowError("CBM per carton needs Units per carton, to work out the CBM of one unit");
   if (cartonCbm && cartonCbm > 5) throw new ImportRowError("CBM per carton looks too large (more than 5 m³)");
   const customizable = importYesNo(pick(group, "customizable"), "Customizable");
+  const volumeDiscounts = importYesNo(pick(group, "volumediscounts"), "Volume discounts");
   const hsCode = pick(group, "hscode");
   if (hsCode && (hsCode.length < 4 || hsCode.length > 12)) throw new ImportRowError("HS code must be 4 to 12 characters");
 
@@ -239,6 +242,14 @@ export function buildImportProduct(group: ImportGroup, categories: CategoryIds) 
     ...(box.every(Boolean) ? { boxSize: { length: box[0]!, width: box[1]!, height: box[2]! } } : {}),
     ...(hsCode ? { hsCode } : {}),
     ...(pick(group, "countryoforigin") ? { countryOfOrigin: pick(group, "countryoforigin") } : {}),
+    // "no": one 0% tier for every quantity (an empty list would fall back to
+    // the shop's default tiers) and no extra discount for a full carton.
+    ...(volumeDiscounts === false
+      ? {
+          volumeTiers: [{ minQty: 1, maxQty: null, discountPct: 0 }],
+          boxPricing: { unitsPerBox: unitsPerCarton ?? DEFAULT_BOX_PRICING.unitsPerBox, extraDiscountPct: 0 },
+        }
+      : {}),
     ...(customizable === undefined ? {} : { isCustomizable: customizable, customization: { enabled: customizable } }),
     lifecycle: "draft" as const,
     sourceLanguage: "en" as const,

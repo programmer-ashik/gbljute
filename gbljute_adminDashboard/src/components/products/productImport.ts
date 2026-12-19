@@ -31,6 +31,7 @@ export const IMPORT_TEMPLATE_COLUMNS: TemplateColumn[] = [
   { header: 'HS code', key: 'hscode', width: 10, help: '4 to 12 characters, e.g. 630510.' },
   { header: 'Country of origin', key: 'countryoforigin', width: 14, help: 'Empty = Bangladesh.' },
   { header: 'Customizable', key: 'customizable', width: 11, help: 'yes or no.' },
+  { header: 'Volume discounts', key: 'volumediscounts', width: 12, help: 'no = one price for every quantity (no volume tiers, no full-carton discount). Empty or yes = the shop defaults.' },
   { header: 'SKU', key: 'sku', width: 14, help: 'Leave empty to get the next item code of the category automatically.' },
   { header: 'Colour', key: 'colour', width: 12, help: 'Needed on every row of a group with several rows.' },
   { header: 'Colour hex', key: 'colourhex', width: 10, help: 'Optional swatch colour, e.g. #C4A574.' },

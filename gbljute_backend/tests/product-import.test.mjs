@@ -99,3 +99,15 @@ test('CBM per carton becomes CBM per unit and needs units per carton', () => {
   assert.equal(normalizeImportHeader('CBM per carton'), 'cbmpercarton');
   assert.throws(() => buildImportProduct(one({ name: 'Bowl', price: '3', cbmpercarton: '0.1', photos: 'https://x.test/a.jpg' }), CAT), /Units per carton/);
 });
+
+test('Volume discounts "no" gives one 0% tier and no full-carton discount; empty keeps the shop defaults', () => {
+  const off = buildImportProduct(one({ name: 'Tray', price: '3', unitspercarton: '8', volumediscounts: 'no', photos: 'https://x.test/a.jpg' }), CAT);
+  assert.deepEqual(off.volumeTiers, [{ minQty: 1, maxQty: null, discountPct: 0 }]);
+  assert.deepEqual(off.boxPricing, { unitsPerBox: 8, extraDiscountPct: 0 });
+  assert.ok(createProductSchema.safeParse({ body: off }).success);
+  assert.equal(normalizeImportHeader('Volume discounts'), 'volumediscounts');
+  const unset = buildImportProduct(one({ name: 'Tray', price: '3', photos: 'https://x.test/a.jpg' }), CAT);
+  assert.equal(unset.volumeTiers, undefined);
+  assert.equal(unset.boxPricing, undefined);
+  assert.throws(() => buildImportProduct(one({ name: 'Tray', price: '3', volumediscounts: 'maybe', photos: 'https://x.test/a.jpg' }), CAT), /Volume discounts/);
+});
