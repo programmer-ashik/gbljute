@@ -65,6 +65,8 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
   const [languageOpen, setLanguageOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [dockHidden, setDockHidden] = useState(false);
+  const lastScrollY = useRef(0);
   const dockRef = useRef<HTMLDivElement>(null);
   const languagePanelRef = useRef<HTMLDivElement>(null);
   const islandRef = useRef<HTMLDivElement>(null);
@@ -94,7 +96,17 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
 
   useEffect(() => {
     setHasMounted(true);
-    const onScroll = () => setScrolled(window.scrollY > 80);
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 80);
+      // The bottom menu steps aside while reading down the page and comes back on the way up,
+      // near the top and at the end of the page.
+      const delta = y - lastScrollY.current;
+      const nearEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 120;
+      if (y < 120 || nearEnd || delta < -6) setDockHidden(false);
+      else if (delta > 6) setDockHidden(true);
+      lastScrollY.current = y;
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -180,8 +192,6 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
   ) : (
     copy.brand
   );
-  // Collapsed corner badge: an uploaded logo keeps its own colours on a light pill;
-  // without one, the brand name stays white on the dark pill.
   // The brand mark is large and centred over the home hero, then shrinks into the top-left
   // corner on scroll (and on every other page). An uploaded logo keeps its own colours on a
   // light pill, so it reads on any hero photo; without one, the brand name is white text.
@@ -215,26 +225,32 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
       </div>}
 
       {shopOpen && <button type="button" aria-label={dockLabels.close} onClick={() => setShopOpen(false)} className="fixed inset-0 z-[100] hidden bg-black/40 backdrop-blur-[2px] md:block" />}
-      <div ref={dockRef} className="fixed inset-x-0 bottom-0 z-[110] bg-[#181818]/85 px-3 py-2 shadow-[0_-8px_32px_rgba(0,0,0,0.2)] backdrop-blur-xl md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[min(94vw,760px)] md:-translate-x-1/2 md:rounded-xl md:border md:border-neutral-700/80">
-        <nav aria-label={copy.nav.menu} className="hidden h-12 items-stretch gap-1 md:flex">
+      {/* Compact floating menu: a small pill, hidden while scrolling down; it stays while one of its panels is open or it has keyboard focus. */}
+      <div
+        ref={dockRef}
+        className={`fixed bottom-3 left-1/2 z-[110] -translate-x-1/2 rounded-full border border-neutral-700/80 bg-[#181818]/90 p-1 shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-xl transition-[translate,opacity] duration-300 ease-out focus-within:pointer-events-auto focus-within:translate-y-0 focus-within:opacity-100 motion-reduce:transition-none md:bottom-4 md:rounded-2xl ${
+          dockHidden && !shopOpen && !searchOpen && !mobileOpen ? 'pointer-events-none translate-y-[calc(100%+1.5rem)] opacity-0' : ''
+        }`}
+      >
+        <nav aria-label={copy.nav.menu} className="hidden h-10 items-stretch gap-0.5 md:flex">
           {navItems.map((item) => item.href === '/categories' ? (
-            <button key={item.href} type="button" aria-expanded={shopOpen} aria-controls="bottom-category-menu" onClick={() => { setSearchOpen(false); setShopOpen((open) => !open); }} className="flex flex-1 items-center justify-center rounded-lg px-3 text-sm text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+            <button key={item.href} type="button" aria-expanded={shopOpen} aria-controls="bottom-category-menu" onClick={() => { setSearchOpen(false); setShopOpen((open) => !open); }} className="flex items-center justify-center whitespace-nowrap rounded-xl px-4 text-sm text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
               {item.label} <span aria-hidden className={`ml-2 inline-block transition-transform duration-200 ${shopOpen ? 'rotate-180' : ''}`}>⌃</span>
             </button>
           ) : (
-            <Link key={item.href} href={item.href} onMouseEnter={() => setShopOpen(false)} className={`flex flex-1 items-center justify-center rounded-lg px-3 text-sm transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'bg-white/15 text-white' : 'text-neutral-200'}`}>{item.label}</Link>
+            <Link key={item.href} href={item.href} onMouseEnter={() => setShopOpen(false)} className={`flex items-center justify-center whitespace-nowrap rounded-xl px-4 text-sm transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'bg-white/15 text-white' : 'text-neutral-200'}`}>{item.label}</Link>
           ))}
-          <button type="button" aria-label={copy.nav.search} aria-expanded={searchOpen} onClick={() => { setShopOpen(false); setSearchOpen((open) => !open); }} className="flex w-12 items-center justify-center rounded-lg text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+          <button type="button" aria-label={copy.nav.search} aria-expanded={searchOpen} onClick={() => { setShopOpen(false); setSearchOpen((open) => !open); }} className="flex w-10 items-center justify-center rounded-xl text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
           </button>
         </nav>
-        <button type="button" className="flex h-12 w-full items-center justify-center gap-3 rounded-lg text-sm font-semibold text-white md:hidden" onClick={() => setMobileOpen(true)} aria-label={copy.nav.menu} aria-expanded={mobileOpen}>
+        <button type="button" className="flex h-11 items-center justify-center gap-2.5 rounded-full px-5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-white md:hidden" onClick={() => setMobileOpen(true)} aria-label={copy.nav.menu} aria-expanded={mobileOpen}>
           <span className="flex flex-col gap-1.5" aria-hidden><span className="h-px w-5 bg-white"/><span className="h-px w-5 bg-white"/></span>{copy.nav.menu}
         </button>
         <div id="bottom-category-menu" className="hidden md:block">
           <MegaMenu open={shopOpen} placement="bottom" categories={categories} language={language} onNavigate={() => setShopOpen(false)} />
         </div>
-        {searchOpen && <form onSubmit={onSearch} className="absolute bottom-full right-0 mb-3 w-full rounded-lg border border-line bg-canvas p-4 shadow-xl">
+        {searchOpen && <form onSubmit={onSearch} className="absolute bottom-full right-0 mb-3 w-[min(92vw,24rem)] rounded-lg border border-line bg-canvas p-4 shadow-xl">
           <label htmlFor="dock-search" className="mb-2 block text-sm text-ink">{copy.nav.search}</label>
           <div className="flex gap-2"><input id="dock-search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} className="min-w-0 flex-1 border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-ink"/><button type="submit" className="bg-ink px-4 text-sm text-white">{copy.nav.search}</button></div>
         </form>}
