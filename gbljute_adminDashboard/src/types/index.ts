@@ -7,9 +7,18 @@ export type {
 export type {
   User,
   UserRole,
+  BuyerStatus,
   UserAddress,
   AuthResponse,
   LoginRequest,
+  TwoFactorChallenge,
+  Permission,
+  PermissionArea,
+  PermissionLevel,
+  PermissionAreaInfo,
+  StaffRole,
+  TwoFactorStatus,
+  TwoFactorSetup,
   UpdateUserRequest,
   UsersQueryParams,
   PreferredLanguage,
@@ -58,6 +67,9 @@ export type {
   SearchProductsQueryParams,
   CreateProductRequest,
   UpdateProductRequest,
+  SetContents,
+  SetPiece,
+  SetPieceName,
 } from './product.types';
 export type {
   VariantFieldDefinition,

@@ -1,3 +1,4 @@
+import { DEFAULT_PRINT_OPTIONS } from "../constants/customization.js";
 import mongoose, { Schema, Document } from "mongoose";
 import { DEFAULT_CONTAINER_CONFIG, type ContainerDims } from "../utils/container.js";
 
@@ -15,7 +16,9 @@ export interface IQuotationConfig {
 export interface IContainerSettings {
   twentyFoot: ContainerDims;
   fortyFoot: ContainerDims;
+  fortyHighCube?: ContainerDims;
   freeSpacePct: number;
+  payloadKg?: { twentyFoot: number; fortyFoot: number; fortyHighCube: number };
 }
 
 export interface IImportLiteConfig {
@@ -71,12 +74,14 @@ export interface ICataloguePdfTemplate {
 export interface ICatalogueSettings {
   cover: { yearLabel: string; mainTitle: string; subtitle: string; heroImage: string; leftDecorImage: string; rightDecorImage: string; footerBrand: string; footerEmail: string; footerAddress: string };
   overview: { blocks: { titleHighlight: string; titleRest: string; description: string; image: string; bgVariant: "cream" | "sand" }[] };
+  reader: { collectionImage: string; overviewImage: string; backgroundImage: string; backgroundColor: string; pageColor: string; textColor: string; textSize: number; fontFamily: "serif" | "sans" | "mono"; header: string; footer: string; overlays: { page: string; text: string; x: number; y: number; size: number; bold: boolean }[]; productsPerPage: 1 | 2 | 4; groupVariants: boolean; showAddToQuote: boolean; logoImage: string };
   contactPage: { title: string; subtitle: string; email: string; phone: string; website: string; address: string; secondaryInfo: string; bannerImage: string };
 }
 
 export const defaultCatalogueSettings = (): ICatalogueSettings => ({
   cover: { yearLabel: "", mainTitle: "E-Catalogue", subtitle: "Jute and seagrass collection", heroImage: "", leftDecorImage: "", rightDecorImage: "", footerBrand: "GBL JUTE · NATURAL FIBER", footerEmail: "", footerAddress: "" },
   overview: { blocks: [] },
+  reader: { collectionImage: "", overviewImage: "", backgroundImage: "", backgroundColor: "#fbf9f5", pageColor: "#f4efe6", textColor: "#000000", textSize: 12, fontFamily: "serif", header: "", footer: "", overlays: [], productsPerPage: 1, groupVariants: false, showAddToQuote: false, logoImage: "" },
   contactPage: { title: "Let's create together", subtitle: "Contact our team to discuss the products and specifications for your project.", email: "", phone: "", website: "gbljute.com", address: "", secondaryInfo: "", bannerImage: "" },
 });
 
@@ -103,9 +108,28 @@ export interface IFxRates {
   updatedAt?: Date;
 }
 
+/** Who can see prices on the public website and in the API. */
+export type PriceVisibility = "approved" | "public";
+
+export interface IPricingSettings {
+  visibility: PriceVisibility;
+}
+
+export interface IPrintOption {
+  key: string;
+  label: { en: string; es?: string; nl?: string; de?: string; ar?: string };
+  /** Extra price per unit; null when there is no price rule (price on request). */
+  extraPrice?: number | null;
+  active: boolean;
+}
+
+export const defaultPrintOptions = (): IPrintOption[] =>
+  DEFAULT_PRINT_OPTIONS.map((option) => ({ ...option, label: { ...option.label }, extraPrice: null, active: true }));
+
 export interface IAppSettings extends Document {
   key: string;
   businessMode: IBusinessMode;
+  pricing: IPricingSettings;
   container: IContainerSettings;
   quotation: IQuotationConfig;
   importConfig: IImportLiteConfig;
@@ -113,6 +137,10 @@ export interface IAppSettings extends Document {
   quotationPdfTemplate: IQuotationPdfTemplate;
   cataloguePdfTemplate?: ICataloguePdfTemplate;
   catalogueSettings?: ICatalogueSettings;
+  /** Set once the starter staff roles were created, so deleting them does not bring them back. */
+  staffRolesSeeded?: boolean;
+  /** Print and finish methods buyers can pick on customizable products ("Other" is always added). */
+  printOptions: IPrintOption[];
   fxRates: IFxRates;
   createdAt: Date;
   updatedAt: Date;
@@ -135,10 +163,19 @@ const settingsSchema = new Schema<IAppSettings>(
       b2b: { type: Boolean, default: true },
       b2c: { type: Boolean, default: true },
     },
+    pricing: {
+      visibility: { type: String, enum: ["approved", "public"], default: "approved" },
+    },
     container: {
       twentyFoot: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.twentyFoot }) },
       fortyFoot: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.fortyFoot }) },
+      fortyHighCube: { type: dimsSchema, default: () => ({ ...DEFAULT_CONTAINER_CONFIG.fortyHighCube }) },
       freeSpacePct: { type: Number, default: 20, min: 0, max: 90 },
+      payloadKg: {
+        twentyFoot: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.twentyFoot },
+        fortyFoot: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.fortyFoot },
+        fortyHighCube: { type: Number, min: 1, default: DEFAULT_CONTAINER_CONFIG.payloadKg.fortyHighCube },
+      },
     },
     quotation: {
       prefix: { type: String, default: "QT", trim: true },
@@ -151,12 +188,34 @@ const settingsSchema = new Schema<IAppSettings>(
       currency: { type: String, enum: ["USD", "EUR"], default: "EUR" },
     },
     emailConfig: {
-      quotationSubject: { type: String, default: "Quotation #{number} - Your Premium Quote" },
+      quotationSubject: { type: String, default: "Quotation {number} from GBL Jute" },
       quotationTemplate: {
         type: String,
-        default: "Please find your quotation attached. Valid for {validDays} days.",
+        default:
+          "Dear {clientName},\n\nPlease find your quotation {number} attached. It is valid for {validDays} days.\n\nKind regards,\nGBL Jute",
       },
       adminEmail: { type: String, default: "" },
+    },
+    staffRolesSeeded: { type: Boolean, default: false },
+    printOptions: {
+      type: [
+        new Schema<IPrintOption>(
+          {
+            key: { type: String, required: true, trim: true },
+            label: {
+              en: { type: String, required: true, trim: true },
+              es: { type: String, trim: true, default: "" },
+              nl: { type: String, trim: true, default: "" },
+              de: { type: String, trim: true, default: "" },
+              ar: { type: String, trim: true, default: "" },
+            },
+            extraPrice: { type: Number, default: null, min: 0 },
+            active: { type: Boolean, default: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: defaultPrintOptions,
     },
     fxRates: {
       usdtToEur: { type: Number, default: 0.92, min: 0.0001 },
@@ -185,6 +244,23 @@ const settingsSchema = new Schema<IAppSettings>(
         footerBrand: { type: String, default: "GBL JUTE · NATURAL FIBER" }, footerEmail: { type: String, default: "" }, footerAddress: { type: String, default: "" },
       },
       overview: { blocks: { type: [new Schema({ titleHighlight: String, titleRest: String, description: String, image: String, bgVariant: { type: String, enum: ["cream", "sand"], default: "cream" } }, { _id: false })], default: [] } },
+      reader: {
+        collectionImage: { type: String, default: "" },
+        overviewImage: { type: String, default: "" },
+        backgroundImage: { type: String, default: "" },
+        backgroundColor: { type: String, default: "#fbf9f5" },
+        pageColor: { type: String, default: "#f4efe6" },
+        textColor: { type: String, default: "#000000" },
+        textSize: { type: Number, default: 12, min: 10, max: 24 },
+        fontFamily: { type: String, enum: ["serif", "sans", "mono"], default: "serif" },
+        header: { type: String, default: "" },
+        footer: { type: String, default: "" },
+        productsPerPage: { type: Number, enum: [1, 2, 4], default: 1 },
+        groupVariants: { type: Boolean, default: false },
+        showAddToQuote: { type: Boolean, default: false },
+        logoImage: { type: String, default: "" },
+        overlays: { type: [new Schema({ page: String, text: String, x: Number, y: Number, size: Number, bold: Boolean }, { _id: false })], default: [] },
+      },
       contactPage: {
         title: { type: String, default: "Let's create together" }, subtitle: { type: String, default: "Contact our team to discuss the products and specifications for your project." },
         email: { type: String, default: "" }, phone: { type: String, default: "" }, website: { type: String, default: "gbljute.com" }, address: { type: String, default: "" }, secondaryInfo: { type: String, default: "" }, bannerImage: { type: String, default: "" },
@@ -252,10 +328,13 @@ export const defaultQuotationPdfTemplate = (): IQuotationPdfTemplate => ({
 export const defaultAppSettings = () => ({
   key: "default",
   businessMode: { b2b: true, b2c: true },
+  pricing: { visibility: "approved" as PriceVisibility },
   container: {
     twentyFoot: { ...DEFAULT_CONTAINER_CONFIG.twentyFoot },
     fortyFoot: { ...DEFAULT_CONTAINER_CONFIG.fortyFoot },
+    fortyHighCube: { ...DEFAULT_CONTAINER_CONFIG.fortyHighCube },
     freeSpacePct: DEFAULT_CONTAINER_CONFIG.freeSpacePct,
+    payloadKg: { ...DEFAULT_CONTAINER_CONFIG.payloadKg },
   },
   quotation: { prefix: "QT", autoGenerate: true, validDays: 30 },
   importConfig: {
@@ -264,8 +343,9 @@ export const defaultAppSettings = () => ({
     currency: "EUR" as const,
   },
   emailConfig: {
-    quotationSubject: "Quotation #{number} - Your Premium Quote",
-    quotationTemplate: "Please find your quotation attached. Valid for {validDays} days.",
+    quotationSubject: "Quotation {number} from GBL Jute",
+    quotationTemplate:
+      "Dear {clientName},\n\nPlease find your quotation {number} attached. It is valid for {validDays} days.\n\nKind regards,\nGBL Jute",
     adminEmail: "",
   },
   quotationPdfTemplate: defaultQuotationPdfTemplate(),

@@ -1,20 +1,15 @@
 import { forwardRef } from 'react';
 
+const fieldClass = (error: boolean | undefined, className: string) =>
+  `input-base ${error ? '!border-error' : ''} ${className}`.trim();
+
 interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   error?: boolean;
 }
 
 export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
   ({ error, className = '', ...props }, ref) => (
-    <input
-      ref={ref}
-      className={`w-full rounded-lg border px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-primary-500/20 ${
-        error
-          ? 'border-red-300 focus:border-red-500'
-          : 'border-slate-300 focus:border-primary-500'
-      } ${className}`}
-      {...props}
-    />
+    <input ref={ref} aria-invalid={error || undefined} className={fieldClass(error, className)} {...props} />
   ),
 );
 
@@ -26,15 +21,7 @@ interface FormTextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaEle
 
 export const FormTextarea = forwardRef<HTMLTextAreaElement, FormTextareaProps>(
   ({ error, className = '', ...props }, ref) => (
-    <textarea
-      ref={ref}
-      className={`w-full rounded-lg border px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-primary-500/20 ${
-        error
-          ? 'border-red-300 focus:border-red-500'
-          : 'border-slate-300 focus:border-primary-500'
-      } ${className}`}
-      {...props}
-    />
+    <textarea ref={ref} aria-invalid={error || undefined} className={fieldClass(error, className)} {...props} />
   ),
 );
 
@@ -46,15 +33,7 @@ interface FormSelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> 
 
 export const FormSelect = forwardRef<HTMLSelectElement, FormSelectProps>(
   ({ error, className = '', children, ...props }, ref) => (
-    <select
-      ref={ref}
-      className={`w-full rounded-lg border px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-primary-500/20 ${
-        error
-          ? 'border-red-300 focus:border-red-500'
-          : 'border-slate-300 focus:border-primary-500'
-      } ${className}`}
-      {...props}
-    >
+    <select ref={ref} aria-invalid={error || undefined} className={fieldClass(error, className)} {...props}>
       {children}
     </select>
   ),

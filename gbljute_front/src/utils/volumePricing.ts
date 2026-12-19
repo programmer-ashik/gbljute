@@ -18,13 +18,17 @@ export const VOLUME_TIERS: VolumeTier[] = [
 ];
 
 export function productVolumeTiers(product?: Product): VolumeTier[] {
-  if (!product?.volumeTiers?.length) return VOLUME_TIERS;
-  return product.volumeTiers.map((tier) => ({
+  if (!Array.isArray(product?.volumeTiers)) return VOLUME_TIERS;
+  const tiers = product.volumeTiers.filter((tier) =>
+    tier && Number.isFinite(tier.minQty) && tier.minQty > 0,
+  ).map((tier) => ({
     min: tier.minQty,
-    max: tier.maxQty,
-    discountPct: tier.discountPct,
-    unitPrice: tier.unitPrice,
+    max: Number.isFinite(tier.maxQty) && tier.maxQty! >= tier.minQty ? tier.maxQty : null,
+    discountPct: Number.isFinite(tier.discountPct) ? tier.discountPct : 0,
+    unitPrice: typeof tier.unitPrice === 'number' && Number.isFinite(tier.unitPrice)
+      ? tier.unitPrice : null,
   }));
+  return tiers.length ? tiers : VOLUME_TIERS;
 }
 
 export function roundMoney(value: number): number {

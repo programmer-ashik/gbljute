@@ -9,8 +9,12 @@ import { PreferredLanguage } from "../models/user.model.js";
 import { getLocalizedField, Translatable } from "../utils/language.util.js";
 import { slugify } from "../utils/slug.js";
 import { SUPPORTED_LOCALES } from "../constants/locales.js";
-import { expandFromEnglish } from "./translation.service.js";
+import {
+  expandFromEnglish,
+  withDeferredTranslations,
+} from "./translation.service.js";
 import { destroyRemovedCloudinaryUrls } from "./upload.service.js";
+import { triggerCategoryTranslationJob } from "../jobs/category-translation.job.js";
 
 const buildCategoryTranslations = async (
   data: Partial<ICategory>,
@@ -113,6 +117,8 @@ export class CategoryService {
   ) {}
 
   async createCategory(data: Partial<ICategory>) {
+    if (data.images !== undefined) data.image = data.images[0] ?? "";
+    else if (data.image) data.images = [data.image];
     this.validateTranslations(data.translations, true);
 
     const name = data.name || data.translations?.en?.name;
@@ -120,20 +126,26 @@ export class CategoryService {
       throw new ApiError(400, "Category name is required", "NAME_REQUIRED");
     }
 
-    const translations = await buildCategoryTranslations(data);
+    const translations = await withDeferredTranslations(() =>
+      buildCategoryTranslations(data),
+    );
     const slug = await this.ensureUniqueSlug(data.slug || slugify(name));
 
     if (data.parentCategory) {
       await this.assertParentIsAssignable(String(data.parentCategory));
     }
 
-    return this.categoryRepo.create({
+    const category = await this.categoryRepo.create({
       ...data,
       name: translations.en.name || name,
       slug,
       description: translations.en.description || data.description || "",
       translations,
+      translationPending: true,
+      translationRetryAt: new Date(),
     });
+    triggerCategoryTranslationJob();
+    return category;
   }
 
   async getCategoryById(
@@ -199,16 +211,23 @@ export class CategoryService {
 
   async updateCategory(id: string, data: Partial<ICategory>) {
     const existing = await this.requireCategory(id);
+    if (data.images !== undefined) data.image = data.images[0] ?? "";
+    else if (data.image !== undefined) data.images = data.image ? [data.image] : [];
 
     if (data.translations || data.name || data.description !== undefined) {
       this.validateTranslations(data.translations, false);
-      data.translations = await buildCategoryTranslations(data, existing.translations);
+      data.translations = await withDeferredTranslations(() =>
+        buildCategoryTranslations(data, existing.translations),
+      );
       data.name = data.translations.en.name || data.name || existing.name;
       data.description =
         data.translations.en.description ||
         data.description ||
         existing.description ||
         "";
+      data.translationPending = true;
+      data.translationRetryAt = new Date();
+      data.translationLeaseUntil = undefined;
     }
 
     if (data.slug || data.name) {
@@ -232,9 +251,13 @@ export class CategoryService {
     if (!category) {
       throw new ApiError(404, "Category not found", "NOT_FOUND");
     }
-    if (data.image !== undefined) {
-      await destroyRemovedCloudinaryUrls([existing.image], [category.image]);
+    if (data.image !== undefined || data.images !== undefined) {
+      await destroyRemovedCloudinaryUrls(
+        [existing.image, ...(existing.images ?? [])],
+        [category.image, ...(category.images ?? [])],
+      );
     }
+    if (category.translationPending) triggerCategoryTranslationJob();
     return category;
   }
 
@@ -379,6 +402,7 @@ export class CategoryService {
       for (const childId of childIds.reverse()) {
         const child = await this.categoryRepo.delete(childId);
         if (child?.image) removedImages.push(child.image);
+        removedImages.push(...(child?.images ?? []));
       }
     }
 
@@ -387,6 +411,7 @@ export class CategoryService {
       throw new ApiError(404, "Category not found", "NOT_FOUND");
     }
     if (category.image) removedImages.push(category.image);
+    removedImages.push(...(category.images ?? []));
     await destroyRemovedCloudinaryUrls(removedImages, []);
 
     return category;

@@ -16,12 +16,18 @@ export function FilterListbox({
   options,
   onChange,
   disabled,
+  surfaceClassName = 'bg-canvas',
+  borderClassName = 'border-line',
+  accentClassName = 'bg-jute',
 }: {
   label: string;
   value: string;
   options: FilterListboxOption[];
   onChange: (value: string) => void;
   disabled?: boolean;
+  surfaceClassName?: string;
+  borderClassName?: string;
+  accentClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -51,7 +57,7 @@ export function FilterListbox({
   }, [disabled]);
 
   return (
-    <div ref={rootRef} className="border-b border-line bg-canvas">
+    <div ref={rootRef} className={`border-b ${borderClassName} ${surfaceClassName}`}>
       <p className="text-xs uppercase tracking-[0.16em] text-ink-muted">{label}</p>
       <button
         type="button"
@@ -60,7 +66,7 @@ export function FilterListbox({
         aria-controls={listId}
         aria-haspopup="listbox"
         onClick={() => setOpen((current) => !current)}
-        className="flex w-full items-center justify-between gap-4 bg-canvas py-3 text-left disabled:cursor-not-allowed disabled:opacity-40"
+        className={`flex w-full items-center justify-between gap-4 py-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${surfaceClassName}`}
       >
         <span className={`text-sm ${value ? 'text-ink' : 'text-ink-muted'}`}>
           {selected?.label}
@@ -84,7 +90,7 @@ export function FilterListbox({
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.28, ease }}
-            className="overflow-hidden bg-canvas pb-3"
+            className={`overflow-hidden pb-3 ${surfaceClassName}`}
           >
             {options.map((item) => {
               const active = item.value === value;
@@ -103,7 +109,7 @@ export function FilterListbox({
                     <span className="inline-flex items-center gap-3">
                       <span
                         className={`h-px w-3 transition-colors duration-200 ${
-                          active ? 'bg-jute' : 'bg-transparent'
+                          active ? accentClassName : 'bg-transparent'
                         }`}
                       />
                       {item.label}

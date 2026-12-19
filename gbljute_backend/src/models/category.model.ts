@@ -20,11 +20,16 @@ export interface ICategory extends Document {
   attributeDefinitions?: import("../constants/product-families.js").FamilyField[];
   name: string;
   slug: string;
+  itemCodePrefix?: string;
   description: string;
   parentCategory?: mongoose.Types.ObjectId | null;
   icon?: string;
   image?: string;
+  images?: string[];
   translations: ICategoryTranslations;
+  translationPending?: boolean;
+  translationRetryAt?: Date;
+  translationLeaseUntil?: Date;
   isActive: boolean;
   sortOrder: number;
   deletedAt?: Date | null;
@@ -53,10 +58,12 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
   {
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    itemCodePrefix: { type: String, uppercase: true, match: /^[A-Z]{4}$/ },
     description: { type: String, default: "" },
     parentCategory: { type: Schema.Types.ObjectId, ref: "Category", default: null },
     icon: { type: String },
     image: { type: String },
+    images: { type: [String], default: undefined },
     heroSection: { title: { type: String, default: "" }, subtitle: { type: String, default: "" }, description: { type: String, default: "" }, imageUrl: { type: String, default: "" }, enabled: { type: Boolean, default: true } },
     translations: {
       en: { type: translationSchema, default: () => ({}) },
@@ -65,6 +72,9 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
       de: { type: translationSchema, default: () => ({}) },
       ar: { type: translationSchema, default: () => ({}) },
     },
+    translationPending: { type: Boolean, default: false, index: true },
+    translationRetryAt: { type: Date },
+    translationLeaseUntil: { type: Date },
     isActive: { type: Boolean, default: true },
     previousSlugs: { type: [String], default: undefined },
     attributeDefinitions: { type: [Schema.Types.Mixed], default: undefined },
@@ -76,7 +86,7 @@ const categorySchema = new Schema<ICategory, ICategoryModel>(
   { timestamps: true },
 );
 
-categorySchema.index({ slug: 1 }, { unique: true });
+categorySchema.index({ itemCodePrefix: 1 }, { unique: true, sparse: true });
 categorySchema.index({ parentCategory: 1, isActive: 1 });
 categorySchema.index({ isActive: 1, deletedAt: 1 });
 categorySchema.index({ sortOrder: 1 });

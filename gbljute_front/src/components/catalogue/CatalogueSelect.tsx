@@ -9,6 +9,7 @@ export function CatalogueSelect({
   initialValue,
   options,
   className = '',
+  labelClassName = '',
   onChange,
 }: {
   name: string;
@@ -16,6 +17,7 @@ export function CatalogueSelect({
   initialValue: string;
   options: MotionListboxOption[];
   className?: string;
+  labelClassName?: string;
   onChange?: (value: string) => void;
 }) {
   const [value, setValue] = useState(initialValue);
@@ -25,7 +27,7 @@ export function CatalogueSelect({
     : [{ value, label: value }, ...options];
 
   return <div className={className}>
-    <span className="mb-1 block text-sm">{label}</span>
+    <span className={`mb-1 block text-sm ${labelClassName}`}>{label}</span>
     <input type="hidden" name={name} value={value} />
     <MotionListbox
       value={value}

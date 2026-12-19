@@ -1,8 +1,10 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Category } from '@/types';
-import { ActionDropdown } from '@/components/ui/ActionDropdown';
+import { ActionDropdown, Badge, Button, EmptyState, Icon, IconButton, TableContainer } from '@/components/ui';
 import { collectTreeIds, type CategoryNode } from '@/components/categories/categoryTree';
+import { EditOnly } from '@/components/auth/ReadOnly';
+
+const LANGUAGES = ['en', 'es', 'nl', 'de', 'ar'] as const;
 
 interface CategoryTreeTableProps {
   tree: CategoryNode[];
@@ -17,12 +19,17 @@ interface CategoryTreeTableProps {
   disabled?: boolean;
   showRestore?: boolean;
   expandAll?: boolean;
+  /** Search / bulk controls shown above the table. */
+  toolbar?: ReactNode;
+  footer?: ReactNode;
+  /** Shown when the tree is empty. */
+  empty?: ReactNode;
 }
 
 const levelLabel = (depth: number) => {
   if (depth === 0) return 'Main';
-  if (depth === 1) return 'Subcategory';
-  return `Nested · L${depth + 1}`;
+  if (depth === 1) return 'Sub';
+  return `Level ${depth + 1}`;
 };
 
 export function CategoryTreeTable({
@@ -38,6 +45,9 @@ export function CategoryTreeTable({
   disabled,
   showRestore,
   expandAll = false,
+  toolbar,
+  footer,
+  empty,
 }: CategoryTreeTableProps) {
   const allIds = useMemo(() => collectTreeIds(tree), [tree]);
   const expandableIds = useMemo(
@@ -57,6 +67,7 @@ export function CategoryTreeTable({
   }, [expandableIds, expandAll]);
 
   const allSelected = allIds.length > 0 && allIds.every((id) => selectedIds.includes(id));
+  const someExpanded = expandableIds.some((id) => expanded[id]);
   const allExpanded = expandableIds.length > 0 && expandableIds.every((id) => expanded[id]);
 
   const setAllExpanded = (value: boolean) => {
@@ -64,78 +75,77 @@ export function CategoryTreeTable({
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-secondaryText">
-          {allIds.length} categor{allIds.length === 1 ? 'y' : 'ies'} in this view
-        </p>
-        <div className="flex gap-2">
-          <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => setAllExpanded(true)}>
-            Expand all
-          </button>
-          <button
-            type="button"
-            className="btn-secondary px-3 py-1.5 text-xs"
-            onClick={() => setAllExpanded(false)}
-            disabled={allExpanded === false && expandableIds.every((id) => !expanded[id])}
-          >
-            Collapse all
-          </button>
+    <TableContainer
+      label="Categories"
+      toolbar={
+        <div className="flex w-full flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">{toolbar}</div>
+          <div className="flex items-center gap-1">
+            <span className="mr-2 text-xs text-muted-text">
+              {allIds.length} {allIds.length === 1 ? 'category' : 'categories'}
+            </span>
+            <Button variant="ghost" size="sm" disabled={allExpanded || expandableIds.length === 0} onClick={() => setAllExpanded(true)}>
+              Expand all
+            </Button>
+            <Button variant="ghost" size="sm" disabled={!someExpanded} onClick={() => setAllExpanded(false)}>
+              Collapse all
+            </Button>
+          </div>
         </div>
-      </div>
-
-      <div className="surface-table !overflow-visible">
-        <table className="min-w-full text-sm">
-          <thead className="bg-surface-foreground text-left text-secondaryText">
+      }
+      footer={footer}
+    >
+      <table className="table-base">
+        <thead>
+          <tr>
+            <th scope="col" className="w-10">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={() => onToggleSelectAll(allIds)}
+                aria-label="Select all categories"
+              />
+            </th>
+            <th scope="col">Category</th>
+            <th scope="col">Slug</th>
+            <th scope="col" className="text-right">Products</th>
+            <th scope="col">Languages</th>
+            <th scope="col">Status</th>
+            <th scope="col" className="text-right">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {tree.length === 0 ? (
             <tr>
-              <th className="px-4 py-3">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={() => onToggleSelectAll(allIds)}
-                  aria-label="Select all categories"
-                />
-              </th>
-              <th className="px-4 py-3 font-medium">Category</th>
-              <th className="px-4 py-3 font-medium">Slug</th>
-              <th className="px-4 py-3 font-medium">Products</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Actions</th>
+              <td colSpan={7} className="!p-0">
+                {empty ?? <EmptyState compact icon="tag" title="No categories found" />}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {tree.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-secondaryText">
-                  No categories found
-                </td>
-              </tr>
-            ) : (
-              tree.map((node) => (
-                <CategoryTreeRows
-                  key={node._id}
-                  node={node}
-                  depth={0}
-                  expanded={expanded}
-                  selectedIds={selectedIds}
-                  disabled={disabled}
-                  showRestore={showRestore}
-                  onToggleExpand={(id) =>
-                    setExpanded((current) => ({ ...current, [id]: !current[id] }))
-                  }
-                  onToggleSelect={onToggleSelect}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                  onAddChild={onAddChild}
-                  onRestore={onRestore}
-                  onToggleStatus={onToggleStatus}
-                />
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          ) : (
+            tree.map((node) => (
+              <CategoryTreeRows
+                key={node._id}
+                node={node}
+                depth={0}
+                expanded={expanded}
+                selectedIds={selectedIds}
+                disabled={disabled}
+                showRestore={showRestore}
+                onToggleExpand={(id) => setExpanded((current) => ({ ...current, [id]: !current[id] }))}
+                onToggleSelect={onToggleSelect}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                onAddChild={onAddChild}
+                onRestore={onRestore}
+                onToggleStatus={onToggleStatus}
+              />
+            ))
+          )}
+        </tbody>
+      </table>
+    </TableContainer>
   );
 }
 
@@ -181,140 +191,190 @@ function CategoryTreeRows({
   const hasChildren = node.children.length > 0;
   const isExpanded = Boolean(expanded[node._id]);
   const childCount = collectTreeIds(node.children).length;
+  const selected = selectedIds.includes(node._id);
+  const deleted = Boolean(node.deletedAt);
+  const missingLanguages = LANGUAGES.filter((code) => !node.translations?.[code]?.name?.trim());
+  const translated = LANGUAGES.length - missingLanguages.length;
 
   return (
     <Fragment>
-      <motion.tr
-        layout
-        initial={{ opacity: 0, y: -4 }}
-        animate={{ opacity: 1, y: 0 }}
-        className={`border-t border-borderDefault ${depth > 0 ? 'bg-muted/60' : ''}`}
-      >
-        <td className="px-4 py-3">
+      <tr className={selected ? '[&>td]:!bg-accent-muted/60' : depth > 0 ? '[&>td]:bg-muted/50' : ''}>
+        <td>
           <input
             type="checkbox"
-            checked={selectedIds.includes(node._id)}
+            checked={selected}
             onChange={() => onToggleSelect(node._id)}
             aria-label={`Select ${node.name}`}
           />
         </td>
-        <td className="px-4 py-3">
-          <div className="flex items-center gap-2" style={{ paddingLeft: `${depth * 1.25}rem` }}>
+        <td className="min-w-64">
+          <div className="flex items-center gap-2" style={{ paddingLeft: `${depth * 1.75}rem` }}>
             {hasChildren ? (
               <button
                 type="button"
-                className="flex h-6 w-6 items-center justify-center rounded-md border border-borderDefault text-mutedText hover:bg-surface-foreground"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-text hover:bg-surface-foreground hover:text-heading"
                 aria-expanded={isExpanded}
-                aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
+                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${node.name} (${childCount} inside)`}
                 onClick={() => onToggleExpand(node._id)}
               >
-                <motion.span animate={{ rotate: isExpanded ? 90 : 0 }} transition={{ duration: 0.16 }}>
-                  ▸
-                </motion.span>
+                <Icon name="chevronRight" size={16} className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
               </button>
             ) : (
-              <span className="ml-3 h-6 w-6" />
+              <span aria-hidden="true" className="h-7 w-7 shrink-0" />
             )}
-            <div className={depth > 0 ? 'border-l-2 border-borderDefault pl-3' : ''}>
-              <div className="flex flex-wrap items-center gap-2">
-                {node.image ? (
-                  <img
-                    src={node.image}
-                    alt=""
-                    className="h-8 w-8 rounded object-cover"
-                  />
-                ) : null}
-                <p className="font-medium text-heading">{node.name}</p>
-                <span className="rounded-full bg-surface-foreground px-2 py-0.5 text-[11px] text-secondaryText">
-                  {levelLabel(depth)}
-                </span>
-                {hasChildren && (
-                  <span className="text-[11px] text-mutedText">
-                    {childCount} child{childCount === 1 ? '' : 'ren'}
-                  </span>
-                )}
+            {node.image ? (
+              <img src={node.image} alt="" loading="lazy" className="h-10 w-8 shrink-0 rounded-md border border-border-default object-cover" />
+            ) : (
+              <span
+                className={`flex h-10 w-8 shrink-0 items-center justify-center rounded-md ${depth === 0 ? 'bg-warning-muted text-warning' : 'bg-surface-foreground text-muted-text'}`}
+                title={depth === 0 ? 'Main categories need an image for the shop menu' : 'No image'}
+              >
+                <Icon name="image" size={14} />
+              </span>
+            )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onEdit(node)}
+                  className="truncate text-left font-medium text-heading hover:underline"
+                >
+                  {node.name}
+                </button>
+                <Badge tone={depth === 0 ? 'brand' : 'neutral'}>{levelLabel(depth)}</Badge>
               </div>
-              <p className="text-xs text-mutedText">
-                {(['en', 'es', 'nl', 'de', 'ar'] as const)
-                  .map((code) => `${code.toUpperCase()}: ${node.translations?.[code]?.name ?? '—'}`)
-                  .join(' · ')}
-              </p>
+              {hasChildren && (
+                <p className="text-xs text-muted-text">
+                  {childCount} {childCount === 1 ? 'subcategory' : 'subcategories'}
+                </p>
+              )}
             </div>
           </div>
         </td>
-        <td className="px-4 py-3 text-primaryText">{node.slug}</td>
-        <td className="px-4 py-3 text-primaryText">{node.productCount ?? 0}</td>
-        <td className="px-4 py-3">
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onToggleStatus(node, !node.isActive)}
-            className={`rounded-full px-2 py-1 text-xs font-medium ${
-              node.isActive ? 'bg-accent-muted text-accent' : 'bg-surface-foreground text-mutedText'
-            }`}
+        <td className="max-w-48 truncate font-mono text-xs text-secondary-text">{node.slug}</td>
+        <td className="text-right tabular-nums">{node.productCount ?? 0}</td>
+        <td>
+          <span
+            title={
+              missingLanguages.length
+                ? `Missing: ${missingLanguages.map((code) => code.toUpperCase()).join(', ')}`
+                : 'Translated into all 5 languages'
+            }
           >
-            {node.isActive ? 'Active' : 'Inactive'}
-          </button>
+            <Badge tone={missingLanguages.length ? 'warning' : 'neutral'}>
+              {translated}/{LANGUAGES.length}
+              <span className="sr-only">
+                {' '}
+                languages
+                {missingLanguages.length ? `, missing ${missingLanguages.map((code) => code.toUpperCase()).join(', ')}` : ''}
+              </span>
+            </Badge>
+          </span>
         </td>
-        <td className="px-4 py-3">
-          <ActionDropdown
-            disabled={disabled}
-            items={[
-              { label: 'Edit', onClick: () => onEdit(node) },
-              {
-                label: 'Add child',
-                hidden: Boolean(node.deletedAt) || !onAddChild,
-                onClick: () => onAddChild?.(node),
-              },
-              {
-                label: 'Delete',
-                variant: 'danger',
-                hidden: Boolean(node.deletedAt),
-                onClick: () => onDelete(node),
-              },
-              {
-                label: 'Restore',
-                variant: 'success',
-                hidden: !showRestore || !node.deletedAt,
-                onClick: () => onRestore?.(node),
-              },
-              {
-                label: 'Activate',
-                variant: 'success',
-                hidden: node.isActive,
-                onClick: () => onToggleStatus(node, true),
-              },
-              {
-                label: 'Deactivate',
-                hidden: !node.isActive,
-                onClick: () => onToggleStatus(node, false),
-              },
-            ]}
-          />
+        <td>
+          {deleted ? (
+            <Badge tone="danger" dot>
+              Deleted
+            </Badge>
+          ) : (
+            <StatusSwitch
+              checked={node.isActive}
+              disabled={disabled}
+              label={`${node.name} visible on the website`}
+              onChange={(next) => onToggleStatus(node, next)}
+            />
+          )}
         </td>
-      </motion.tr>
-      <AnimatePresence initial={false}>
-        {hasChildren && isExpanded
-          ? node.children.map((child) => (
-              <CategoryTreeRows
-                key={child._id}
-                node={child}
-                depth={depth + 1}
-                expanded={expanded}
-                selectedIds={selectedIds}
-                disabled={disabled}
-                showRestore={showRestore}
-                onToggleExpand={onToggleExpand}
-                onToggleSelect={onToggleSelect}
-                onEdit={onEdit}
-                onDelete={onDelete}
-                onAddChild={onAddChild}
-                onRestore={onRestore}
-                onToggleStatus={onToggleStatus}
-              />
-            ))
-          : null}
-      </AnimatePresence>
+        <td>
+          <div className="flex items-center justify-end gap-0.5">
+            {deleted && showRestore ? (
+              <EditOnly>
+              <Button variant="secondary" size="sm" icon="refresh" disabled={disabled} onClick={() => onRestore?.(node)}>
+                Restore
+              </Button>
+              </EditOnly>
+            ) : (
+              <>
+                <EditOnly>
+                <IconButton icon="pencil" size="sm" label={`Edit ${node.name}`} disabled={disabled} onClick={() => onEdit(node)} />
+                {onAddChild && (
+                  <IconButton
+                    icon="plus"
+                    size="sm"
+                    label={`Add subcategory to ${node.name}`}
+                    disabled={disabled}
+                    onClick={() => onAddChild(node)}
+                  />
+                )}
+                </EditOnly>
+              </>
+            )}
+            <ActionDropdown
+              iconOnly
+              label={`More actions for ${node.name}`}
+              disabled={disabled}
+              items={[
+                { label: 'Edit', icon: 'pencil', onClick: () => onEdit(node) },
+                { label: 'Activate', icon: 'checkCircle', hidden: node.isActive || deleted, onClick: () => onToggleStatus(node, true) },
+                { label: 'Deactivate', icon: 'eye', hidden: !node.isActive || deleted, onClick: () => onToggleStatus(node, false) },
+                { label: 'Restore', icon: 'refresh', variant: 'success', hidden: !showRestore || !deleted, onClick: () => onRestore?.(node) },
+                { label: 'Delete', icon: 'trash', variant: 'danger', hidden: deleted, onClick: () => onDelete(node) },
+              ]}
+            />
+          </div>
+        </td>
+      </tr>
+      {hasChildren && isExpanded
+        ? node.children.map((child) => (
+            <CategoryTreeRows
+              key={child._id}
+              node={child}
+              depth={depth + 1}
+              expanded={expanded}
+              selectedIds={selectedIds}
+              disabled={disabled}
+              showRestore={showRestore}
+              onToggleExpand={onToggleExpand}
+              onToggleSelect={onToggleSelect}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onAddChild={onAddChild}
+              onRestore={onRestore}
+              onToggleStatus={onToggleStatus}
+            />
+          ))
+        : null}
     </Fragment>
+  );
+}
+
+function StatusSwitch({
+  checked,
+  disabled,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="group inline-flex items-center gap-2 rounded-full disabled:opacity-50"
+    >
+      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-border-strong'}`}>
+        <span
+          className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-4' : ''}`}
+        />
+      </span>
+      <span className={`text-xs font-medium ${checked ? 'text-success' : 'text-muted-text'}`}>{checked ? 'Active' : 'Inactive'}</span>
+    </button>
   );
 }

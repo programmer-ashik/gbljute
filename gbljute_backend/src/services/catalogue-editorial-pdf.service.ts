@@ -8,12 +8,25 @@ import type { Response } from 'express';
 import { ApiError } from '../utils/api-error.js';
 import type { SupportedLocale } from '../constants/locales.js';
 import { readEditorialPages } from './catalogue-editorial.service.js';
-import { buildEditorialHtml } from './catalogue-editorial-html.service.js';
-import { streamFamilyCataloguePdf } from './family-catalogue-pdf.service.js';
+import { buildEditorialHtml, editorialPlaceholderHtml } from './catalogue-editorial-html.service.js';
 import { loadPdfImage } from './catalogue-pdf-image.service.js';
+import { cataloguePublicBase, catalogueQrPng } from './family-catalogue-qr.service.js';
+import { readCatalogueTemplateImage } from './catalogue-template-image.service.js';
+import { readCatalogueManualPdf } from './catalogue-manual-pdf.service.js';
+import { streamFamilyCataloguePdf } from './family-catalogue-pdf.service.js';
 
 /** Chrome/Chromium CLI is used instead of Puppeteer. CHROME_EXECUTABLE_PATH overrides local discovery. */
 const run = promisify(execFile);
+const loadEditorialImage = async (raw: string): Promise<string | undefined> => {
+  const imageId = /^\/api\/v1\/catalogue\/template-images\/([a-f0-9]{24})$/i.exec(raw)?.[1];
+  if (!imageId) return loadPdfImage(raw);
+
+  const image = await readCatalogueTemplateImage(imageId);
+  return image
+    ? `data:image/webp;base64,${image.data.toString('base64')}`
+    : undefined;
+};
+
 export async function resolveChromeExecutable(): Promise<string | undefined> {
   const configured = process.env.CHROME_EXECUTABLE_PATH?.trim();
   const names = process.platform === 'win32' ? ['chrome.exe'] : ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
@@ -34,16 +47,19 @@ export async function resolveChromeExecutable(): Promise<string | undefined> {
   }
   return undefined;
 }
-export async function inlineImages(html: string): Promise<string> {
+export async function inlineImages(html: string, placeholder = '<div class="placeholder">GBL JUTE · NATURAL FIBER</div>'): Promise<string> {
   // Replace the complete generated image element. Replacing only its opening prefix
   // leaves visible `alt="...">` text in Chrome's printed PDF.
-  const matches = [...html.matchAll(/<img src="([^"]*)" alt="[^"]*">/g)];
+  const matches = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]*)"[^>]*>/g)];
+  const cache = new Map<string, Promise<string | undefined>>();
   for (const match of matches) {
     const raw = match[1].replaceAll('&amp;', '&');
-    const dataUrl = await loadPdfImage(raw);
+    if (raw.startsWith('data:image/png;base64,')) continue;
+    if (!cache.has(raw)) cache.set(raw, loadEditorialImage(raw));
+    const dataUrl = await cache.get(raw);
     const replacement = dataUrl
-      ? `<img src="${dataUrl}" alt="">`
-      : '<div class="placeholder">GBL JUTE · NATURAL FIBER</div>';
+      ? match[0].replace(`src="${match[1]}"`, `src="${dataUrl}"`)
+      : placeholder;
     html = html.replace(match[0], replacement);
   }
   return html;
@@ -52,22 +68,47 @@ export async function renderEditorialPdf(language: SupportedLocale, category?: s
   const executable = await resolveChromeExecutable();
   if (!executable) throw new ApiError(503, 'PDF renderer unavailable: CHROME_EXECUTABLE_PATH is not configured');
   const data = await readEditorialPages(language, category);
+  const siteUrl = cataloguePublicBase();
+  const skus = [...new Set(data.products.flatMap(product => product.variants.map(variant => variant.sku)).filter(Boolean))];
+  const qrBySku = Object.fromEntries(await Promise.all(skus.map(async sku => {
+    const url = new URL(`/catalogue/variants/${encodeURIComponent(sku)}`, siteUrl).toString();
+    return [sku, `data:image/png;base64,${(await catalogueQrPng(url)).toString('base64')}`];
+  })));
+  // Grouped products link to the product page, so they get a product QR code.
+  const qrByProduct = data.config.reader.groupVariants ? Object.fromEntries(await Promise.all(data.products.filter(product => product.variants.length > 1).map(async product => {
+    const url = new URL(`/products/${encodeURIComponent(product.id)}`, siteUrl).toString();
+    return [product.id, `data:image/png;base64,${(await catalogueQrPng(url)).toString('base64')}`];
+  }))) : {};
   const directory = await mkdtemp(join(tmpdir(), 'gbl-catalogue-'));
   try {
     const htmlFile = join(directory, 'catalogue.html');
     const pdfFile = join(directory, 'catalogue.pdf');
-    await writeFile(htmlFile, await inlineImages(buildEditorialHtml(data)), 'utf8');
+    await writeFile(htmlFile, await inlineImages(buildEditorialHtml(data, { siteUrl, qrBySku, qrByProduct, language }), editorialPlaceholderHtml(data.config.cover.footerBrand, language)), 'utf8');
     await run(executable, ['--headless', '--disable-gpu', '--no-pdf-header-footer', ...(process.env.CHROME_NO_SANDBOX === 'true' ? ['--no-sandbox'] : []), `--print-to-pdf=${pdfFile}`, `file://${htmlFile}`], { timeout: 90000, maxBuffer: 1024 * 1024 });
     return await readFile(pdfFile);
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 export async function streamEditorialPdf(res: Response, language: SupportedLocale, category?: string) {
-  if (!await resolveChromeExecutable()) {
-    res.set('X-Catalogue-Renderer', 'legacy-fallback');
-    await streamFamilyCataloguePdf(res, language, category);
+  const manualPdf = await readCatalogueManualPdf(category);
+  if (manualPdf) {
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${manualPdf.filename.replaceAll('"', '')}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(manualPdf.data);
     return;
   }
-  const bytes = await renderEditorialPdf(language, category);
-  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${category ? 'category-catalogue' : 'full-catalogue'}.pdf"`, 'Cache-Control': 'private, no-store' });
-  res.send(bytes);
+  if (await resolveChromeExecutable()) {
+    try {
+      const bytes = await renderEditorialPdf(language, category);
+      res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${category ? 'category-catalogue' : 'full-catalogue'}.pdf"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+      res.send(bytes);
+      return;
+    } catch {
+      // Keep the public catalogue available if the optional Chrome renderer fails.
+    }
+  }
+  await streamFamilyCataloguePdf(res, language, category, undefined, false, true);
 }

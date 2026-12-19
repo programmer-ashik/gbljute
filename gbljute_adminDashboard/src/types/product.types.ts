@@ -3,6 +3,8 @@ import type { PreferredLanguage } from './user.types';
 export type ProductSize = 'S' | 'M' | 'L' | 'XL' | 'ONE';
 
 export interface ProductVariant {
+  itemCode?: string;
+  slug?: string;
   size: ProductSize;
   sizeName?: LocalizedText;
   color: string;
@@ -89,6 +91,7 @@ export type ProductRef = string | { _id: string; name?: string; slug?: string };
 
 export interface Product {
   _id: string;
+  translationPending?: boolean;
   name: string;
   slug: string;
   slugPath?: string;
@@ -98,7 +101,14 @@ export interface Product {
   isCustomizable?: boolean;
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
+  setContents?: SetContents | null;
   cbmPerUnit?: number;
+  dimensions?: string;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   containerCapacity?: { twentyFoot: number; fortyFoot: number };
@@ -180,7 +190,14 @@ export interface CreateProductRequest {
   isCustomizable?: boolean;
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
+  setContents?: SetContents | null;
   cbmPerUnit?: number;
+  dimensions?: string;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   isB2B?: boolean;
@@ -238,3 +255,22 @@ export interface CreateProductRequest {
 }
 
 export interface UpdateProductRequest extends Partial<CreateProductRequest> {}
+
+export type SetPieceName = 'large' | 'medium' | 'small' | 'extraSmall' | 'piece' | 'custom';
+
+/** One kind of piece in a set: name, how many, size (cm) and optional weight (kg). */
+export interface SetPiece {
+  name: SetPieceName;
+  label?: string;
+  quantity: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weightKg?: number;
+}
+
+/** What one set contains; prices, MOQ and cartons stay per set. */
+export interface SetContents {
+  nested: boolean;
+  pieces: SetPiece[];
+}

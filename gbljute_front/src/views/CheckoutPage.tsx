@@ -19,6 +19,8 @@ import { isEuVatId, isReverseChargeEligible, netFromGross, vatLabel } from '@/ut
 import { t } from '@/i18n/dictionary';
 import { useQuoteFromCart } from '@/hooks/useQuoteFromCart';
 import { useShopCurrency } from '@/hooks/useShopCurrency';
+import { usePriceAccess } from '@/hooks/usePriceAccess';
+import { PriceNotice } from '@/components/product/PriceNotice';
 import type { CurrencyCode, Language, PaymentMethod } from '@/types';
 
 const schema = z.object({
@@ -62,6 +64,21 @@ export function CheckoutPage() {
   const subtotal = isAuthenticated
     ? (data?.data.items ?? []).reduce((sum, item) => sum + item.price * item.quantity, 0)
     : guestItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+  const { canSee } = usePriceAccess();
+
+  if (isAuthenticated && !canSee) {
+    // The server refuses orders from accounts that are not approved; say why up front.
+    return (
+      <section className="mx-auto max-w-xl px-6 py-20">
+        <h1 className="font-display text-3xl">{copy.checkout.title}</h1>
+        <PriceNotice state="locked" variant="block" className="mt-6" />
+        <Link href="/cart" className="mt-6 inline-block text-sm underline underline-offset-4">
+          {copy.cart.title}
+        </Link>
+      </section>
+    );
+  }
 
   if (!isAuthenticated) {
     return (

@@ -6,8 +6,9 @@ import {
   type FetchBaseQueryError,
 } from '@reduxjs/toolkit/query/react';
 import { API_BASE_URL } from '@/utils';
-import { clearAuthTokens, getAccessToken } from '@/utils/storage';
-import { logout } from '@/store/authSlice';
+import { getAccessToken } from '@/utils/storage';
+import { hydrateSession, logout } from '@/store/authSlice';
+import { refreshSession } from '@/services/session';
 import type { Language } from '@/types';
 
 interface StoreSliceState {
@@ -26,6 +27,8 @@ const rawBaseQuery = fetchBaseQuery({
     }
     headers.set('Accept', 'application/json');
     headers.set('x-language', state.locale.language);
+    // Marks requests as coming from our own site (checked by the server's CSRF guard).
+    headers.set('X-Requested-With', 'fetch');
     return headers;
   },
 });
@@ -35,10 +38,19 @@ const baseQueryWithReauth: BaseQueryFn<
   unknown,
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
-  const result = await rawBaseQuery(args, api, extraOptions);
-  if (result.error?.status === 401) {
-    clearAuthTokens();
-    api.dispatch(logout());
+  let result = await rawBaseQuery(args, api, extraOptions);
+  const url = typeof args === 'string' ? args : args.url;
+  const isAuthCall = /\/users\/(login|register|refresh|logout)$/.test(url);
+  if (result.error?.status === 401 && !isAuthCall) {
+    // The access token expired: get a new one from the refresh cookie and retry once.
+    const token = await refreshSession();
+    if (token) {
+      api.dispatch(hydrateSession(token));
+      result = await rawBaseQuery(args, api, extraOptions);
+      if (result.error?.status === 401) api.dispatch(logout());
+    } else {
+      api.dispatch(logout());
+    }
   }
   return result;
 };

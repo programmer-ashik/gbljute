@@ -3,8 +3,18 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { quotationService } from "../services/quotation.service.js";
 import { param } from "../utils/params.js";
 import { ApiError } from "../utils/api-error.js";
+import { canSeePrices } from "../utils/price-access.js";
+import { hasPermission } from "../utils/permissions.js";
 
-const canOverride = (req: Request) => req.user?.role === "admin" || req.user?.role === "super_admin";
+/** Staff with quotation rights may change prices and any quotation. */
+const canOverride = (req: Request) => hasPermission(req.user, "quotations:edit");
+/** The signed-in user plus what their staff role allows. */
+const actor = async (req: Request) =>
+  req.user && {
+    ...req.user,
+    canViewAll: await hasPermission(req.user, "quotations:view"),
+    canEdit: await hasPermission(req.user, "quotations:edit"),
+  };
 
 export class QuotationController {
   list = asyncHandler(async (req: Request, res: Response) => {
@@ -29,7 +39,7 @@ export class QuotationController {
   getById = asyncHandler(async (req: Request, res: Response) => {
     const data = await quotationService.getById(param(req, "id"));
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    quotationService.assertAccess(data, req.user);
+    quotationService.assertAccess(data, await actor(req));
     res.status(200).json({ success: true, data });
   });
 
@@ -38,19 +48,30 @@ export class QuotationController {
     const data = await quotationService.create({
       ...req.body,
       createdBy: req.user.id,
-    }, canOverride(req));
+    }, await canOverride(req));
     res.status(201).json({ success: true, data });
   });
 
   update = asyncHandler(async (req: Request, res: Response) => {
     const existing = await quotationService.getById(param(req, "id"));
-    if (!canOverride(req)) {
-      quotationService.assertAccess(existing, req.user);
+    const override = await canOverride(req);
+    if (!override) {
+      quotationService.assertAccess(existing, await actor(req));
       if (existing.status !== "draft") {
         throw new ApiError(400, "Only draft quotations can be updated");
       }
     }
-    const data = await quotationService.update(param(req, "id"), req.body, canOverride(req));
+    const data = await quotationService.update(param(req, "id"), req.body, override);
+    res.status(200).json({ success: true, data });
+  });
+
+  setLinePrice = asyncHandler(async (req: Request, res: Response) => {
+    const data = await quotationService.setLinePrice(
+      param(req, "id"),
+      Number(req.params.index),
+      req.body.unitPrice,
+      req.body.lineId,
+    );
     res.status(200).json({ success: true, data });
   });
 
@@ -64,7 +85,7 @@ export class QuotationController {
   });
 
   submit = asyncHandler(async (req: Request, res: Response) => {
-    const data = await quotationService.submit(param(req, "id"), req.user);
+    const data = await quotationService.submit(param(req, "id"), await actor(req));
     res.status(200).json({ success: true, data });
   });
 
@@ -79,7 +100,10 @@ export class QuotationController {
   });
 
   preview = asyncHandler(async (req: Request, res: Response) => {
-    const buffer = await quotationService.previewPdf(req.body, canOverride(req));
+    if (!(await canSeePrices(req.user))) {
+      throw new ApiError(403, "Prices are shown once your trade account is approved.", "BUYER_NOT_APPROVED");
+    }
+    const buffer = await quotationService.previewPdf(req.body, await canOverride(req));
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", 'inline; filename="quotation-preview.pdf"');
@@ -87,7 +111,11 @@ export class QuotationController {
   });
 
   pdf = asyncHandler(async (req: Request, res: Response) => {
-    const { buffer, quotation } = await quotationService.pdfBuffer(param(req, "id"), req.user);
+    const { buffer, quotation } = await quotationService.pdfBuffer(param(req, "id"), await actor(req));
+    // Until the admin has priced and sent it, the PDF holds system prices: approved buyers only.
+    if (!["sent", "approved"].includes(quotation.status) && !(await canSeePrices(req.user))) {
+      throw new ApiError(403, "Your quotation PDF is available once we have sent you our prices.", "BUYER_NOT_APPROVED");
+    }
     const inline = req.query.inline === "1" || req.query.preview === "1";
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Type", "application/pdf");

@@ -29,6 +29,7 @@ export interface SiteSettings {
   logoUrl: string;
   logoAlt: LocalizedText;
   activeLanguages?: Array<'en' | 'es' | 'nl' | 'de' | 'ar'>;
+  socialLinks?: Array<{ platform: 'instagram' | 'youtube' | 'facebook' | 'linkedin'; url: string }>;
   contact: {
     phones: SitePhone[];
     emails: SiteEmail[];
@@ -39,6 +40,14 @@ export interface SiteSettings {
 export interface HeroBanner {
   _id: string;
   image: string;
+  leftImage?: string;
+  leftBottomImage?: string;
+  leftTopHref?: string;
+  leftBottomHref?: string;
+  tabletImage?: string;
+  mobileImage?: string;
+  layout?: HeroLayout;
+  appearance?: HeroAppearance;
   title: LocalizedText;
   subtitle: LocalizedText;
   kicker: LocalizedText;
@@ -46,6 +55,36 @@ export interface HeroBanner {
   ctaHref: string;
   secondaryCtaLabel: LocalizedText;
   secondaryCtaHref: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface HeroLayout {
+  desktopHeight: number; tabletHeight: number; mobileCardHeight: number;
+  desktopWidth: number; tabletWidth: number; mobileWidth: number;
+  leftColumnWidth: number; gap: number; autoplayMs: number;
+  showArrows: boolean; showDots: boolean;
+}
+
+export interface HeroAppearance {
+  showCopy: boolean;
+  titleSize: number; tabletTitleSize: number; mobileTitleSize: number;
+  subtitleSize: number; mobileSubtitleSize: number;
+  titleColor: string; subtitleColor: string; kickerColor: string;
+  buttonBackground: string; buttonColor: string; secondaryButtonColor: string;
+  overlayOpacity: number; contentX: number; contentY: number;
+  buttonX: number; buttonY: number;
+  textAlign: 'left' | 'center' | 'right'; imageFit: 'cover' | 'contain';
+  imagePositionX: number; imagePositionY: number;
+}
+
+export interface CatalogueRailItem {
+  _id: string;
+  image: string;
+  mobileImage?: string;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  href: string;
   sortOrder: number;
   isActive: boolean;
 }

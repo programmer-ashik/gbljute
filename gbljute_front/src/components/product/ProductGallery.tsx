@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CatalogImage } from "@/components/product/CatalogImage";
 import { productImageAlt, productImageSrc } from "@/utils/product";
+import { safeImageSrc, useImageFallback } from "@/utils/image";
 import type { Language, ProductImage } from "@/types";
 
 type GalleryImage = string | ProductImage;
@@ -73,9 +74,9 @@ export function ProductGallery({
   }, [lightboxOpen, index, canPage]);
 
   return (
-    <div className='flex flex-col lg:h-full lg:min-h-0'>
+    <div className='flex flex-col lg:h-full lg:min-h-0 lg:flex-row lg:gap-3'>
       <div
-        className={`relative aspect-[4/5] overflow-hidden bg-sand sm:aspect-[5/6] lg:aspect-auto lg:min-h-0 lg:flex-1 ${
+        className={`relative aspect-[4/5] overflow-hidden sm:aspect-[5/6] lg:aspect-auto lg:min-h-0 lg:min-w-0 lg:flex-1 ${
           src ? "cursor-zoom-in" : ""
         }`}
         title={zoomHint}
@@ -106,7 +107,7 @@ export function ProductGallery({
             fill
             priority={true}
             sizes='(min-width: 1024px) 50vw, 100vw'
-            className='object-cover'
+            className='object-contain'
           />
         ) : (
           <PlaceholderTote label={productName} />
@@ -161,7 +162,7 @@ export function ProductGallery({
       </div>
 
       {canPage ? (
-        <div className='no-scrollbar mt-3 flex shrink-0 gap-2 overflow-x-auto pb-1'>
+        <div className='no-scrollbar mt-3 flex shrink-0 gap-2 overflow-x-auto p-1 lg:order-first lg:mt-0 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden'>
           {slides.map((image, slideIndex) => {
             const thumb = productImageSrc(image);
             const active = slideIndex === index;
@@ -175,7 +176,7 @@ export function ProductGallery({
                   if (thumb) setLightboxOpen(true);
                 }}
                 aria-label={`${productName} ${slideIndex + 1}`}
-                className={`h-20 w-20 shrink-0 overflow-hidden bg-sand transition ${
+                className={`h-20 w-20 shrink-0 overflow-hidden transition ${
                   active
                     ? "ring-2 ring-ink ring-offset-2 ring-offset-canvas"
                     : "opacity-70 hover:opacity-100"
@@ -241,7 +242,8 @@ export function ProductGallery({
             </>
           ) : null}
           <img
-            src={src}
+            src={safeImageSrc(src)}
+            onError={useImageFallback}
             alt={alt}
             className='max-h-full max-w-full object-contain'
             onClick={(event) => event.stopPropagation()}
@@ -256,7 +258,13 @@ export function ProductGallery({
 function ZoomIcon() {
   return (
     <svg width='18' height='18' viewBox='0 0 24 24' fill='none' aria-hidden>
-      <circle cx='11' cy='11' r='6.25' stroke='currentColor' strokeWidth='1.8' />
+      <circle
+        cx='11'
+        cy='11'
+        r='6.25'
+        stroke='currentColor'
+        strokeWidth='1.8'
+      />
       <path
         d='M16.2 16.2 20 20'
         stroke='currentColor'

@@ -14,7 +14,12 @@ export async function readEditorialConfig(): Promise<ICatalogueSettings> {
     defaults.contactPage.title = row.cataloguePdfTemplate.backTitle || defaults.contactPage.title;
     defaults.contactPage.subtitle = row.cataloguePdfTemplate.backText || defaults.contactPage.subtitle;
   }
-  return { cover: { ...defaults.cover, ...current?.cover }, overview: { blocks: current?.overview?.blocks ?? defaults.overview.blocks }, contactPage: { ...defaults.contactPage, ...current?.contactPage } };
+  return {
+    cover: { ...defaults.cover, ...current?.cover },
+    overview: { blocks: current?.overview?.blocks ?? defaults.overview.blocks },
+    reader: { ...defaults.reader, ...current?.reader, overviewImage: current?.reader?.overviewImage ?? current?.overview?.blocks?.[0]?.image ?? "" },
+    contactPage: { ...defaults.contactPage, ...current?.contactPage },
+  };
 }
 
 export async function updateEditorialConfig(value: ICatalogueSettings, userId?: string) {
@@ -27,22 +32,32 @@ export async function readEditorialPages(language: SupportedLocale, category?: s
   const query = { sort: 'name' as const, page: 1, limit: 60, ...(category ? { category } : {}) };
   const first = await readCatalogue(query, language);
   if (category && !first.categories.some(row => row.slug === category)) throw new ApiError(404, 'Category not found');
-  const products = [...first.data];
+  const catalogueProducts = [...first.data];
   for (let page = 2; page <= Math.ceil(first.total / 60); page++) {
     const next = await readCatalogue({ ...query, page }, language, undefined, false);
-    products.push(...next.data);
+    catalogueProducts.push(...next.data);
   }
-  const ids = [...new Set(products.map(product => product.category).filter((slug): slug is string => Boolean(slug)))];
-  const rows = await Category.find({ slug: { $in: ids }, isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations').lean();
+  const rows = await Category.find({ isActive: true, deletedAt: null }).select('slug name description image heroSection sortOrder translations parentCategory').lean();
+  const byId = new Map(rows.map(row => [String(row._id), row]));
   const bySlug = new Map(rows.map(row => [row.slug, row]));
-  const categories = first.categories.filter(row => ids.includes(row.slug)).map(row => {
-    const db = bySlug.get(row.slug);
-    return { slug: row.slug, name: row.name, description: db?.translations?.[language]?.description || db?.description || '', image: db?.image || '',
-      heroSection: db?.heroSection ? { title: db.heroSection.title || row.name, subtitle: db.heroSection.subtitle || '', description: db.heroSection.description || db.description || '', imageUrl: db.heroSection.imageUrl || db.image || '', enabled: db.heroSection.enabled !== false } : { title: row.name, subtitle: '', description: db?.description || '', imageUrl: db?.image || '', enabled: true },
-      sortOrder: db?.sortOrder ?? 0 };
-  }).sort((a,b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  const rootSlugFor = (slug?: string) => {
+    let node = slug ? bySlug.get(slug) : undefined;
+    const seen = new Set<string>();
+    while (node?.parentCategory && !seen.has(String(node._id))) {
+      seen.add(String(node._id));
+      node = byId.get(String(node.parentCategory));
+    }
+    return node && !node.parentCategory ? node.slug : undefined;
+  };
+  const products = catalogueProducts.map(product => ({ ...product, bookCategory: rootSlugFor(product.category) ?? product.family ?? product.category }));
+  const usedRoots = new Set(products.map(product => product.bookCategory).filter((slug): slug is string => Boolean(slug)));
+  const categories = rows.filter(row => !row.parentCategory && usedRoots.has(row.slug)).map(row => ({
+    _id: String(row._id), slug: row.slug, name: row.translations?.[language]?.name || row.name,
+    description: row.translations?.[language]?.description || row.description || '', image: row.image || '',
+    heroSection: row.heroSection ? { title: row.heroSection.title ?? '', subtitle: row.heroSection.subtitle ?? '', description: row.heroSection.description ?? '', imageUrl: row.heroSection.imageUrl || row.image || '', enabled: row.heroSection.enabled !== false } : { title: row.name, subtitle: '', description: row.description || '', imageUrl: row.image || '', enabled: true },
+    sortOrder: row.sortOrder ?? 0,
+  })).sort((a,b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   if (category) {
-    config.cover.mainTitle = categories[0]?.name || config.cover.mainTitle;
     config.overview.blocks = [];
   }
   return { config, categories, products, total: first.total };

@@ -102,15 +102,20 @@ export function resolveContact(
   language: Language,
   copy?: Dictionary,
 ): CmsContact {
-  if (contact && (contact.phones.length || contact.emails.length || contact.addresses.length)) {
-    return contact;
+  if (contact && (Array.isArray(contact.phones) || Array.isArray(contact.emails) || Array.isArray(contact.addresses))) {
+    const safe = {
+      phones: Array.isArray(contact.phones) ? contact.phones.filter(Boolean) : [],
+      emails: Array.isArray(contact.emails) ? contact.emails.filter(Boolean) : [],
+      addresses: Array.isArray(contact.addresses) ? contact.addresses.filter(Boolean) : [],
+    };
+    if (safe.phones.length || safe.emails.length || safe.addresses.length) return safe;
   }
   return fallbackContact(language, copy);
 }
 
 export function uniqueBy<T>(items: T[], keyFn: (item: T) => string): T[] {
   const seen = new Set<string>();
-  return items.filter((item) => {
+  return (Array.isArray(items) ? items : []).filter((item) => {
     const key = keyFn(item);
     if (!key || seen.has(key)) return false;
     seen.add(key);
@@ -138,7 +143,7 @@ export function resolveNav(
     dictionaryNav.map((item) => [normalizeNavHref(item.href), item.label]),
   );
 
-  const source = cms?.nav?.length ? cms.nav : dictionaryNav;
+  const source = Array.isArray(cms?.nav) && cms.nav.length ? cms.nav.filter((item) => item && typeof item.href === 'string') : dictionaryNav;
   return uniqueBy(
     source.map((item) => {
       const hrefKey = normalizeNavHref(item.href);

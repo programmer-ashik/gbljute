@@ -558,9 +558,10 @@ export function ProductCustomizer({
   return (
     <>
     <div className='flex flex-col gap-4 lg:h-full lg:min-h-0'>
+      <div className='flex flex-col gap-3 lg:flex-row'>
       <div
         ref={stageRef}
-        className='product-customizer-stage relative aspect-[4/5] overflow-hidden bg-sand sm:aspect-[5/6]'
+        className='product-customizer-stage relative aspect-[4/5] overflow-hidden bg-sand sm:aspect-[5/6] lg:min-w-0 lg:flex-1'
       >
         {imageSrc ? (
           <img
@@ -619,7 +620,7 @@ export function ProductCustomizer({
       </div>
 
       {canPage ? (
-        <div className='no-scrollbar flex shrink-0 gap-2 overflow-x-auto pb-1'>
+        <div className='no-scrollbar flex shrink-0 gap-2 overflow-x-auto p-1 lg:order-first lg:max-h-[calc(100vh-12rem)] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden'>
           {slides.map((image, slideIndex) => {
             const thumb = productImageSrc(image);
             const active = slideIndex === index;
@@ -629,7 +630,7 @@ export function ProductCustomizer({
                 type='button'
                 onClick={() => onChange(slideIndex)}
                 aria-label={`${productName} ${slideIndex + 1}`}
-                className={`h-20 w-20 shrink-0 overflow-hidden bg-sand transition ${
+                className={`h-20 w-20 shrink-0 overflow-hidden transition ${
                   active
                     ? "ring-2 ring-ink ring-offset-2 ring-offset-canvas"
                     : "opacity-70 hover:opacity-100"
@@ -651,6 +652,7 @@ export function ProductCustomizer({
           })}
         </div>
       ) : null}
+      </div>
 
       <div className='space-y-4 rounded-2xl border border-line bg-canvas p-4'>
         <div>

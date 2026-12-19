@@ -5,7 +5,7 @@ import type { Language } from "@/types";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-type LocaleCopy = Partial<Record<Language, string>> & { en: string };
+type LocaleCopy = Partial<Record<Language, string | null>>;
 
 export function LocaleText({
   en,
@@ -35,8 +35,10 @@ export function LocaleText({
     de,
     ar,
   };
-  const text = map[language]?.trim() || map.en;
-  const sizing = [...new Set([map.en, map.es, map.nl, map.de, map.ar].filter(Boolean))] as string[];
+  const value = (entry: unknown): string => typeof entry === 'string' ? entry.trim() : '';
+  const text = value(map[language]) || value(map.en) ||
+    [map.es, map.nl, map.de, map.ar].map(value).find(Boolean) || '';
+  const sizing = [...new Set([map.en, map.es, map.nl, map.de, map.ar].map(value).filter(Boolean))];
   const wrap = nowrap ? "whitespace-nowrap" : "";
 
   return (

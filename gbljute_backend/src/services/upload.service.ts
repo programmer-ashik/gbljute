@@ -54,6 +54,7 @@ const assertCloudinaryConfig = () => {
 const uploadOne = async (
   file: Express.Multer.File,
   resourceType: "image" | "raw" | "auto" = "image",
+  format?: "webp",
 ): Promise<UploadedAsset> => {
   const result = await cloudinary.uploader.upload(file.path, {
     folder: env.CLOUDINARY_FOLDER,
@@ -61,6 +62,7 @@ const uploadOne = async (
     use_filename: true,
     unique_filename: true,
     overwrite: false,
+    ...(format ? { format } : {}),
   });
   await unlinkQuiet(file.path);
   return {
@@ -76,6 +78,7 @@ const uploadOne = async (
 
 export const uploadImageQueue = async (
   files: Express.Multer.File[],
+  format?: "webp",
 ): Promise<UploadedAsset[]> => {
   if (!files.length) {
     throw new ApiError(400, "No files uploaded", "NO_FILES");
@@ -88,19 +91,18 @@ export const uploadImageQueue = async (
     concurrency: env.UPLOAD_CONCURRENCY,
     autoStart: true,
   });
-  const uploaded: UploadedAsset[] = [];
-
   try {
-    await Promise.all(
+    const uploaded = await Promise.all(
       files.map((file) =>
         queue.add(async () => {
-          const asset = await uploadOne(file);
-          uploaded.push(asset);
-          return asset;
+          return uploadOne(file, "image", format);
         }),
       ),
     );
-    return uploaded;
+    if (uploaded.some((asset) => !asset)) {
+      throw new Error("Image upload did not complete");
+    }
+    return uploaded as UploadedAsset[];
   } catch (error) {
     await cleanupLocalFiles(files);
     logger.error(

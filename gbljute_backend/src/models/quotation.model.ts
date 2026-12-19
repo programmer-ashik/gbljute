@@ -1,3 +1,4 @@
+import type { CustomSpec } from "../utils/customization.js";
 import mongoose, { Schema, Document } from "mongoose";
 
 export type UnitType = "piece" | "set" | "dozen";
@@ -12,7 +13,21 @@ export interface IQuotationClient {
   taxId?: string;
 }
 
+export interface IQuotationItemVariant {
+  sku?: string;
+  size?: string;
+  color?: string;
+  weight?: number;
+  customization?: "blank" | "branded";
+  customizationSides?: string[];
+}
+
+/** How a line got its unit price. */
+export type QuotationPriceSource = "system" | "estimate" | "on-request" | "staff";
+
 export interface IQuotationItem {
+  /** Stable id of the line, so two set-ups of one product never overwrite each other. */
+  lineId?: string;
   product: mongoose.Types.ObjectId;
   name: string;
   itemCode?: string;
@@ -28,12 +43,23 @@ export interface IQuotationItem {
   cbmPerUnit: number;
   lineCbm: number;
   notes?: string;
+  /** Product configuration (variant and customization) the buyer chose. */
+  variant?: IQuotationItemVariant;
+  /** Set contents at the time of the quotation, e.g. "Set of 3: 1 × Large 40 × 40 × 35 cm, …". */
+  setSummary?: string;
   customDesign?: {
     template?: mongoose.Types.ObjectId;
     previewUrl?: string;
     colors?: string[];
     position?: string;
   };
+  /** The buyer's customization, checked against the product and stored with label snapshots. */
+  customSpec?: CustomSpec;
+  /** Modules the buyer used (badges for staff). */
+  customizedModules?: string[];
+  /** Unit price from the admin's rules, or null when the line needs a price from the team. */
+  systemEstimate?: number | null;
+  priceSource?: QuotationPriceSource;
 }
 
 export interface ICostBreakdown {
@@ -91,6 +117,7 @@ const clientSchema = new Schema<IQuotationClient>(
 
 const itemSchema = new Schema<IQuotationItem>(
   {
+    lineId: { type: String, trim: true },
     product: { type: Schema.Types.ObjectId, ref: "Product", required: true },
     name: { type: String, required: true },
     itemCode: { type: String, trim: true },
@@ -106,12 +133,32 @@ const itemSchema = new Schema<IQuotationItem>(
     cbmPerUnit: { type: Number, default: 0, min: 0 },
     lineCbm: { type: Number, default: 0, min: 0 },
     notes: { type: String, trim: true },
+    setSummary: { type: String, trim: true },
+    variant: {
+      type: new Schema<IQuotationItemVariant>(
+        {
+          sku: { type: String, trim: true },
+          size: { type: String, trim: true },
+          color: { type: String, trim: true },
+          weight: { type: Number, min: 0 },
+          customization: { type: String, enum: ["blank", "branded"] },
+          customizationSides: [{ type: String }],
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     customDesign: {
       template: { type: Schema.Types.ObjectId, ref: "DesignTemplate" },
       previewUrl: { type: String },
       colors: [{ type: String }],
       position: { type: String },
     },
+    customSpec: { type: Schema.Types.Mixed, default: undefined },
+    customizedModules: { type: [String], default: undefined },
+    systemEstimate: { type: Number, default: undefined, min: 0 },
+    // No default: lines saved before this field existed keep their price as it was.
+    priceSource: { type: String, enum: ["system", "estimate", "on-request", "staff"] },
   },
   { _id: false },
 );

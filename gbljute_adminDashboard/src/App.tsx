@@ -13,9 +13,13 @@ import {
   ProductsPage,
   ReviewsPage,
   SettingsPage,
+  StaffPage,
+  AcceptInvitePage,
   SiteSettingsPage,
   BannersPage,
+  CatalogueRailPage,
   NavigationPage,
+  SocialLinksPage,
   CertificatesPage,
   PartnersPage,
   BlogAdminPage,
@@ -25,12 +29,15 @@ import {
   QuotationTemplatePage,
   ImportCostPage,
   FrontTemplatesPage,
+  BookViewSettingsPage,
+  PdfTemplatePage,
 } from '@/pages';
 
 function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/accept-invite" element={<AcceptInvitePage />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
@@ -42,6 +49,8 @@ function App() {
           <Route path="products/:id" element={<ProductDetailPage />} />
           <Route path="templates" element={<TemplatesPage />} />
           <Route path="front-templates" element={<FrontTemplatesPage />} />
+          <Route path="book-view" element={<BookViewSettingsPage />} />
+          <Route path="pdf-template" element={<PdfTemplatePage />} />
           <Route path="quotations" element={<QuotationsPage />} />
           <Route path="quotations/template" element={<QuotationTemplatePage />} />
           <Route path="import-cost" element={<ImportCostPage />} />
@@ -51,11 +60,14 @@ function App() {
           <Route path="reviews" element={<ReviewsPage />} />
           <Route path="website" element={<SiteSettingsPage />} />
           <Route path="website/nav" element={<NavigationPage />} />
+          <Route path="website/social" element={<SocialLinksPage />} />
           <Route path="website/banners" element={<BannersPage />} />
+          <Route path="website/catalogue-rail" element={<CatalogueRailPage />} />
           <Route path="website/blog" element={<BlogAdminPage />} />
           <Route path="website/certificates" element={<CertificatesPage />} />
           <Route path="website/partners" element={<PartnersPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="staff" element={<StaffPage />} />
         </Route>
       </Route>
 

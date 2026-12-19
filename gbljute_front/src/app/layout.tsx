@@ -18,6 +18,12 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s — ${copy.brand}`,
     },
     description: copy.hero.slides[0]?.subtitle ?? copy.tagline,
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "32x32", type: "image/x-icon" },
+        { url: "/favicon.svg", type: "image/svg+xml" },
+      ],
+    },
     openGraph: {
       type: "website",
       locale: LOCALE_OG[language],
@@ -45,7 +51,7 @@ export default async function RootLayout({
   return (
     <html
       lang={language}
-      dir={language === "ar" ? "rtl" : "ltr"}
+      dir='ltr'
       className='overflow-x-clip'
       suppressHydrationWarning
     >

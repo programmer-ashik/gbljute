@@ -125,7 +125,15 @@ export interface ProductDiscount {
   endDate?: string;
 }
 
-export type ProductRef = string | { _id: string; name?: string; slug?: string };
+export type ProductRef =
+  | string
+  | {
+      _id: string;
+      name?: string;
+      slug?: string;
+      localizedName?: string;
+      translations?: Category['translations'];
+    };
 
 export interface Product {
   _id: string;
@@ -137,7 +145,15 @@ export interface Product {
   itemCode?: string;
   isCustomizable?: boolean;
   unitType?: 'piece' | 'set' | 'dozen';
+  /** What one set contains (only when unitType is 'set'). */
+  setContents?: SetContents | null;
   cbmPerUnit?: number;
+  dimensions?: string;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
   containerCapacity?: { twentyFoot: number; fortyFoot: number };
@@ -251,10 +267,18 @@ export interface User {
   preferredLanguage: Language;
   currency: CurrencyCode;
   taxId?: string;
+  companyName?: string;
+  country?: string;
+  vatNumber?: string;
+  eoriNumber?: string;
+  /** Missing on accounts made before the price lock; those count as approved. */
+  buyerStatus?: BuyerStatus;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
 }
+
+export type BuyerStatus = 'pending' | 'approved' | 'rejected';
 
 export interface AuthResponse {
   user: User;
@@ -273,6 +297,10 @@ export interface RegisterRequest {
   email: string;
   password: string;
   phone?: string;
+  companyName?: string;
+  country?: string;
+  vatNumber?: string;
+  eoriNumber?: string;
 }
 
 export interface CartItemVariant {
@@ -422,6 +450,29 @@ export interface CmsNavItem {
 export interface CmsBanner {
   _id: string;
   image: string;
+  leftImage?: string;
+  leftBottomImage?: string;
+  leftTopHref?: string;
+  leftBottomHref?: string;
+  tabletImage?: string;
+  mobileImage?: string;
+  layout?: {
+    desktopHeight: number; tabletHeight: number; mobileCardHeight: number;
+    desktopWidth: number; tabletWidth: number; mobileWidth: number;
+    leftColumnWidth: number; gap: number; autoplayMs: number;
+    showArrows: boolean; showDots: boolean;
+  };
+  appearance?: {
+    showCopy: boolean;
+    titleSize: number; tabletTitleSize: number; mobileTitleSize: number;
+    subtitleSize: number; mobileSubtitleSize: number;
+    titleColor: string; subtitleColor: string; kickerColor: string;
+    buttonBackground: string; buttonColor: string; secondaryButtonColor: string;
+    overlayOpacity: number; contentX: number; contentY: number;
+    buttonX: number; buttonY: number;
+    textAlign: 'left' | 'center' | 'right'; imageFit: 'cover' | 'contain';
+    imagePositionX: number; imagePositionY: number;
+  };
   title: string;
   subtitle: string;
   kicker: string;
@@ -437,6 +488,16 @@ export interface CmsCertificate {
   title: string;
   issuer: string;
   description: string;
+}
+
+export interface CmsCatalogueRailItem {
+  _id: string;
+  image: string;
+  /** Optional phone image (under 640px wide); falls back to image. */
+  mobileImage?: string;
+  title: string;
+  subtitle: string;
+  href: string;
 }
 
 export interface CmsPartner {
@@ -468,7 +529,9 @@ export interface CmsPublicContent {
   activeLanguages?: Language[];
   contact: CmsContact;
   nav: CmsNavItem[];
+  socialLinks?: Array<{ platform: 'instagram' | 'youtube' | 'facebook' | 'linkedin'; url: string }>;
   banners: CmsBanner[];
+  catalogueRail: CmsCatalogueRailItem[];
   certificates: CmsCertificate[];
   partners: CmsPartner[];
   blogs: CmsBlog[];
@@ -478,10 +541,15 @@ export type UnitType = 'piece' | 'set' | 'dozen';
 
 export interface AppSettings {
   businessMode: { b2b: boolean; b2c: boolean };
+  /** Who sees wholesale prices. The server enforces it; this only picks the right message. */
+  pricing?: { visibility: 'approved' | 'public' };
   container: {
     twentyFoot: { length: number; width: number; height: number };
     fortyFoot: { length: number; width: number; height: number };
+    fortyHighCube?: { length: number; width: number; height: number };
     freeSpacePct: number;
+    /** Maximum cargo weight per container, kg. */
+    payloadKg?: { twentyFoot: number; fortyFoot: number; fortyHighCube: number };
   };
   quotation: { prefix: string; autoGenerate: boolean; validDays: number };
   importConfig?: {
@@ -515,9 +583,43 @@ export interface DesignTemplate {
   isActive: boolean;
 }
 
+/** The configuration a quote line was added with (variant and customization). */
+export interface QuoteDraftVariant {
+  sku?: string;
+  size?: ProductSize;
+  sizeName?: Partial<Record<Language, string>>;
+  color?: string;
+  colorName?: Partial<Record<Language, string>>;
+  weight?: number;
+  customization?: 'blank' | 'branded';
+  customizationSides?: string[];
+  /** Labels of the chosen print sides, per language, for display only. */
+  sideNames?: Partial<Record<Language, string[]>>;
+}
+
+/** What the server stores per quotation line: the configuration, no translations. */
+export interface QuotationItemVariant {
+  sku?: string;
+  size?: string;
+  color?: string;
+  weight?: number;
+  customization?: 'blank' | 'branded';
+  customizationSides?: string[];
+}
+
 export interface QuoteDraftItem {
+  /**
+   * One line per product configuration: product + variant + customization. Older saved
+   * drafts have no key; they use the product id (see quoteLineKey).
+   */
+  key?: string;
   productId: string;
+  /** Name in the language it was added in; `names` holds every language we know. */
   name: string;
+  names?: Partial<Record<Language, string>>;
+  variant?: QuoteDraftVariant;
+  /** Copy of the product's set contents when it is sold as a set. */
+  setContents?: SetContents;
   itemCode?: string;
   quantity: number;
   unitType: UnitType;
@@ -530,4 +632,22 @@ export interface QuoteDraftItem {
   unitsPerBox?: number;
   cartonWeightKg?: number;
   minimumOrderQty?: number;
+}
+
+export type SetPieceName = 'large' | 'medium' | 'small' | 'extraSmall' | 'piece' | 'custom';
+
+export interface SetPiece {
+  name: SetPieceName;
+  /** Admin's own wording when name is 'custom'. */
+  label?: string;
+  quantity: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weightKg?: number;
+}
+
+export interface SetContents {
+  nested: boolean;
+  pieces: SetPiece[];
 }
