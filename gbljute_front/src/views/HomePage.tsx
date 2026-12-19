@@ -13,8 +13,9 @@ import { useGetCmsContentQuery } from "@/services/api";
 import { LocaleText } from "@/components/i18n/LocaleText";
 import { LOCALE_INTL } from "@/i18n/locales";
 import { safeImageSrc, useImageFallback } from "@/utils/image";
-import { productImageSrc } from "@/utils/product";
 import { homeCopy, type FamilySlug, type ServiceKey } from "@/i18n/home";
+import { ColourPreview, type PreviewColour } from "@/components/home/ColourPreview";
+import { CbmEstimator } from "@/components/home/CbmEstimator";
 import type { HomeFamily } from "@/lib/homeFamilies";
 import type {
   CmsBanner,
@@ -38,9 +39,18 @@ export function HomePage({
   const language = useAppSelector((state) => state.locale.language);
   const copy = t(language);
   const home = homeCopy(language);
-  const customizeImage = productImageSrc(
-    (sellers.find((product) => product.isCustomizable && product.images?.length) ??
-      sellers.find((product) => product.images?.length))?.images?.[0],
+  // Real colour options from customizable products, when the catalogue has them.
+  const previewColours: PreviewColour[] = uniqueBy(
+    sellers
+      .filter((product) => product.isCustomizable)
+      .flatMap((product) => product.customization?.colours ?? [])
+      .filter((colour) => colour.hex)
+      .map((colour) => ({
+        key: colour.key,
+        hex: colour.hex!,
+        name: colour.label?.[language] || colour.label?.en || colour.key,
+      })),
+    (colour) => colour.hex!.toLowerCase(),
   );
   const { data: cmsData } = useGetCmsContentQuery({ lang: language });
   const content = cmsData?.data ?? cms ?? null;
@@ -183,7 +193,7 @@ export function HomePage({
       <ServicesSection home={home} />
       <FamiliesSection home={home} families={families} />
       <ProcessSection home={home} />
-      <CustomizeSection home={home} image={customizeImage} />
+      <CustomizeSection home={home} language={language} colours={previewColours} />
 
       <div className='pt-4'>
         <ProductRail
@@ -193,7 +203,7 @@ export function HomePage({
           products={sellers}
         />
       </div>
-      <ToolsSection home={home} />
+      <ToolsSection home={home} language={language} />
       <CatalogueBand home={home} />
       {certificates.length > 0 ? (
         <CredentialsSection
@@ -557,26 +567,17 @@ function ProcessSection({ home }: { home: HomeText }) {
 
 function CustomizeSection({
   home,
-  image,
+  language,
+  colours,
 }: {
   home: HomeText;
-  image?: string;
+  language: Language;
+  colours: PreviewColour[];
 }) {
   return (
     <section className='mx-auto max-w-7xl px-6 py-20'>
-      <div
-        className={`grid items-center gap-10 ${image ? "md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16" : ""}`}
-      >
-        {image ? (
-          <div className='mx-auto aspect-[4/5] w-full max-w-sm overflow-hidden rounded-xl bg-sand md:max-w-none'>
-            <img
-              src={safeImageSrc(image)}
-              onError={useImageFallback}
-              alt=''
-              className='h-full w-full object-cover'
-            />
-          </div>
-        ) : null}
+      <div className='grid items-center gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16'>
+        <ColourPreview language={language} colours={colours} />
         <div>
           <SectionHeading
             kicker={home.customize.kicker}
@@ -608,24 +609,17 @@ function CustomizeSection({
   );
 }
 
-function ToolsSection({ home }: { home: HomeText }) {
+function ToolsSection({ home, language }: { home: HomeText; language: Language }) {
   return (
     <section className='mx-auto max-w-7xl px-6 pb-16'>
-      <div className='grid gap-10 rounded-xl border border-line bg-white p-8 sm:p-10 md:grid-cols-2 md:items-center'>
+      <div className='grid gap-10 rounded-xl border border-line bg-white p-8 sm:p-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start'>
         <div>
           <SectionHeading
             kicker={home.tools.kicker}
             title={home.tools.title}
             intro={home.tools.intro}
           />
-          <div className='mt-8'>
-            <Link href='/import-calculator' className={primaryButton}>
-              {home.tools.cta}
-            </Link>
-          </div>
-        </div>
-        <div>
-          <ul className='space-y-4'>
+          <ul className='mt-6 space-y-3'>
             {home.tools.points.map((point) => (
               <li key={point} className='flex gap-3 text-sm leading-relaxed text-ink'>
                 <svg
@@ -642,10 +636,16 @@ function ToolsSection({ home }: { home: HomeText }) {
               </li>
             ))}
           </ul>
+          <div className='mt-8'>
+            <Link href='/import-calculator' className={primaryButton}>
+              {home.tools.cta}
+            </Link>
+          </div>
           <p className='mt-6 border-t border-line pt-4 text-xs text-ink-muted'>
             {home.tools.disclaimer}
           </p>
         </div>
+        <CbmEstimator language={language} />
       </div>
     </section>
   );
