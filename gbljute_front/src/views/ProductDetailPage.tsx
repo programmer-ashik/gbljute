@@ -56,6 +56,7 @@ import { CartonPicker } from "@/components/product/CartonPicker";
 import { t, dictTexts } from "@/i18n/dictionary";
 import { catalogueText } from "@/i18n/catalogue";
 import { setPieceCount, setPieceDetails, setPieceName } from "@/utils/productSet";
+import { formatShapeSize, productShape, shapeSizeLabel, sizeOf } from "@/utils/productShape";
 import type { CustomSpec, Product, ProductSize, QuoteDraftVariant } from "@/types";
 import { CustomizationPanel } from "@/components/product/CustomizationPanel";
 import { customizeText } from "@/i18n/customize";
@@ -266,6 +267,8 @@ export function ProductDetailPage({
 
   const customizationSides = product.customization?.sides ?? [];
   const setCount = setPieceCount(product);
+  // Round, box, bag or flat: decides how sizes are written (Ø × H, L × W × H…).
+  const shape = productShape(product);
   const setHasWeight = Boolean(product.setContents?.pieces?.some((piece) => piece.weightKg));
   const canCustomize = productIsCustomizable(product);
   const showCustomizer =
@@ -450,7 +453,9 @@ export function ProductDetailPage({
     const labelsBySize = new Map<ProductSize, string>();
     for (const item of product.variants ?? []) {
       if (!item.size || labelsBySize.has(item.size)) continue;
-      const label = variantDisplaySize(item, language);
+      const label =
+        formatShapeSize(shape, sizeOf(item), language) ||
+        variantDisplaySize(item, language);
       if (label) labelsBySize.set(item.size, label);
     }
     const labelFreq = new Map<string, number>();
@@ -462,7 +467,7 @@ export function ProductDetailPage({
       label:
         (labelFreq.get(label) ?? 0) > 1 ? `${label} · ${choiceSize}` : label,
     }));
-  }, [language, product.variants]);
+  }, [language, product.variants, shape]);
 
   const imageAlt = buildProductImageAlt(
     baseName,
@@ -1157,10 +1162,19 @@ export function ProductDetailPage({
                 ) : null}
                 {dimensions ? (
                   <div className='flex justify-between gap-4'>
-                    <dt>{copy.product.dimensions}</dt>
-                    <dd className='text-ink'>
-                      {variantDisplaySize(selected, language) || dimensions}
+                    <dt>{shapeSizeLabel(shape, language)}</dt>
+                    <dd className='text-right text-ink'>
+                      {formatShapeSize(shape, sizeOf(selected), language) ||
+                        formatShapeSize(shape, sizeOf(product), language) ||
+                        variantDisplaySize(selected, language) ||
+                        dimensions}
                     </dd>
+                  </div>
+                ) : null}
+                {product.gsm ? (
+                  <div className='flex justify-between gap-4'>
+                    <dt>{copy.product.fabricWeight}</dt>
+                    <dd className='text-ink'>{product.gsm} g/m²</dd>
                   </div>
                 ) : null}
                 {setCount > 0 && product.setContents ? (
@@ -1172,7 +1186,10 @@ export function ProductDetailPage({
                         <thead>
                           <tr className='border-b border-line text-xs text-ink-muted'>
                             <th scope='col' className='py-1 pr-3 font-normal'>{copy.product.size}</th>
-                            <th scope='col' className='py-1 pr-3 font-normal'>{copy.product.dimensions}</th>
+                            <th scope='col' className='py-1 pr-3 font-normal'>
+                              {/* Flat says just "Size", which the first column already uses. */}
+                              {shape === "flat" ? copy.product.dimensions : shapeSizeLabel(shape, language)}
+                            </th>
                             {setHasWeight ? (
                               <th scope='col' className='py-1 text-right font-normal'>{copy.product.weightLabel}</th>
                             ) : null}
@@ -1180,7 +1197,11 @@ export function ProductDetailPage({
                         </thead>
                         <tbody>
                           {product.setContents.pieces.map((piece, index) => {
-                            const sizes = setPieceDetails({ ...piece, weightKg: undefined }, language);
+                            const sizes = formatShapeSize(
+                              shape,
+                              { w: piece.widthCm, h: piece.heightCm, d: piece.depthCm },
+                              language,
+                            );
                             const weight = setPieceDetails(
                               { ...piece, widthCm: undefined, heightCm: undefined, depthCm: undefined },
                               language,
@@ -1206,12 +1227,6 @@ export function ProductDetailPage({
                         </p>
                       ) : null}
                     </dd>
-                  </div>
-                ) : null}
-                {product.gsm ? (
-                  <div className='flex justify-between gap-4'>
-                    <dt>{copy.product.fabricWeight}</dt>
-                    <dd className='text-ink'>{product.gsm} g/m²</dd>
                   </div>
                 ) : null}
                 {selected?.weight || product.weight ? (

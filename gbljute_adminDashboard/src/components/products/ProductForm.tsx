@@ -103,7 +103,7 @@ type ProductTab = 'basics' | 'pricing' | 'images' | 'variants' | 'customization'
 
 /** Which tab each top-level form field lives on, so a failed save can open the right tab. */
 const TAB_FIELDS: Record<ProductTab, readonly string[]> = {
-  basics: ['titleEn', 'descriptionEn', 'manufacturerEn', 'materialsEn', 'gsm', 'specificationsEn', 'categoryId', 'subCategoryId', 'secondaryCategoryIds'],
+  basics: ['titleEn', 'descriptionEn', 'manufacturerEn', 'materialsEn', 'gsm', 'shape', 'specificationsEn', 'categoryId', 'subCategoryId', 'secondaryCategoryIds'],
   pricing: ['autoItemCode', 'itemCode', 'sku', 'slug', 'price', 'discountPrice', 'stock', 'lifecycle', 'isFeatured', 'isB2B', 'isB2C', 'productMeasure', 'productWeightGr', 'productWidthCm', 'productHeightCm', 'productDepthCm'],
   images: ['images'],
   variants: ['variants'],
@@ -452,6 +452,22 @@ export function ProductForm({
             >
               <FormInput type='number' min='0' max='5000' step='1' placeholder='e.g. 170' className='sm:max-w-[12rem]'
                 {...register('gsm')} />
+            </FormField>
+            <FormField
+              label='Shape (how the size is shown)'
+              tooltip='Round: Ø × H (put the diameter in Width). Box: L × W × H. Bag: W × H × gusset, with the fabric weight. Flat: rugs, mats, placemats. Auto uses the category: bags → Bag, rugs and mats → Flat, trays → Box, other seagrass → Round, everything else → Box.'
+              error={errors.shape?.message}
+            >
+              <Controller name='shape' control={control} render={({ field }) => (
+                <HeadlessSelect aria-label='Shape' value={field.value} onChange={field.onChange}
+                  options={[
+                    { value: '', label: 'Auto (from category)' },
+                    { value: 'round', label: 'Round: Ø × H' },
+                    { value: 'box', label: 'Box: L × W × H' },
+                    { value: 'bag', label: 'Bag: W × H × gusset' },
+                    { value: 'flat', label: 'Flat: rug, mat' },
+                  ]} />
+              )} />
             </FormField>
           </div>
         </section>

@@ -123,3 +123,13 @@ test('GSM column sets the fabric weight; empty leaves it out', () => {
   assert.throws(() => buildImportProduct(one({ name: 'Bag', price: '2', gsm: '170gr', photos: 'https://x.test/a.jpg' }), CAT), /GSM is not a number/);
   assert.throws(() => buildImportProduct(one({ name: 'Bag', price: '2', gsm: '9000', photos: 'https://x.test/a.jpg' }), CAT), /too large/);
 });
+
+test('Shape column accepts round, box, bag or flat; empty uses the category default', () => {
+  const bucket = buildImportProduct(one({ name: 'Seagrass bucket', price: '2', shape: 'Round', photos: 'https://x.test/a.jpg' }), CAT);
+  assert.equal(bucket.shape, 'round');
+  assert.ok(createProductSchema.safeParse({ body: bucket }).success);
+  assert.equal(normalizeImportHeader('Shape'), 'shape');
+  const plain = buildImportProduct(one({ name: 'Seagrass tray', price: '2', photos: 'https://x.test/a.jpg' }), CAT);
+  assert.equal('shape' in plain, false);
+  assert.throws(() => buildImportProduct(one({ name: 'Bag', price: '2', shape: 'oval', photos: 'https://x.test/a.jpg' }), CAT), /round, box, bag or flat/);
+});

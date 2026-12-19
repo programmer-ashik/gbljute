@@ -24,6 +24,9 @@ import {
   type SupportedLocale,
 } from "../constants/locales.js";
 
+export const PRODUCT_SHAPES = ["round", "box", "bag", "flat"] as const;
+export type ProductShape = (typeof PRODUCT_SHAPES)[number];
+
 export type ProductSize = "S" | "M" | "L" | "XL" | "ONE";
 export type ProductUnitType = "piece" | "set" | "dozen";
 
@@ -224,6 +227,8 @@ export interface IProduct extends Document {
   manufacturer?: ILocalizedText;
   materials?: ILocalizedText;
   gsm?: number;
+  /** How the size is shown: round (Ø × H), box (L × W × H), bag (W × H × gusset), flat (W × L). Empty = from the category. */
+  shape?: ProductShape | null;
   leadTimeDays?: number;
   packagingNotes?: ILocalizedText;
   careInstructions?: ILocalizedText;
@@ -705,6 +710,7 @@ const productSchema = new Schema<IProduct>(
     manufacturer: { type: localizedTextSchema },
     materials: { type: localizedTextSchema },
     gsm: { type: Number, min: 0 },
+    shape: { type: String, enum: [...PRODUCT_SHAPES, null], default: undefined },
     leadTimeDays: { type: Number, min: 0 },
     packagingNotes: { type: localizedTextSchema },
     careInstructions: { type: localizedTextSchema },

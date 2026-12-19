@@ -115,6 +115,8 @@ export interface ProductSeo {
 
 export type ProductRef = string | { _id: string; name?: string; slug?: string };
 
+export type ProductShape = 'round' | 'box' | 'bag' | 'flat';
+
 export interface Product {
   _id: string;
   translationPending?: boolean;
@@ -146,6 +148,8 @@ export interface Product {
   hsCode?: string;
   /** Fabric weight in g/m² (jute and cotton fabrics); empty for seagrass, rugs etc. */
   gsm?: number;
+  /** round, box, bag or flat; empty/null = from the category. */
+  shape?: ProductShape | null;
   countryOfOrigin?: string;
   category: ProductRef;
   lifecycle?: "draft" | "published" | "archived";
@@ -238,6 +242,8 @@ export interface CreateProductRequest {
   hsCode?: string;
   /** Fabric weight in g/m² (jute and cotton fabrics); empty for seagrass, rugs etc. */
   gsm?: number;
+  /** round, box, bag or flat; empty/null = from the category. */
+  shape?: ProductShape | null;
   countryOfOrigin?: string;
   category: string;
   subcategory?: string | null;

@@ -277,6 +277,8 @@ const productBodyObject = z.object({
   manufacturer: optionalLocalizedTextSchema.optional(),
   materials: optionalLocalizedTextSchema.optional(),
   gsm: z.number().min(0).max(5000).optional(),
+  /** null = work it out from the category. */
+  shape: z.enum(["round", "box", "bag", "flat"]).nullable().optional(),
   leadTimeDays: z.number().int().min(0).max(365).optional(),
   packagingNotes: optionalLocalizedTextSchema.optional(),
   careInstructions: optionalLocalizedTextSchema.optional(),

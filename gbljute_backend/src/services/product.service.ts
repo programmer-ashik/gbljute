@@ -952,6 +952,7 @@ export class ProductService {
       manufacturer,
       materials,
       gsm: data.gsm,
+      ...(data.shape ? { shape: data.shape } : {}),
       leadTimeDays: data.leadTimeDays,
       packagingNotes: data.packagingNotes
         ? await expandFromEnglish(data.packagingNotes)
@@ -1196,6 +1197,9 @@ export class ProductService {
 
     if (data.gsm !== undefined) {
       patch.gsm = data.gsm;
+    }
+    if (data.shape !== undefined) {
+      patch.shape = data.shape;
     }
     if (data.leadTimeDays !== undefined) {
       patch.leadTimeDays = data.leadTimeDays;

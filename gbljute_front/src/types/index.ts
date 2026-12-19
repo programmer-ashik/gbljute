@@ -180,6 +180,8 @@ export interface ProductDiscount {
   endDate?: string;
 }
 
+export type ProductShape = 'round' | 'box' | 'bag' | 'flat';
+
 export type ProductRef =
   | string
   | {
@@ -204,6 +206,8 @@ export interface Product {
   setContents?: SetContents | null;
   /** Fabric weight in g/m², when the admin has set one. */
   gsm?: number;
+  /** How the size is shown; empty = from the category (see utils/productShape). */
+  shape?: ProductShape | null;
   cbmPerUnit?: number;
   dimensions?: string;
   widthCm?: number;

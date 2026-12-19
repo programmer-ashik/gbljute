@@ -18,6 +18,7 @@ export const IMPORT_TEMPLATE_COLUMNS: TemplateColumn[] = [
   { header: 'Subcategory', key: 'subcategory', width: 22, help: 'Optional. Must sit under the category. Name or slug.' },
   { header: 'Materials', key: 'materials', width: 22, help: 'English, e.g. 100% natural seagrass.' },
   { header: 'GSM (g/m²)', key: 'gsm', width: 10, help: 'Fabric weight, e.g. 170. Only for fabric products such as jute or cotton bags. Leave empty for seagrass, rugs and other products.' },
+  { header: 'Shape', key: 'shape', width: 9, help: 'How the size is shown: round (Ø × H; put the diameter in Width), box (L × W × H), bag (W × H × gusset) or flat (rugs, mats). Empty = from the category.' },
   { header: 'Specifications', key: 'specifications', width: 30, help: 'English, free text.' },
   { header: 'Price (EUR)*', key: 'price', width: 12, required: true, help: 'FOB price per unit, or per set for sets. 12.5 or 12,5.' },
   { header: 'MOQ', key: 'moq', width: 8, help: 'Minimum order, in units (or sets).' },

@@ -183,6 +183,8 @@ export const productFormSchema = z
     hsCode: z.string().max(12).optional(),
     /** 0 = no fabric weight (the website then shows none). */
     gsm: z.coerce.number().min(0, 'GSM cannot be negative').max(5000, 'GSM looks too large'),
+    /** '' = shape from the category. */
+    shape: z.enum(['', 'round', 'box', 'bag', 'flat']),
     countryOfOrigin: z.string().max(80).optional(),
     volumeTiers: z.array(volumeTierRowSchema).min(1),
     customizationSides: z.array(customizationSideRowSchema).min(1),
@@ -354,6 +356,7 @@ export const defaultProductFormValues: ProductFormValues = {
   minimumOrderQty: 1,
   hsCode: '',
   gsm: 0,
+  shape: '',
   countryOfOrigin: 'Bangladesh',
   volumeTiers: defaultVolumeTiers,
   customizationSides: defaultCustomizationSides,
@@ -476,6 +479,7 @@ export function productToFormValues(product: Product): ProductFormValues {
     minimumOrderQty: product.minimumOrderQty ?? product.customization?.moq ?? 1,
     hsCode: product.hsCode ?? '',
     gsm: product.gsm ?? 0,
+    shape: product.shape ?? '',
     countryOfOrigin: product.countryOfOrigin ?? 'Bangladesh',
     volumeTiers: product.volumeTiers?.length
       ? product.volumeTiers.map((tier) => ({
@@ -594,6 +598,8 @@ export function formValuesToPayload(
     hsCode: values.hsCode?.trim() || undefined,
     // Always sent, so clearing the field removes a GSM saved earlier.
     gsm: values.gsm > 0 ? values.gsm : 0,
+    // null clears a saved shape, so the category default applies again.
+    shape: values.shape || null,
     countryOfOrigin: values.countryOfOrigin?.trim() || undefined,
     category: values.categoryId,
     secondaryCategoryIds: values.secondaryCategoryIds ?? [],

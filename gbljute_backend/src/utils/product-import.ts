@@ -11,7 +11,7 @@ export type ImportRowValues = Record<string, string>;
 
 /** Column keys, as produced by normalizeImportHeader from the template's headers. */
 export const IMPORT_COLUMNS = [
-  "group", "name", "description", "category", "subcategory", "materials", "gsm", "specifications",
+  "group", "name", "description", "category", "subcategory", "materials", "gsm", "shape", "specifications",
   "price", "moq", "unittype", "setpieces", "nestedset", "unitspercarton", "cartonl", "cartonw", "cartonh", "cbmpercarton",
   "hscode", "countryoforigin", "customizable", "volumediscounts",
   "sku", "colour", "colourhex", "sizecode", "width", "height", "depth", "weight", "variantprice", "stock", "photos",
@@ -185,6 +185,9 @@ export function buildImportProduct(group: ImportGroup, categories: CategoryIds) 
   const volumeDiscounts = importYesNo(pick(group, "volumediscounts"), "Volume discounts");
   const hsCode = pick(group, "hscode");
   const gsm = positive(pick(group, "gsm"), "GSM");
+  const shapeRaw = pick(group, "shape").toLowerCase();
+  const shape = shapeRaw ? (["round", "box", "bag", "flat"].includes(shapeRaw) ? shapeRaw as "round" | "box" | "bag" | "flat" : null) : undefined;
+  if (shape === null) throw new ImportRowError("Shape must be round, box, bag or flat, or empty to use the category default");
   if (gsm && gsm > 5000) throw new ImportRowError("GSM looks too large (more than 5000 g/m²)");
   if (hsCode && (hsCode.length < 4 || hsCode.length > 12)) throw new ImportRowError("HS code must be 4 to 12 characters");
 
@@ -236,6 +239,7 @@ export function buildImportProduct(group: ImportGroup, categories: CategoryIds) 
     }),
     ...(pick(group, "materials") ? { materials: { en: pick(group, "materials") } } : {}),
     ...(gsm ? { gsm } : {}),
+    ...(shape ? { shape } : {}),
     ...(pick(group, "specifications") ? { specifications: { en: pick(group, "specifications") } } : {}),
     ...(unitType ? { unitType } : {}),
     ...(setContents ? { setContents } : {}),
