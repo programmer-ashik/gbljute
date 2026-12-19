@@ -997,6 +997,8 @@ export default function BookReader({
       .join(" × ");
   const itemDetails = ({ product, variant, variants }: BookItem) => {
     const grouped = Boolean(variants?.length);
+    // A set lists its pieces (L, M, S) with their own sizes instead of one size.
+    const setPieces = product.setPieces?.length ? product.setPieces : [];
     const imageSources = [
       ...(variant?.images || []),
       variant?.image,
@@ -1017,7 +1019,11 @@ export default function BookReader({
         !grouped && variant?.sku
           ? "/catalogue/variants/" + encodeURIComponent(variant.sku)
           : "/products/" + encodeURIComponent(product.id),
-      dimensions: grouped ? "" : variantDimensions(variant),
+      dimensions: grouped || setPieces.length ? "" : variantDimensions(variant),
+      setPieces,
+      setLine: setPieces.length && product.setShort
+        ? `${product.setShort} · ${text("perSet")}`
+        : "",
       material: [
         product.materials,
         ...(grouped ? [] : [variant?.size, variant?.color]),
@@ -1026,10 +1032,43 @@ export default function BookReader({
         .join(" · "),
     };
   };
+  type SetPieceRow = NonNullable<CatalogueProduct["setPieces"]>[number];
+  const pieceSize = (piece: SetPieceRow) =>
+    [piece.widthCm, piece.heightCm, piece.depthCm]
+      .filter((value) => value != null)
+      .join(" × ");
+  const renderSetPieces = (pieces: SetPieceRow[]) => {
+    const hasWeight = pieces.some((piece) => piece.weightKg);
+    return (
+      <table className='mt-1.5 w-full table-fixed border-collapse text-left text-[9px] normal-case leading-tight sm:text-[10px]'>
+        <thead>
+          <tr className='border-b border-[#6e563b]/50 uppercase tracking-wider'>
+            <th className='w-[30%] py-1 pr-1 font-semibold'>{text("size")}</th>
+            <th className='py-1 pr-1 font-semibold'>{text("dimensions")} (cm)</th>
+            {hasWeight && (
+              <th className='w-[24%] py-1 text-right font-semibold'>{text("weight")}</th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {pieces.map((piece, index) => (
+            <tr key={index} className='border-b border-[#6e563b]/25 align-top'>
+              <td className='break-words py-1 pr-1'>{piece.size}</td>
+              <td className='break-words py-1 pr-1 tabular-nums'>{pieceSize(piece) || "—"}</td>
+              {hasWeight && (
+                <td className='py-1 text-right tabular-nums'>{piece.weightKg ?? "—"}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
   const renderVariantTable = (item: BookItem, maxRows: number) => {
     const list = item.variants || [];
     const shown = list.slice(0, maxRows);
     const hasPrice = shown.some((entry) => staffPrices[entry.sku]);
+    const showCm = !item.product.setPieces?.length;
     return (
       <div className='mt-1.5 min-w-0'>
         <div className='mb-0.5 text-[9px] tracking-widest'>
@@ -1040,7 +1079,7 @@ export default function BookReader({
             <tr className='border-b border-[#6e563b]/50 uppercase tracking-wider'>
               <th className='w-[34%] py-1 pr-1 font-semibold'>{text("sku")}</th>
               <th className='py-1 pr-1 font-semibold'>{text("variant")}</th>
-              <th className='w-[26%] py-1 pr-1 font-semibold'>cm</th>
+              {showCm && <th className='w-[26%] py-1 pr-1 font-semibold'>cm</th>}
               {hasPrice && (
                 <th className='w-[22%] py-1 text-right font-semibold'>EUR</th>
               )}
@@ -1067,9 +1106,11 @@ export default function BookReader({
                       entry.title ||
                       "—"}
                   </td>
-                  <td className='break-words py-1 pr-1'>
-                    {variantDimensions(entry) || "—"}
-                  </td>
+                  {showCm && (
+                    <td className='break-words py-1 pr-1'>
+                      {variantDimensions(entry) || "—"}
+                    </td>
+                  )}
                   {hasPrice && (
                     <td className='py-1 text-right tabular-nums'>
                       {entryPrice ? formatPrice(entryPrice.price) : "—"}
@@ -1171,6 +1212,12 @@ export default function BookReader({
               <dd className='min-w-0 break-words'>{dimensions} cm</dd>
             </div>
           )}
+          {details.setLine && (
+            <div className='grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] gap-2 border-b border-[#6e563b]/40 py-1.5'>
+              <dt className='min-w-0 break-words'>{text("set")}</dt>
+              <dd className='min-w-0 break-words normal-case'>{details.setLine}</dd>
+            </div>
+          )}
           {details.material && (
             <div className='grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] gap-2 border-b border-[#6e563b]/40 py-1.5'>
               <dt className='min-w-0 break-words'>{text("material")}</dt>
@@ -1186,7 +1233,8 @@ export default function BookReader({
             </div>
           )}
         </dl>
-        {details.grouped && renderVariantTable(item, 6)}
+        {details.setPieces.length > 0 && renderSetPieces(details.setPieces)}
+        {details.grouped && renderVariantTable(item, details.setPieces.length ? 4 : 6)}
         {canAddToQuote && (
           <div className='flex shrink-0 justify-end pt-2'>
             {renderQuoteButton(item)}
@@ -1241,6 +1289,16 @@ export default function BookReader({
           )}
           {details.dimensions && (
             <div className='mt-0.5'>{details.dimensions} cm</div>
+          )}
+          {details.setLine && (
+            <div className='mt-0.5 normal-case'>
+              <div className='line-clamp-1'>{details.setLine}</div>
+              <div className='line-clamp-2 tabular-nums'>
+                {details.setPieces
+                  .map((piece) => [piece.size, pieceSize(piece) && `${pieceSize(piece)} cm`].filter(Boolean).join(" "))
+                  .join(" · ")}
+              </div>
+            </div>
           )}
           {details.material && (row || !details.grouped) && (
             <div className='mt-0.5 line-clamp-1'>{details.material}</div>

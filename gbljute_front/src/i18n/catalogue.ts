@@ -141,6 +141,20 @@ const copy = {
     de: 'Details ansehen',
     ar: 'عرض التفاصيل',
   },
+  set: {
+    en: 'Set',
+    es: 'Juego',
+    nl: 'Set',
+    de: 'Set',
+    ar: 'طقم',
+  },
+  perSet: {
+    en: 'price per set',
+    es: 'precio por juego',
+    nl: 'prijs per set',
+    de: 'Preis pro Set',
+    ar: 'السعر لكل طقم',
+  },
   size: {
     en: 'Size',
     es: 'Tamaño',

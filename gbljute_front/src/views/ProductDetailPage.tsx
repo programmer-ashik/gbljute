@@ -289,6 +289,7 @@ export function ProductDetailPage({
 
   const customizationSides = product.customization?.sides ?? [];
   const setCount = setPieceCount(product);
+  const setHasWeight = Boolean(product.setContents?.pieces?.some((piece) => piece.weightKg));
   const canCustomize = productIsCustomizable(product);
   const showCustomizer =
     customized && canCustomize && (!usesModules || modules.includes("print") || modules.includes("template"));
@@ -658,6 +659,9 @@ export function ProductDetailPage({
           {setCount > 0 ? (
             <p className='mt-6 inline-flex items-center rounded-full border border-line px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-ink'>
               {copy.product.setOf.replace("{n}", String(setCount))}
+              <span className='ml-2 font-normal normal-case tracking-normal text-ink-muted'>
+                · {copy.product.setPerSet}
+              </span>
             </p>
           ) : null}
 
@@ -1256,18 +1260,39 @@ export function ProductDetailPage({
                   <div className='border-y border-line py-2'>
                     <dt>{copy.product.setContents}</dt>
                     <dd className='mt-1 text-ink'>
-                      <ul className='space-y-1'>
-                        {product.setContents.pieces.map((piece, index) => (
-                          <li key={index} className='flex justify-between gap-4'>
-                            <span>
-                              {piece.quantity} × {setPieceName(piece, language)}
-                            </span>
-                            <span className='text-right text-ink-muted'>
-                              {setPieceDetails(piece, language)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      {/* One row per piece, the same columns as the catalogue PDF. */}
+                      <table className='w-full border-collapse text-left text-sm'>
+                        <thead>
+                          <tr className='border-b border-line text-xs text-ink-muted'>
+                            <th scope='col' className='py-1 pr-3 font-normal'>{copy.product.size}</th>
+                            <th scope='col' className='py-1 pr-3 font-normal'>{copy.product.dimensions}</th>
+                            {setHasWeight ? (
+                              <th scope='col' className='py-1 text-right font-normal'>{copy.product.weightLabel}</th>
+                            ) : null}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {product.setContents.pieces.map((piece, index) => {
+                            const sizes = setPieceDetails({ ...piece, weightKg: undefined }, language);
+                            const weight = setPieceDetails(
+                              { ...piece, widthCm: undefined, heightCm: undefined, depthCm: undefined },
+                              language,
+                            );
+                            return (
+                              <tr key={index} className='border-b border-line/60 last:border-0'>
+                                <td className='py-1 pr-3'>
+                                  {setPieceName(piece, language)}
+                                  {piece.quantity > 1 ? ` × ${piece.quantity}` : ""}
+                                </td>
+                                <td className='py-1 pr-3 tabular-nums'>{sizes || "—"}</td>
+                                {setHasWeight ? (
+                                  <td className='py-1 text-right tabular-nums'>{weight || "—"}</td>
+                                ) : null}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                       {product.setContents.nested ? (
                         <p className='mt-1 text-xs text-ink-muted'>
                           {copy.product.setNested}

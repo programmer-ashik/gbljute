@@ -5,6 +5,9 @@ export type CatalogueProduct = {
   id: string; name: string; itemCode?: string; category?: string; image?: string; moq?: number;
   materials?: string; hsCode?: string; leadTimeDays?: number; description?: string; specifications?: string; packaging?: string; care?: string; gsm?: number; origin?: string; customizable?: boolean; featured?: boolean; images?: string[]; family?: string; bookCategory?: string;
   siblingVariants?: {sku:string;color?:string;size?:string}[];
+  /** Sets only: "Set of 3, nested" and one row per piece (L, M, S or the admin's name). */
+  unitType?: string; setShort?: string;
+  setPieces?: { size: string; widthCm?: number; heightCm?: number; depthCm?: number; weightKg?: number }[];
   variants: { sku: string; title?: string; image?: string; images?: string[]; stockStatus?: 'in_stock' | 'inquire'; weightKg?: number; specifications?: string; color?: string; size?: string; widthCm?: number; heightCm?: number;
     depthCm?: number; attributes: Record<string, string> }[];
 };
