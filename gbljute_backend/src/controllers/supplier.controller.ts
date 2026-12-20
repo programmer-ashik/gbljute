@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import { supplierService } from "../services/supplier.service.js";
 import { priceRequestService } from "../services/price-request.service.js";
+import { priceRequestReplyService as replies } from "../services/price-request-reply.service.js";
 import type { PriceRequestStatus } from "../models/price-request.model.js";
 import { param } from "../utils/params.js";
 
@@ -40,6 +41,26 @@ export class SupplierController {
     res.setHeader("Cache-Control", "no-store");
     res.status(200).send(buffer);
   });
+  listReplies = asyncHandler(async (req: Request, res: Response) => ok(res, await replies.list(param(req, "id"))));
+  previewReply = asyncHandler(async (req: Request, res: Response) =>
+    ok(res, await replies.preview(param(req, "id"), req.body.supplier, req.file!.buffer)));
+  uploadReply = asyncHandler(async (req: Request, res: Response) =>
+    ok(res, await replies.saveExcel(param(req, "id"), req.body.supplier, req.file!.buffer, req.file!.originalname, req.user?.id), 201));
+  manualReply = asyncHandler(async (req: Request, res: Response) =>
+    ok(res, await replies.saveManual(param(req, "id"), req.body.supplierId, req.body.lines, req.user?.id), 201));
+  removeReply = asyncHandler(async (req: Request, res: Response) => ok(res, await replies.remove(param(req, "id"), param(req, "replyId"))));
+  replyFile = asyncHandler(async (req: Request, res: Response) => {
+    const { buffer, fileName } = await replies.file(param(req, "id"), param(req, "replyId"));
+    const safe = fileName.replace(/[^\w.\- ]/g, "_");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${safe}"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).send(buffer);
+  });
+  saveChoices = asyncHandler(async (req: Request, res: Response) =>
+    ok(res, await replies.saveChoices(param(req, "id"), req.body.choices, req.user?.id)));
+  productCosts = asyncHandler(async (req: Request, res: Response) =>
+    ok(res, await replies.costsForProduct(String(req.query.product))));
 }
 
 export const supplierController = new SupplierController();

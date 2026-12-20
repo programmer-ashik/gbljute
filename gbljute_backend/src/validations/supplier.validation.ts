@@ -71,3 +71,39 @@ export const priceRequestExcelSchema = z.object({
   params: z.object({ id: idSchema }),
   query: z.object({ supplier: idSchema }),
 });
+
+const money = z.number().min(0).max(1_000_000);
+const whole = z.number().int().min(0).max(100_000_000);
+const replyLineBody = z.object({
+  lineId: idSchema,
+  prices: z.array(z.object({ qty: z.number().int().min(1).max(10_000_000), price: z.number().positive().max(1_000_000) })).max(10),
+  moq: whole.optional(),
+  leadTimeDays: z.number().int().min(0).max(3650).optional(),
+  samplePrice: money.optional(),
+  sampleDays: z.number().int().min(0).max(3650).optional(),
+  pcsPerCarton: z.number().int().min(1).max(100_000).optional(),
+  cartonLengthCm: z.number().positive().max(1000).optional(),
+  cartonWidthCm: z.number().positive().max(1000).optional(),
+  cartonHeightCm: z.number().positive().max(1000).optional(),
+  cartonGrossKg: z.number().min(0).max(5000).optional(),
+  monthlyCapacity: whole.optional(),
+  validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  remarks: z.string().trim().max(1000).optional(),
+});
+
+export const replyUploadSchema = z.object({
+  params: z.object({ id: idSchema }),
+  body: z.object({ supplier: idSchema }),
+});
+export const manualReplySchema = z.object({
+  params: z.object({ id: idSchema }),
+  body: z.object({ supplierId: idSchema, lines: z.array(replyLineBody).min(1).max(300) }),
+});
+export const replyIdSchema = z.object({ params: z.object({ id: idSchema, replyId: idSchema }) });
+export const saveChoicesSchema = z.object({
+  params: z.object({ id: idSchema }),
+  body: z.object({
+    choices: z.array(z.object({ lineId: idSchema, supplierId: idSchema, useCarton: z.boolean().optional() })).min(1).max(300),
+  }),
+});
+export const productCostsSchema = z.object({ query: z.object({ product: idSchema }) });

@@ -44,7 +44,7 @@ import settingsRoutes from "./routes/settings.routes.js";
 import importRoutes from "./routes/import.routes.js";
 import staffRoleRoutes from "./routes/staff-role.routes.js";
 import portRoutes from "./routes/port.routes.js";
-import { priceRequestRoutes, supplierRoutes } from "./routes/supplier.routes.js";
+import { priceRequestRoutes, purchaseCostRoutes, supplierRoutes } from "./routes/supplier.routes.js";
 import { quotationService } from "./services/quotation.service.js";
 
 const app = express();
@@ -102,6 +102,7 @@ app.use("/api/v1/staff-roles", staffRoleRoutes);
 app.use("/api/v1/ports", portRoutes);
 app.use("/api/v1/suppliers", supplierRoutes);
 app.use("/api/v1/price-requests", priceRequestRoutes);
+app.use("/api/v1/purchase-costs", purchaseCostRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

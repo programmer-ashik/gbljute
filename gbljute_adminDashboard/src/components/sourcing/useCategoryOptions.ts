@@ -2,14 +2,17 @@ import { useMemo } from 'react';
 import { useGetAllCategoriesQuery } from '@/services/api';
 import { buildCategoryTree, flattenTree } from '@/components/categories/categoryTree';
 
-/** Categories as indented options ("— Storage baskets"), in tree order. */
-export function useCategoryOptions() {
+/** Active categories as a tree (for CategoryCascadeSelect) and as flat options in tree order. */
+export function useCategoryTree() {
   const { data } = useGetAllCategoriesQuery({ page: 1, limit: 100, includeInactive: false });
   return useMemo(() => {
     const tree = buildCategoryTree((data?.data.data ?? []).map((item) => ({ ...item, _id: String(item._id) })));
-    return flattenTree(tree).map((item) => ({
-      value: String(item._id),
-      label: `${item.depth > 0 ? '— '.repeat(item.depth) : ''}${item.name}`,
-    }));
+    const options = flattenTree(tree).map((item) => ({ value: String(item._id), label: item.name, depth: item.depth }));
+    return { tree, options };
   }, [data]);
+}
+
+/** Flat options; the dropdown indents sub levels by `depth`, no dashes in the names. */
+export function useCategoryOptions() {
+  return useCategoryTree().options;
 }

@@ -11,6 +11,7 @@ import { getErrorMessage } from "@/utils";
 import { FormField } from "@/components/forms/FormField";
 import { FormInput, FormTextarea } from "@/components/forms/FormInput";
 import { HeadlessSelect, HeadlessMultiSelect } from "@/components/ui/HeadlessSelect";
+import { CategoryCascadeSelect } from "@/components/categories/CategoryCascadeSelect";
 import {
   defaultCustomizationSides,
   defaultProductFormValues,
@@ -238,10 +239,8 @@ export function ProductForm({
       ? ((boxLength * boxWidth * boxHeight) / 1_000_000).toFixed(6)
       : "0";
 
-  const subcategories = useMemo(() => {
-    const selected = findNested(parents, categoryId);
-    return flattenDescendants(selected?.children ?? []);
-  }, [parents, categoryId]);
+  const subcategoryTree = useMemo(() => findNested(parents, categoryId)?.children ?? [], [parents, categoryId]);
+  const subcategories = useMemo(() => flattenDescendants(subcategoryTree), [subcategoryTree]);
 
   useEffect(() => {
     const next = suggestedSlug(titleEn, variants.find((variant) => variant.isPrimary) ?? variants[0]);
@@ -512,24 +511,18 @@ export function ProductForm({
                 name='subCategoryId'
                 control={control}
                 render={({ field }) => (
-                  <HeadlessSelect
-                    aria-label='Subcategory'
+                  <CategoryCascadeSelect
+                    compact
+                    className='grid gap-2'
+                    itemClassName='min-w-0'
+                    levelLabels={['Subcategory', 'Child category', 'Level 4']}
+                    nodes={subcategoryTree}
                     value={field.value ?? ""}
                     onChange={field.onChange}
                     disabled={!categoryId || loadingSubs}
                     error={Boolean(errors.subCategoryId)}
-                    options={[
-                      {
-                        value: "",
-                        label: loadingSubs ? "Loading..." : "No subcategory",
-                      },
-                      ...subcategories.map((category) => ({
-                        value: category._id,
-                        label: `${'— '.repeat(Math.max(0, category.depth - 1))}${category.name}`,
-                        description:
-                          category.depth > 1 ? 'Child category' : 'Subcategory',
-                      })),
-                    ]}
+                    noneLabel={loadingSubs ? "Loading..." : "No subcategory"}
+                    anyChildLabel={(parent) => `${parent.name} (no child category)`}
                   />
                 )}
               />
@@ -553,7 +546,7 @@ export function ProductForm({
                   error={Boolean(errors.secondaryCategoryIds)}
                   options={flattenDescendants(parents)
                     .filter(node => node.isActive && !node.deletedAt && node._id !== categoryId && node._id !== subCategoryId)
-                    .map(node => ({ value: node._id, label: node.name }))}
+                    .map(node => ({ value: node._id, label: node.name, depth: node.depth - 1 }))}
                 />
               )}
             />

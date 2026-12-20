@@ -6,7 +6,9 @@ import type { Category, CreateCategoryRequest } from '@/types';
 import { slugify } from '@/utils';
 import { FormField } from '@/components/forms/FormField';
 import { FormInput, FormTextarea } from '@/components/forms/FormInput';
-import { AnimatedSelect } from '@/components/ui/AnimatedSelect';
+import { CategoryCascadeSelect } from './CategoryCascadeSelect';
+import { buildCategoryTree } from './categoryTree';
+import { HeadlessSelect } from '@/components/ui/HeadlessSelect';
 import { TabPanel, Tabs } from '@/components/ui/Tabs';
 import { useUploadCategoryImagesMutation } from '@/services/api/endpoints/uploadApi';
 import { toast } from 'react-toastify';
@@ -122,25 +124,7 @@ export function CategoryForm({
     return true;
   });
 
-  const parentSelectOptions = [
-    {
-      value: '',
-      label: 'None — create as main category',
-      description: 'Top-level category. You can add children later.',
-    },
-    ...parents.map((category) => {
-      const depth = category.depth ?? 0;
-      const prefix = depth > 0 ? `${'— '.repeat(depth)}` : '';
-      return {
-        value: category._id,
-        label: `${prefix}${category.name}`,
-        description:
-          depth === 0
-            ? 'Main category — the new item becomes its subcategory'
-            : `Subcategory (level ${depth + 1}) — the new item becomes a nested child`,
-      };
-    }),
-  ];
+  const parentTree = buildCategoryTree(parents);
 
   const tabErrors = {
     details: Boolean(errors.nameEn || errors.descriptionEn || errors.parentCategory || errors.slug || errors.sortOrder),
@@ -209,11 +193,12 @@ export function CategoryForm({
           name="parentCategory"
           control={control}
           render={({ field }) => (
-            <AnimatedSelect
+            <CategoryCascadeSelect
+              nodes={parentTree}
               value={field.value ?? ''}
               onChange={field.onChange}
-              options={parentSelectOptions}
-              placeholder="None — main category"
+              noneLabel="None: create as a main category"
+              anyChildLabel={(parent) => `Directly under ${parent.name}`}
             />
           )}
         />
@@ -266,7 +251,12 @@ export function CategoryForm({
           <legend>Attribute {i + 1}</legend>
           <label>Key <FormInput {...register(`attributes.${i}.key`)} /></label>
           <label>Label <FormInput {...register(`attributes.${i}.label`)} /></label>
-          <label>Type <select {...register(`attributes.${i}.type`)}><option value="text">Text</option><option value="number">Number</option><option value="select">Choice</option></select></label>
+          <div className="space-y-1"><span aria-hidden="true">Type</span>
+            <Controller name={`attributes.${i}.type`} control={control} render={({ field }) => (
+              <HeadlessSelect aria-label={`Attribute ${i + 1} type`} value={field.value ?? 'text'} onChange={field.onChange}
+                options={[{ value: 'text', label: 'Text' }, { value: 'number', label: 'Number' }, { value: 'select', label: 'Choice' }]} />
+            )} />
+          </div>
           {watch(`attributes.${i}.type`) === 'select' && <label>Choices, separated by commas <FormInput {...register(`attributes.${i}.optionsText`)} /></label>}
           <label><input type="checkbox" {...register(`attributes.${i}.required`)} /> Required</label>
           <label><input type="checkbox" {...register(`attributes.${i}.buyerVisible`)} /> Buyer-visible</label>

@@ -9,6 +9,12 @@ import type {
   PriceRequestSummary,
   Supplier,
   SupplierInput,
+  PriceRequestReply,
+  ReplyPreview,
+  ManualReplyLine,
+  CostChoice,
+  SaveChoicesResult,
+  PurchaseCost,
 } from '@/types';
 
 export const sourcingApi = apiSlice.injectEndpoints({
@@ -62,6 +68,43 @@ export const sourcingApi = apiSlice.injectEndpoints({
       query: (id) => ({ url: `/price-requests/${id}`, method: 'DELETE' }),
       invalidatesTags: ['PriceRequests'],
     }),
+    getPriceRequestReplies: builder.query<ApiSuccessResponse<PriceRequestReply[]>, string>({
+      query: (id) => `/price-requests/${id}/replies`,
+      providesTags: (_result, _error, id) => [{ type: 'PriceRequestReplies', id }],
+    }),
+    previewPriceRequestReply: builder.mutation<ApiSuccessResponse<ReplyPreview>, { id: string; supplierId: string; file: File }>({
+      query: ({ id, supplierId, file }) => {
+        const body = new FormData();
+        body.append('supplier', supplierId);
+        body.append('file', file);
+        return { url: `/price-requests/${id}/replies/preview`, method: 'POST', body };
+      },
+    }),
+    uploadPriceRequestReply: builder.mutation<ApiSuccessResponse<PriceRequestReply>, { id: string; supplierId: string; file: File }>({
+      query: ({ id, supplierId, file }) => {
+        const body = new FormData();
+        body.append('supplier', supplierId);
+        body.append('file', file);
+        return { url: `/price-requests/${id}/replies`, method: 'POST', body };
+      },
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'PriceRequestReplies', id }, 'PriceRequests'],
+    }),
+    manualPriceRequestReply: builder.mutation<ApiSuccessResponse<PriceRequestReply>, { id: string; supplierId: string; lines: ManualReplyLine[] }>({
+      query: ({ id, supplierId, lines }) => ({ url: `/price-requests/${id}/replies/manual`, method: 'POST', body: { supplierId, lines } }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'PriceRequestReplies', id }, 'PriceRequests'],
+    }),
+    deletePriceRequestReply: builder.mutation<ApiSuccessResponse<unknown>, { id: string; replyId: string }>({
+      query: ({ id, replyId }) => ({ url: `/price-requests/${id}/replies/${replyId}`, method: 'DELETE' }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'PriceRequestReplies', id }],
+    }),
+    savePriceRequestChoices: builder.mutation<ApiSuccessResponse<SaveChoicesResult>, { id: string; choices: CostChoice[] }>({
+      query: ({ id, choices }) => ({ url: `/price-requests/${id}/choices`, method: 'POST', body: { choices } }),
+      invalidatesTags: (_result, _error, { id }) => ['PriceRequests', { type: 'PriceRequests', id }, 'PurchaseCosts'],
+    }),
+    getPurchaseCosts: builder.query<ApiSuccessResponse<PurchaseCost[]>, string>({
+      query: (product) => ({ url: '/purchase-costs', params: { product } }),
+      providesTags: ['PurchaseCosts'],
+    }),
   }),
 });
 
@@ -77,4 +120,11 @@ export const {
   useUpdatePriceRequestMutation,
   useSetPriceRequestStatusMutation,
   useDeletePriceRequestMutation,
+  useGetPriceRequestRepliesQuery,
+  usePreviewPriceRequestReplyMutation,
+  useUploadPriceRequestReplyMutation,
+  useManualPriceRequestReplyMutation,
+  useDeletePriceRequestReplyMutation,
+  useSavePriceRequestChoicesMutation,
+  useGetPurchaseCostsQuery,
 } = sourcingApi;

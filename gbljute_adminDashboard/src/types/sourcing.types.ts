@@ -45,6 +45,9 @@ export interface PriceRequestLine {
   printFinish?: string;
   packing?: string;
   note?: string;
+  chosenSupplier?: string;
+  chosenSupplierName?: string;
+  chosenAt?: string;
 }
 
 export interface PriceRequestSupplier {
@@ -102,4 +105,76 @@ export interface PriceRequestProductOption {
   photo?: string;
   sizeText?: string;
   variants: Array<{ sku: string; label: string; sizeText?: string; colour?: string }>;
+}
+
+/** A factory's answer for one line. Empty fields are left out. */
+export interface ReplyLineValues {
+  prices: Array<{ qty: number; price: number }>;
+  moq?: number;
+  leadTimeDays?: number;
+  samplePrice?: number;
+  sampleDays?: number;
+  pcsPerCarton?: number;
+  cartonLengthCm?: number;
+  cartonWidthCm?: number;
+  cartonHeightCm?: number;
+  cartonGrossKg?: number;
+  monthlyCapacity?: number;
+  validUntil?: string;
+  remarks?: string;
+}
+
+export interface PriceRequestReply {
+  _id: string;
+  request: string;
+  supplier: string;
+  supplierName: string;
+  round: number;
+  source: 'excel' | 'manual';
+  fileName?: string;
+  warnings: string[];
+  lines: Array<ReplyLineValues & { line: string }>;
+  createdAt: string;
+}
+
+export interface ReplyPreview {
+  lines: Array<ReplyLineValues & { lineId: string }>;
+  warnings: string[];
+  missing: number;
+  unknown: number;
+  total: number;
+}
+
+export interface ManualReplyLine extends Omit<ReplyLineValues, 'validUntil'> {
+  lineId: string;
+  validUntil?: string | null;
+}
+
+export interface CostChoice {
+  lineId: string;
+  supplierId: string;
+  useCarton?: boolean;
+}
+
+export interface SaveChoicesResult {
+  saved: number;
+  cartonsAdded: number;
+  notes: string[];
+}
+
+export interface PurchaseCost extends ReplyLineValues {
+  _id: string;
+  product: string;
+  sku?: string;
+  refCode: string;
+  name: string;
+  supplier: string;
+  supplierName: string;
+  request: string;
+  requestNumber: string;
+  round: number;
+  currency: 'USD';
+  incoterm: 'FOB';
+  portName: string;
+  createdAt: string;
 }

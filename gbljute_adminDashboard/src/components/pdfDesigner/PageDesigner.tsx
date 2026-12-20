@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import { API_BASE_URL, getAccessToken } from '@/utils';
 import { convertImageToWebp } from '@/components/media/convertImageToWebp';
 import { ImageGuideNote } from '@/components/media/ImageGuideNote';
+import { HeadlessSelect } from '@/components/ui/HeadlessSelect';
 import type {
   CanvasElement,
   CanvasField,
@@ -144,11 +145,10 @@ function Color({ label, value, onChange }: { label: string; value: string; onCha
   </label>;
 }
 function Pick<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return <label className="block text-xs text-slate-600">{label}
-    <select className={input} value={String(value)} onChange={e => onChange(options.find(([k]) => String(k) === e.target.value)![0])}>
-      {options.map(([k, text]) => <option key={String(k)} value={String(k)}>{text}</option>)}
-    </select>
-  </label>;
+  return <div className="block text-xs text-slate-600"><span aria-hidden="true">{label}</span>
+    <div className="mt-0.5"><HeadlessSelect aria-label={label} size="sm" value={String(value)} onChange={v => onChange(options.find(([k]) => String(k) === v)![0])}
+      options={options.map(([k, text]) => ({ value: String(k), label: text }))} /></div>
+  </div>;
 }
 function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />{label}</label>;
@@ -486,11 +486,9 @@ export function PageDesigner({ kind, page, design, data, language, onLanguage, o
       <button type="button" className="rounded border px-2 py-1 text-sm disabled:opacity-40" disabled={!future.length} onClick={redo} title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
       <label className="ml-2 flex items-center gap-1 text-sm"><input type="checkbox" checked={snapGrid} onChange={e => setSnapGrid(e.target.checked)} />Snap</label>
       <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={showGuides} onChange={e => setShowGuides(e.target.checked)} />Safe-print margin</label>
-      <label className="text-sm">Zoom <select className="rounded border px-1 py-1 text-sm" value={zoom} onChange={e => setZoom(Number(e.target.value))}>{[0.5, 0.6, 0.75, 0.9, 1, 1.25].map(z => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}</select></label>
-      <label className="text-sm">Language <select className="rounded border px-1 py-1 text-sm" value={language} onChange={e => onLanguage(e.target.value as DesignLanguage)}>{(['en', 'es', 'nl', 'de', 'ar'] as const).map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}</select></label>
-      <label className="text-sm">Starter layout <select className="rounded border px-1 py-1 text-sm" value="" onChange={e => { if (e.target.value) applyStarter(e.target.value as StarterKey); }}>
-        <option value="">Choose…</option>{STARTERS[kind].map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-      </select></label>
+      <div className="flex items-center gap-1 text-sm"><span aria-hidden="true">Zoom</span><HeadlessSelect aria-label="Zoom" size="sm" className="w-24" value={String(zoom)} onChange={v => setZoom(Number(v))} options={[0.5, 0.6, 0.75, 0.9, 1, 1.25].map(z => ({ value: String(z), label: `${Math.round(z * 100)}%` }))} /></div>
+      <div className="flex items-center gap-1 text-sm"><span aria-hidden="true">Language</span><HeadlessSelect aria-label="Language" size="sm" className="w-20" value={language} onChange={v => onLanguage(v as DesignLanguage)} options={(['en', 'es', 'nl', 'de', 'ar'] as const).map(l => ({ value: l, label: l.toUpperCase() }))} /></div>
+      <div className="flex items-center gap-1 text-sm"><span aria-hidden="true">Starter layout</span><HeadlessSelect aria-label="Starter layout" size="sm" className="w-44" placeholder="Choose…" value="" onChange={v => { if (v) applyStarter(v as StarterKey); }} options={STARTERS[kind].map(s => ({ value: s.key, label: s.label }))} /></div>
       <span className="ml-auto text-xs text-slate-500">Changes go into the template; press Save template after closing.</span>
       <button type="button" className="btn-primary" onClick={onClose}>Done</button>
     </div>

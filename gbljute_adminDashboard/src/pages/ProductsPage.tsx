@@ -1,6 +1,6 @@
 import { ProductExcelImport } from "@/components/products/ProductExcelImport";
 import { useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -29,7 +29,7 @@ import {
 import {
   ActionDropdown,
   Alert,
-  AnimatedSelect,
+  HeadlessSelect,
   Badge,
   Button,
   EmptyState,
@@ -44,9 +44,10 @@ import {
   useConfirm,
 } from '@/components/ui';
 import { FormField } from '@/components/forms/FormField';
-import { FormInput, FormSelect } from '@/components/forms/FormInput';
+import { FormInput } from '@/components/forms/FormInput';
 import { publicSiteUrl } from '@/config/navigation';
-import { buildCategoryTree, flattenTree } from '@/components/categories/categoryTree';
+import { buildCategoryTree } from '@/components/categories/categoryTree';
+import { CategoryCascadeSelect } from '@/components/categories/CategoryCascadeSelect';
 import { EditOnly, useReadOnly } from '@/components/auth/ReadOnly';
 
 const PAGE_SIZE = 8;
@@ -133,15 +134,6 @@ export function ProductsPage() {
         (categoryData?.data.data ?? []).map((item) => ({ ...item, _id: String(item._id) })),
       ),
     [categoryData],
-  );
-  const categoryOptions = useMemo(
-    () =>
-      flattenTree(categoryTree).map((item) => ({
-        value: String(item._id),
-        label: `${item.depth > 0 ? `${'— '.repeat(item.depth)}` : ''}${item.name}`,
-        description: item.depth === 0 ? 'Main category' : `Subcategory · level ${item.depth + 1}`,
-      })),
-    [categoryTree],
   );
 
   const query: ProductsQueryParams = {
@@ -315,17 +307,16 @@ export function ProductsPage() {
           className="pl-9"
         />
       </div>
-      <div className="w-full lg:w-56">
-        <AnimatedSelect
-          aria-label="Filter by category"
-          value={category}
-          onChange={(value) => {
-            setCategory(value);
-            setPage(1);
-          }}
-          options={[{ value: '', label: 'All categories', description: 'Show every product' }, ...categoryOptions]}
-        />
-      </div>
+      <CategoryCascadeSelect
+        compact
+        nodes={categoryTree}
+        value={category}
+        onChange={(value) => {
+          setCategory(value);
+          setPage(1);
+        }}
+        noneLabel="All categories"
+      />
       <fieldset className="flex items-center gap-1.5">
         <legend className="sr-only">Price range (EUR)</legend>
         <FormInput
@@ -616,6 +607,7 @@ function DiscountModal({
   const [applyDiscount, { isLoading }] = useApplyProductDiscountMutation();
   const {
     register,
+    control,
     handleSubmit,
     reset,
     watch,
@@ -667,11 +659,23 @@ function DiscountModal({
             Applies to <span className="font-medium text-heading">{productDisplayName(product)}</span> everywhere it is sold.
           </p>
           <FormField label="Type" error={errors.type?.message} required>
-            <FormSelect error={Boolean(errors.type)} {...register('type')}>
-              <option value="percentage">Percentage</option>
-              <option value="flat">Flat amount</option>
-              <option value="none">None</option>
-            </FormSelect>
+            <Controller
+              name="type"
+              control={control}
+              render={({ field }) => (
+                <HeadlessSelect
+                  aria-label="Discount type"
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={Boolean(errors.type)}
+                  options={[
+                    { value: 'percentage', label: 'Percentage' },
+                    { value: 'flat', label: 'Flat amount' },
+                    { value: 'none', label: 'None' },
+                  ]}
+                />
+              )}
+            />
           </FormField>
           <FormField label="Value" error={errors.value?.message} required={discountType !== 'none'}>
             <FormInput

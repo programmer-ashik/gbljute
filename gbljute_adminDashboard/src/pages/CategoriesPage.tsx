@@ -17,7 +17,6 @@ import { getErrorMessage } from '@/utils';
 import {
   ActionDropdown,
   Alert,
-  AnimatedSelect,
   Button,
   EmptyState,
   Icon,
@@ -37,6 +36,7 @@ import {
   type CategoryFormValues,
 } from '@/components/categories/CategoryForm';
 import { CategoryTreeTable } from '@/components/categories/CategoryTreeTable';
+import { CategoryCascadeSelect } from '@/components/categories/CategoryCascadeSelect';
 import { CategoryAnalyticsPanel } from '@/components/categories/CategoryAnalyticsPanel';
 import {
   buildCategoryTree,
@@ -515,14 +515,13 @@ function DeleteCategoryDialog({
             {productCount} {productCount === 1 ? 'product is' : 'products are'} in this category.
           </Alert>
           <FormField label="Move its products to" hint="Optional. Leave as is to keep them where they are.">
-            <AnimatedSelect
-              aria-label="Move products to"
+            <CategoryCascadeSelect
+              nodes={buildCategoryTree(options)}
               value={reassignTo}
               onChange={setReassignTo}
-              options={[
-                { value: '', label: 'Do not move products' },
-                ...options.map((item) => ({ value: item._id, label: `${'— '.repeat(item.depth ?? 0)}${item.name}` })),
-              ]}
+              noneLabel="Do not move products"
+              anyChildLabel={(parent) => `Into ${parent.name} itself`}
+              className="grid gap-3"
             />
           </FormField>
         </div>

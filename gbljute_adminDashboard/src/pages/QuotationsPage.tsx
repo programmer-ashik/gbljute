@@ -9,7 +9,7 @@ import {
 import { API_BASE_URL } from '@/utils/constants';
 import { getAccessToken } from '@/utils/storage';
 import { FormField } from '@/components/forms/FormField';
-import { FormInput, FormSelect, FormTextarea } from '@/components/forms/FormInput';
+import { FormInput, FormTextarea } from '@/components/forms/FormInput';
 import { getErrorMessage } from '@/utils';
 import type { Quotation } from '@/types';
 import {
@@ -17,6 +17,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  HeadlessSelect,
   Icon,
   IconButton,
   Modal,
@@ -450,25 +451,31 @@ export function QuotationsPage() {
             <legend className="text-eyebrow mb-2">Products</legend>
             <div className="grid items-end gap-3 rounded-lg bg-surface-foreground p-3 sm:grid-cols-[minmax(0,3fr)_6rem_7rem_7rem_auto]">
               <FormField label="Product" htmlFor="q-product">
-                <FormSelect id="q-product" value={productId} onChange={(event) => setProductId(event.target.value)}>
-                  <option value="">Choose a product…</option>
-                  {products.map((product) => (
-                    <option key={product._id} value={product._id}>
-                      {product.itemCode ? `${product.itemCode} · ` : ''}
-                      {product.name}
-                    </option>
-                  ))}
-                </FormSelect>
+                <HeadlessSelect
+                  id="q-product"
+                  value={productId}
+                  onChange={setProductId}
+                  placeholder="Choose a product…"
+                  options={products.map((product) => ({
+                    value: product._id,
+                    label: `${product.itemCode ? `${product.itemCode} · ` : ''}${product.name}`,
+                  }))}
+                />
               </FormField>
               <FormField label="Quantity" htmlFor="q-qty">
                 <FormInput id="q-qty" type="number" min={1} value={quantity} onChange={(event) => setQuantity(Number(event.target.value))} />
               </FormField>
               <FormField label="Unit" htmlFor="q-unit">
-                <FormSelect id="q-unit" value={unitType} onChange={(event) => setUnitType(event.target.value as typeof unitType)}>
-                  <option value="piece">Piece</option>
-                  <option value="set">Set</option>
-                  <option value="dozen">Dozen</option>
-                </FormSelect>
+                <HeadlessSelect
+                  id="q-unit"
+                  value={unitType}
+                  onChange={(value) => setUnitType(value as typeof unitType)}
+                  options={[
+                    { value: 'piece', label: 'Piece' },
+                    { value: 'set', label: 'Set' },
+                    { value: 'dozen', label: 'Dozen' },
+                  ]}
+                />
               </FormField>
               <FormField label="Unit price €" htmlFor="q-price">
                 <FormInput

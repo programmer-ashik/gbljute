@@ -13,6 +13,7 @@ import {
   Badge,
   Button,
   Card,
+  HeadlessSelect,
   IconButton,
   Modal,
   PageHeader,
@@ -330,15 +331,12 @@ function PortEditor({ port, onClose }: { port: Port | null; onClose: () => void 
             <FormInput id="port-country" value={draft.country} maxLength={80} onChange={(e) => set({ country: e.target.value })} />
           </FormField>
           <FormField label="Currency" htmlFor="port-currency">
-            <select
+            <HeadlessSelect
               id="port-currency"
-              className="input-base"
               value={draft.currency}
-              onChange={(e) => set({ currency: e.target.value as Draft['currency'] })}
-            >
-              <option value="EUR">EUR</option>
-              <option value="USD">USD</option>
-            </select>
+              onChange={(value) => set({ currency: value as Draft['currency'] })}
+              options={[{ value: 'EUR', label: 'EUR' }, { value: 'USD', label: 'USD' }]}
+            />
           </FormField>
           <FormField label="Order in lists" htmlFor="port-order" error={show(errors.sortOrder)} hint="Lower numbers come first.">
             <FormInput id="port-order" type="number" min={0} step={1} value={draft.sortOrder} onChange={(e) => set({ sortOrder: e.target.value })} />
@@ -410,16 +408,12 @@ function PortEditor({ port, onClose }: { port: Port | null; onClose: () => void 
                       />
                     </FormField>
                     <FormField label="Basis" htmlFor={`charge-basis-${row.id}`}>
-                      <select
+                      <HeadlessSelect
                         id={`charge-basis-${row.id}`}
-                        className="input-base"
                         value={row.basis}
-                        onChange={(e) => setCharge(row.id, { basis: e.target.value as PortChargeBasis })}
-                      >
-                        {BASES.map((basis) => (
-                          <option key={basis} value={basis}>{BASIS_LABEL[basis]}</option>
-                        ))}
-                      </select>
+                        onChange={(value) => setCharge(row.id, { basis: value as PortChargeBasis })}
+                        options={BASES.map((basis) => ({ value: basis, label: BASIS_LABEL[basis] }))}
+                      />
                     </FormField>
                     <FormField label={`Amount (${draft.currency})`} htmlFor={`charge-amount-${row.id}`} error={show(rowErrors?.amount)}>
                       <FormInput

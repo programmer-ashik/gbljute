@@ -24,6 +24,10 @@ export interface IPriceRequestLine {
   printFinish?: string;
   packing?: string;
   note?: string;
+  /** The factory chosen for this line, once costs were saved. */
+  chosenSupplier?: mongoose.Types.ObjectId;
+  chosenSupplierName?: string;
+  chosenAt?: Date;
 }
 
 export interface IPriceRequestSupplier {
@@ -71,6 +75,9 @@ const lineSchema = new Schema<IPriceRequestLine>({
   printFinish: { type: String, trim: true },
   packing: { type: String, trim: true },
   note: { type: String, trim: true },
+  chosenSupplier: { type: Schema.Types.ObjectId, ref: "Supplier" },
+  chosenSupplierName: { type: String, trim: true },
+  chosenAt: { type: Date },
 });
 
 const supplierRefSchema = new Schema<IPriceRequestSupplier>(

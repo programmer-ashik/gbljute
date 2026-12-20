@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { toast } from 'react-toastify';
 import { API_BASE_URL, getAccessToken } from '@/utils';
 import { TemplateImageField } from './EditorialCatalogueSettings';
-import { PageHeader, TabPanel, Tabs, useConfirm } from '@/components/ui';
+import { HeadlessSelect, PageHeader, TabPanel, Tabs, useConfirm } from '@/components/ui';
 import { PageDesigner, type DesignerData } from '@/components/pdfDesigner/PageDesigner';
 import { starterElements } from '@/components/pdfDesigner/elements';
 import {
@@ -86,11 +86,10 @@ function Range({ label, value, min, max, step = 1, unit, onChange }: { label: st
 }
 
 function Select<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
-  return <label className="block text-sm">{label}
-    <select className={inputClass} value={String(value)} onChange={e => onChange(options.find(([key]) => String(key) === e.target.value)![0])}>
-      {options.map(([key, text]) => <option key={String(key)} value={String(key)}>{text}</option>)}
-    </select>
-  </label>;
+  return <div className="block text-sm"><span aria-hidden="true">{label}</span>
+    <div className="mt-1"><HeadlessSelect aria-label={label} value={String(value)} onChange={v => onChange(options.find(([key]) => String(key) === v)![0])}
+      options={options.map(([key, text]) => ({ value: String(key), label: text }))} /></div>
+  </div>;
 }
 
 function LText({ label, value, language, onChange, multiline, max = 400 }: { label: string; value: Localized; language: DesignLanguage; onChange: (value: Localized) => void; multiline?: boolean; max?: number }) {
@@ -495,11 +494,10 @@ export function PdfTemplatePage() {
       description={<>Controls the catalogue PDF behind every “Download PDF” button. An uploaded ready-made PDF (Front templates page) still takes priority.</>}
       breadcrumbs={[{ label: 'Documents' }, { label: 'Catalogue PDF' }]}
       actions={<>
-        <label className="flex items-center gap-2 text-sm text-secondary-text">Language
-          <select className="input-base w-auto py-1.5" value={language} onChange={e => setLanguage(e.target.value as DesignLanguage)}>
-            {DESIGN_LANGUAGES.map(code => <option key={code} value={code}>{LANGUAGE_LABEL[code]}</option>)}
-          </select>
-        </label>
+        <div className="flex items-center gap-2 text-sm text-secondary-text"><span aria-hidden="true">Language</span>
+          <HeadlessSelect aria-label="Language" size="sm" className="w-36" value={language} onChange={v => setLanguage(v as DesignLanguage)}
+            options={DESIGN_LANGUAGES.map(code => ({ value: code, label: LANGUAGE_LABEL[code] }))} />
+        </div>
         <button type="button" className="btn-secondary" disabled={!!busy} onClick={testPdf}>{busy === 'pdf' ? 'Creating PDF…' : 'Download test PDF'}</button>
         <button type="button" className="btn-primary" disabled={!!busy || !dirty} onClick={save}>{busy === 'save' ? 'Saving…' : dirty ? 'Save template' : 'Saved'}</button>
       </>}
@@ -537,11 +535,10 @@ export function PdfTemplatePage() {
       <div className="xl:sticky xl:top-4 xl:self-start">
         <div className="mb-2 flex items-center justify-between text-sm">
           <span className="font-semibold">Live preview {previewState === 'loading' && <span className="font-normal text-slate-500">· updating…</span>}</span>
-          <label>Zoom
-            <select className="ml-2 rounded border border-slate-300 p-1 text-sm" value={zoom} onChange={e => setZoom(Number(e.target.value))}>
-              {[0.4, 0.55, 0.7, 0.85, 1].map(z => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
-            </select>
-          </label>
+          <div className="flex items-center gap-2"><span aria-hidden="true">Zoom</span>
+            <HeadlessSelect aria-label="Zoom" size="sm" className="w-24" value={String(zoom)} onChange={v => setZoom(Number(v))}
+              options={[0.4, 0.55, 0.7, 0.85, 1].map(z => ({ value: String(z), label: `${Math.round(z * 100)}%` }))} />
+          </div>
         </div>
         {previewState === 'error' && <p role="alert" className="mb-2 rounded bg-red-50 p-2 text-sm text-red-800">{previewError}</p>}
         <iframe title="PDF preview" sandbox="" srcDoc={zoomedHtml} className="h-[80vh] w-full rounded border border-slate-300 bg-slate-400" />

@@ -15,5 +15,5 @@ export { TableContainer, Table, Th, Td, TableEmpty } from './Table';
 export { Pagination } from './Pagination';
 export { ActionDropdown, type ActionDropdownItem } from './ActionDropdown';
 export { AnimatedSelect, type AnimatedSelectOption } from './AnimatedSelect';
-export { HeadlessSelect, HeadlessMultiSelect } from './HeadlessSelect';
+export { HeadlessSelect, HeadlessMultiSelect, type SelectOption } from './HeadlessSelect';
 export { Tabs, TabPanel, type TabItem } from './Tabs';

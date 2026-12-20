@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { PurchaseCostPanel } from "@/components/sourcing/PurchaseCostPanel";
 import { toast } from "react-toastify";
 import {
   useDeleteProductMutation,
@@ -272,6 +273,7 @@ export function ProductDetailPage() {
               </dl>
             </CardBody>
           </Card>
+          <PurchaseCostPanel productId={product._id} />
         </div>
       </div>
     </div>

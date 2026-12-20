@@ -17,6 +17,7 @@ import {
   CardBody,
   CardFooter,
   CardHeader,
+  HeadlessSelect,
   IconButton,
   PageHeader,
   SkeletonText,
@@ -242,17 +243,17 @@ export function ImportCostPage() {
                 : 'Freight and fees are in the calculation currency. Not reviewed yet.'
             }
             actions={
-              <label className="flex items-center gap-2 text-sm text-secondary-text">
-                Currency
-                <select
-                  className="input-base w-auto py-1.5"
+              <div className="flex items-center gap-2 text-sm text-secondary-text">
+                <span aria-hidden="true">Currency</span>
+                <HeadlessSelect
+                  aria-label="Currency"
+                  size="sm"
+                  className="w-24"
                   value={rates.defaultCurrency}
-                  onChange={(event) => setRates({ ...rates, defaultCurrency: event.target.value as 'USD' | 'EUR' })}
-                >
-                  <option value="EUR">EUR</option>
-                  <option value="USD">USD</option>
-                </select>
-              </label>
+                  onChange={(value) => setRates({ ...rates, defaultCurrency: value as 'USD' | 'EUR' })}
+                  options={[{ value: 'EUR', label: 'EUR' }, { value: 'USD', label: 'USD' }]}
+                />
+              </div>
             }
           />
           <CardBody className="space-y-6">

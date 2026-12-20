@@ -188,4 +188,11 @@ export type {
   PriceRequestInput,
   PriceRequestLineInput,
   PriceRequestProductOption,
+  ReplyLineValues,
+  PriceRequestReply,
+  ReplyPreview,
+  ManualReplyLine,
+  CostChoice,
+  SaveChoicesResult,
+  PurchaseCost,
 } from './sourcing.types';

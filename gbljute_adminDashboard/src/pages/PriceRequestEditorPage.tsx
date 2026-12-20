@@ -11,7 +11,7 @@ import {
   useUpdatePriceRequestMutation,
 } from '@/services/api';
 import { FormField } from '@/components/forms/FormField';
-import { FormInput, FormSelect, FormTextarea } from '@/components/forms/FormInput';
+import { FormInput, FormTextarea } from '@/components/forms/FormInput';
 import {
   Alert,
   Badge,
@@ -23,12 +23,17 @@ import {
   IconButton,
   PageHeader,
   SkeletonText,
+  TabPanel,
+  Tabs,
   buttonClass,
 } from '@/components/ui';
 import { EditOnly, useReadOnly } from '@/components/auth/ReadOnly';
-import { useCategoryOptions } from '@/components/sourcing/useCategoryOptions';
+import { useCategoryTree } from '@/components/sourcing/useCategoryOptions';
+import { CategoryCascadeSelect } from '@/components/categories/CategoryCascadeSelect';
 import { downloadPriceRequestExcel, excelFileName } from '@/components/sourcing/downloadPriceRequestExcel';
 import { PRICE_REQUEST_STATUS } from '@/components/sourcing/status';
+import { RepliesPanel } from '@/components/sourcing/RepliesPanel';
+import { ComparePanel } from '@/components/sourcing/ComparePanel';
 import { getErrorMessage } from '@/utils';
 import type { PriceRequest, PriceRequestInput, PriceRequestProductOption, PriceRequestStatus } from '@/types';
 
@@ -158,6 +163,7 @@ function Editor({ request }: { request?: PriceRequest }) {
   const [saved, setSaved] = useState<string>(() => JSON.stringify(request ? toInput(toDraft(request)) : null));
   const [submitted, setSubmitted] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [tab, setTab] = useState<'details' | 'replies' | 'compare'>('details');
   const [createRequest, { isLoading: creating }] = useCreatePriceRequestMutation();
   const [updateRequest, { isLoading: updating }] = useUpdatePriceRequestMutation();
   const [setStatus, { isLoading: changingStatus }] = useSetPriceRequestStatusMutation();
@@ -293,6 +299,20 @@ function Editor({ request }: { request?: PriceRequest }) {
         }
       />
 
+      {request && (
+        <Tabs
+          label="Price request sections"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: 'details', label: 'Details' },
+            { id: 'replies', label: 'Replies' },
+            { id: 'compare', label: 'Compare' },
+          ]}
+        />
+      )}
+
+      <TabPanel id="details" active={tab === 'details'} className="space-y-6">
       <Card>
         <CardHeader title="Request" description="Printed on the factory's Excel file." />
         <CardBody>
@@ -446,6 +466,10 @@ function Editor({ request }: { request?: PriceRequest }) {
           </div>
         </div>
       </EditOnly>
+      </TabPanel>
+
+      {request && tab === 'replies' && <RepliesPanel request={request} />}
+      {request && tab === 'compare' && <ComparePanel request={request} />}
     </div>
   );
 }
@@ -455,7 +479,7 @@ function ProductPicker({ onAdd, chosen }: { onAdd: (product: PriceRequestProduct
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
-  const categoryOptions = useCategoryOptions();
+  const { tree: categoryTree } = useCategoryTree();
   useEffect(() => {
     const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
     return () => clearTimeout(timer);
@@ -469,16 +493,14 @@ function ProductPicker({ onAdd, chosen }: { onAdd: (product: PriceRequestProduct
 
   return (
     <div className="rounded-lg bg-surface-foreground p-4">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="space-y-3">
         <FormField label="Find products" htmlFor="pr-search">
           <FormInput id="pr-search" type="search" placeholder="Name, item code or SKU" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
         </FormField>
-        <FormField label="Category" htmlFor="pr-category">
-          <FormSelect id="pr-category" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">All categories</option>
-            {categoryOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </FormSelect>
-        </FormField>
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium text-heading">Category</legend>
+          <CategoryCascadeSelect nodes={categoryTree} value={category} onChange={setCategory} noneLabel="All categories" />
+        </fieldset>
       </div>
       {active && (
         <div className="mt-3 max-h-[28rem] overflow-y-auto rounded-lg border border-border-default bg-surface-card">

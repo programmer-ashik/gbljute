@@ -9,6 +9,7 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  HeadlessSelect,
   Modal,
   Skeleton,
   useConfirm,
@@ -423,14 +424,16 @@ export function BannersPage() {
                   <FormInput type="color" value={draft.appearance[key]}
                     onChange={(event) => patch({ appearance: { ...draft.appearance, [key]: event.target.value } })} />
                 </FormField>)}
-                <FormField label="Text alignment"><select className="w-full rounded border p-2" value={draft.appearance.textAlign}
-                  onChange={(event) => patch({ appearance: { ...draft.appearance, textAlign: event.target.value as HeroAppearance['textAlign'] } })}>
-                  <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
-                </select></FormField>
-                <FormField label="Image fitting"><select className="w-full rounded border p-2" value={draft.appearance.imageFit}
-                  onChange={(event) => patch({ appearance: { ...draft.appearance, imageFit: event.target.value as HeroAppearance['imageFit'] } })}>
-                  <option value="cover">Cover</option><option value="contain">Contain</option>
-                </select></FormField>
+                <FormField label="Text alignment">
+                  <HeadlessSelect aria-label="Text alignment" value={draft.appearance.textAlign}
+                    onChange={(value) => patch({ appearance: { ...draft.appearance, textAlign: value as HeroAppearance['textAlign'] } })}
+                    options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }]} />
+                </FormField>
+                <FormField label="Image fitting">
+                  <HeadlessSelect aria-label="Image fitting" value={draft.appearance.imageFit}
+                    onChange={(value) => patch({ appearance: { ...draft.appearance, imageFit: value as HeroAppearance['imageFit'] } })}
+                    options={[{ value: 'cover', label: 'Cover' }, { value: 'contain', label: 'Contain' }]} />
+                </FormField>
               </div>
             </section>
 

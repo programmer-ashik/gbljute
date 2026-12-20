@@ -245,7 +245,7 @@ function FactoryEditor({ supplier, onClose }: { supplier: Supplier | null; onClo
           </div>
           <div className="sm:col-span-2">
             <FormField label="What they make" hint="Categories this factory can quote for.">
-              <HeadlessMultiSelect aria-label="What they make" value={draft.categories} options={categoryOptions} onChange={(categories) => set({ categories })} />
+              <HeadlessMultiSelect aria-label="What they make" placeholder="Select categories" value={draft.categories} options={categoryOptions} onChange={(categories) => set({ categories })} />
             </FormField>
           </div>
           <div className="sm:col-span-2">
