@@ -176,3 +176,16 @@ export type {
   DutyRate,
   ImportCostConfig,
 } from './commerce.types';
+
+export type {
+  Supplier,
+  SupplierInput,
+  PriceRequest,
+  PriceRequestStatus,
+  PriceRequestLine,
+  PriceRequestSupplier,
+  PriceRequestSummary,
+  PriceRequestInput,
+  PriceRequestLineInput,
+  PriceRequestProductOption,
+} from './sourcing.types';

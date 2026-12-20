@@ -103,6 +103,7 @@ export type PermissionArea =
   | 'products'
   | 'orders'
   | 'quotations'
+  | 'suppliers'
   | 'customers'
   | 'reviews'
   | 'content'

@@ -9,7 +9,7 @@ import { createPortSchema, portIdSchema, updatePortSchema } from "../validations
 const router = Router();
 
 router.get("/", optionalAuthMiddleware, portController.listActive);
-router.get("/all", authMiddleware, requirePermission("settings:view", "quotations:view"), portController.listAll);
+router.get("/all", authMiddleware, requirePermission("settings:view", "quotations:view", "suppliers:view"), portController.listAll);
 router.post("/", writeLimiter, authMiddleware, requirePermission("settings:edit"), validate(createPortSchema), portController.create);
 router.patch("/:id", writeLimiter, authMiddleware, requirePermission("settings:edit"), validate(updatePortSchema), portController.update);
 router.delete("/:id", writeLimiter, authMiddleware, requirePermission("settings:edit"), validate(portIdSchema), portController.remove);

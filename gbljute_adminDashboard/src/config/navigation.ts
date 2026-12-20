@@ -40,6 +40,13 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
+    label: 'Sourcing',
+    items: [
+      { to: '/price-requests', label: 'Price requests', icon: 'fileText', keywords: 'factory supplier rfq price request excel fob cost purchase', area: 'suppliers' },
+      { to: '/factories', label: 'Factories', icon: 'package', keywords: 'suppliers factory vendor manufacturer mills contacts', area: 'suppliers' },
+    ],
+  },
+  {
     label: 'Buyers',
     items: [
       { to: '/users', label: 'Customers', icon: 'users', keywords: 'buyers users accounts', area: 'customers' },
@@ -99,6 +106,8 @@ const subPages: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /^\/products\/new$/, label: 'New product' },
   { pattern: /^\/products\/[^/]+\/edit$/, label: 'Edit product' },
   { pattern: /^\/products\/[^/]+$/, label: 'Product details' },
+  { pattern: /^\/price-requests\/new$/, label: 'New price request' },
+  { pattern: /^\/price-requests\/[^/]+$/, label: 'Price request' },
 ];
 
 export interface RouteMeta {

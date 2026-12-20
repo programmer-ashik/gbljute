@@ -33,6 +33,9 @@ import {
   FrontTemplatesPage,
   BookViewSettingsPage,
   PdfTemplatePage,
+  FactoriesPage,
+  PriceRequestsPage,
+  PriceRequestEditorPage,
 } from '@/pages';
 
 function App() {
@@ -58,6 +61,9 @@ function App() {
           <Route path="quotations/template" element={<QuotationTemplatePage />} />
           <Route path="import-cost" element={<ImportCostPage />} />
           <Route path="ports" element={<PortsPage />} />
+          <Route path="factories" element={<FactoriesPage />} />
+          <Route path="price-requests" element={<PriceRequestsPage />} />
+          <Route path="price-requests/:id" element={<PriceRequestEditorPage />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="carts" element={<CartsPage />} />

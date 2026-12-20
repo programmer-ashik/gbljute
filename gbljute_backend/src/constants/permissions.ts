@@ -7,6 +7,7 @@ export const PERMISSION_AREAS = [
   { key: "products", label: "Products & catalogue", description: "Products, categories, stock, templates, images and the catalogue PDF and book.", levels: ["view", "edit"] },
   { key: "orders", label: "Orders & carts", description: "Orders, payments, shipping, refunds, carts and reminders.", levels: ["view", "edit"] },
   { key: "quotations", label: "Quotations", description: "RFQs and quotations: review, price and send.", levels: ["view", "edit"] },
+  { key: "suppliers", label: "Factories & price requests", description: "Factories and price requests: purchase-side data buyers never see.", levels: ["view", "edit"] },
   { key: "customers", label: "Customers", description: "Customer accounts and trade-buyer approval.", levels: ["view", "edit"] },
   { key: "reviews", label: "Reviews", description: "Read and remove product reviews.", levels: ["view", "edit"] },
   { key: "content", label: "Website content", description: "Banners, navigation, blog, certificates, partners and site settings.", levels: ["view", "edit"] },

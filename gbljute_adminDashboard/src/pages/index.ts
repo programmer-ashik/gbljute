@@ -29,3 +29,6 @@ export { PdfTemplatePage } from './PdfTemplatePage';
 export { StaffPage } from './StaffPage';
 export { AcceptInvitePage } from './AcceptInvitePage';
 export { PrintOptionsPage } from './PrintOptionsPage';
+export { FactoriesPage } from './FactoriesPage';
+export { PriceRequestsPage } from './PriceRequestsPage';
+export { PriceRequestEditorPage } from './PriceRequestEditorPage';

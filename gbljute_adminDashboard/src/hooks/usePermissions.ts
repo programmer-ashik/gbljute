@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useAppSelector } from '@/store';
 import type { Permission, PermissionArea, User } from '@/types';
 
-const AREAS: PermissionArea[] = ['dashboard', 'products', 'orders', 'quotations', 'customers', 'reviews', 'content', 'settings', 'staff'];
+const AREAS: PermissionArea[] = ['dashboard', 'products', 'orders', 'quotations', 'suppliers', 'customers', 'reviews', 'content', 'settings', 'staff'];
 const ALL: Permission[] = AREAS.flatMap((area) =>
   area === 'dashboard' ? [`${area}:view` as Permission] : [`${area}:view` as Permission, `${area}:edit` as Permission],
 );

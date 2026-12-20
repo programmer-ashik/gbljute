@@ -11,6 +11,7 @@ const AREA_LABEL: Record<PermissionArea, string> = {
   products: 'products and the catalogue',
   orders: 'orders and carts',
   quotations: 'quotations',
+  suppliers: 'factories and price requests',
   customers: 'customers',
   reviews: 'reviews',
   content: 'website content',
@@ -22,6 +23,7 @@ const AREA_LABEL: Record<PermissionArea, string> = {
 const EDIT_ONLY: Array<{ pattern: RegExp; area: PermissionArea }> = [
   { pattern: /^\/products\/new$/, area: 'products' },
   { pattern: /^\/products\/[^/]+\/edit$/, area: 'products' },
+  { pattern: /^\/price-requests\/new$/, area: 'suppliers' },
 ];
 
 /**
