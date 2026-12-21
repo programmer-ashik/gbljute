@@ -439,6 +439,7 @@ export class QuotationService {
         total: created.total,
         totalCbm: created.totalCbm,
         itemCount: created.items.length,
+        items: created.items,
       });
     }
 
@@ -606,6 +607,7 @@ export class QuotationService {
       total: doc.total,
       totalCbm: doc.totalCbm,
       itemCount: doc.items.length,
+      items: doc.items,
     });
     return doc;
   }

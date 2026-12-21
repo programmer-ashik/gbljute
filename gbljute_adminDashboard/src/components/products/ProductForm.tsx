@@ -474,7 +474,7 @@ export function ProductForm({
         <section className='surface-card space-y-4 p-6'>
           <h2 className='border-b border-border-default pb-3 text-base font-semibold text-heading'>Category</h2>
           {categoryLoadError && <p role="alert" className="text-sm text-red-600">Categories could not be loaded. Retry before saving this product.</p>}
-          <div className='grid gap-4 sm:grid-cols-2'>
+          <div className='grid items-start gap-4 sm:grid-cols-3'>
             <FormField
               label='Main category'
               required
@@ -502,32 +502,27 @@ export function ProductForm({
                 )}
               />
             </FormField>
-            <FormField
-              label='Subcategory'
-              error={errors.subCategoryId?.message}
-              tooltip='Optional. Any subcategory or child category under the selected main category.'
-            >
-              <Controller
-                name='subCategoryId'
-                control={control}
-                render={({ field }) => (
-                  <CategoryCascadeSelect
-                    compact
-                    className='grid gap-2'
-                    itemClassName='min-w-0'
-                    levelLabels={['Subcategory', 'Child category', 'Level 4']}
-                    nodes={subcategoryTree}
-                    value={field.value ?? ""}
-                    onChange={field.onChange}
-                    disabled={!categoryId || loadingSubs}
-                    error={Boolean(errors.subCategoryId)}
-                    noneLabel={loadingSubs ? "Loading..." : "No subcategory"}
-                    anyChildLabel={(parent) => `${parent.name} (no child category)`}
-                  />
-                )}
-              />
-            </FormField>
+            <Controller
+              name='subCategoryId'
+              control={control}
+              render={({ field }) => (
+                <CategoryCascadeSelect
+                  className='contents'
+                  itemClassName='min-w-0 space-y-1.5'
+                  labelClassName='block text-sm font-medium text-heading'
+                  levelLabels={['Subcategory', 'Child category', 'Level 4']}
+                  nodes={subcategoryTree}
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  disabled={!categoryId || loadingSubs}
+                  error={Boolean(errors.subCategoryId)}
+                  noneLabel={loadingSubs ? "Loading..." : "No subcategory"}
+                  anyChildLabel={(parent) => `No child category (stay in ${parent.name})`}
+                />
+              )}
+            />
           </div>
+          {errors.subCategoryId?.message && <p className='text-sm text-error'>{errors.subCategoryId.message}</p>}
         </section>
         </TabPanel>
 

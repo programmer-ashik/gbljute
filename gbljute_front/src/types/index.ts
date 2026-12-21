@@ -448,6 +448,19 @@ export interface Order {
   total: number;
   statusLabel?: string;
   createdAt: string;
+  updatedAt?: string;
+  carrier?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  partiallyFulfilled?: boolean;
+  /** Buyer-safe history: dates and statuses only. */
+  timeline?: OrderTimelineEntry[];
+}
+
+export interface OrderTimelineEntry {
+  type: 'created' | 'status' | 'tracking' | 'refunded';
+  status?: OrderStatus;
+  at: string;
 }
 
 export interface CreateOrderRequest {

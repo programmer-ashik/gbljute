@@ -66,6 +66,7 @@ const adminService = new AdminService(
   cartRepo,
   reviewRepo,
   wishlistRepo,
+  stockHistoryRepo,
 );
 
 export const userController = new UserController(userService);

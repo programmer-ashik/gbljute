@@ -270,6 +270,7 @@ export function ProductsPage() {
       </Button>
     </div>
   ) : (
+    <div className="flex w-full flex-col gap-3">
     <div className="flex w-full flex-col gap-3 lg:flex-row lg:items-center">
       <div role="radiogroup" aria-label="Status" className="inline-flex shrink-0 rounded-lg border border-border-default bg-muted p-0.5">
         {(
@@ -307,16 +308,6 @@ export function ProductsPage() {
           className="pl-9"
         />
       </div>
-      <CategoryCascadeSelect
-        compact
-        nodes={categoryTree}
-        value={category}
-        onChange={(value) => {
-          setCategory(value);
-          setPage(1);
-        }}
-        noneLabel="All categories"
-      />
       <fieldset className="flex items-center gap-1.5">
         <legend className="sr-only">Price range (EUR)</legend>
         <FormInput
@@ -354,6 +345,18 @@ export function ProductsPage() {
           Clear
         </Button>
       )}
+    </div>
+      <CategoryCascadeSelect
+        compact
+        itemClassName="w-full sm:w-56"
+        nodes={categoryTree}
+        value={category}
+        onChange={(value) => {
+          setCategory(value);
+          setPage(1);
+        }}
+        noneLabel="All categories"
+      />
     </div>
   );
 

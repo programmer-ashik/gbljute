@@ -35,6 +35,7 @@ export function CategoryCascadeSelect({
   compact,
   className = compact ? 'flex flex-wrap gap-2' : 'grid gap-3 sm:grid-cols-3',
   itemClassName = compact ? 'w-full sm:w-52' : 'min-w-0 space-y-1',
+  labelClassName = 'block text-xs font-medium text-secondary-text',
 }: {
   nodes: CascadeNode[];
   value: string;
@@ -51,6 +52,8 @@ export function CategoryCascadeSelect({
   className?: string;
   /** Class of each level's wrapper. */
   itemClassName?: string;
+  /** Class of each level's visible label (not compact). */
+  labelClassName?: string;
 }) {
   const baseId = useId();
   const path = pathTo(nodes, value);
@@ -66,7 +69,7 @@ export function CategoryCascadeSelect({
         const label = levelLabels[index] ?? `Level ${index + 1}`;
         return (
           <div key={level.parent?._id ?? 'root'} className={itemClassName}>
-            {!compact && <label htmlFor={id} className="block text-xs font-medium text-secondary-text">{label}</label>}
+            {!compact && <label htmlFor={id} className={labelClassName}>{label}</label>}
             <HeadlessSelect
               id={id}
               aria-label={compact ? label : undefined}

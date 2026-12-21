@@ -32,7 +32,7 @@ import {
 import { showQuotation } from "@/utils/commerce";
 import { productImageSrc } from "@/utils/product";
 import { getProductTitle } from "@/utils/productDisplay";
-import { quoteDraftFromProduct } from "@/utils/quoteDraft";
+import { needsVariantChoice, onlyQuoteVariant, quoteDraftFromProduct, quoteVariantOf } from "@/utils/quoteDraft";
 import type {
   CatalogueProduct,
   CatalogueResult,
@@ -657,16 +657,27 @@ export default function BookReader({
     Boolean(config?.reader.showAddToQuote) &&
     showQuotation(appSettings?.data);
   const quotedIds = new Set(quoteItems.map((item) => item.productId));
-  const addToQuote = async (productId: string) => {
+  const addToQuote = async (item: BookItem) => {
+    const productId = item.product.id;
     setAddingQuoteId(productId);
     try {
       const { data } = await fetchProduct({ id: productId, lang: language }).unwrap();
       const title = getProductTitle(data, language);
+      // A page entry for one variant quotes that colour; a grouped entry (several colours)
+      // opens the product so the buyer chooses, and the quotation never guesses a colour.
+      const entrySku = !item.variants?.length ? item.variant?.sku : undefined;
+      const entryVariant = entrySku ? data.variants?.find((variant) => variant.sku === entrySku) : undefined;
+      if (!entryVariant && needsVariantChoice(data)) {
+        toast.info(dictionary.quote.chooseVariant);
+        router.push("/products/" + encodeURIComponent(productId));
+        return;
+      }
       dispatch(
         addQuoteItem(
           quoteDraftFromProduct(data, language, {
             name: title,
             image: productImageSrc(data.images?.[0]),
+            variant: entryVariant ? quoteVariantOf(entryVariant) : onlyQuoteVariant(data),
           }),
         ),
       );
@@ -699,7 +710,7 @@ export default function BookReader({
     return (
       <button
         type='button'
-        onClick={() => void addToQuote(productId)}
+        onClick={() => void addToQuote(item)}
         disabled={busy}
         aria-busy={busy}
         className={`${baseClass} border-[#1f3d2b] bg-[#fbf9f5] text-[#1f3d2b] hover:bg-[#1f3d2b] hover:text-white disabled:opacity-60`}

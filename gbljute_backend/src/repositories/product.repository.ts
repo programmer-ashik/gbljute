@@ -146,13 +146,24 @@ export class ProductRepository {
     quantity: number,
     session?: ClientSession,
   ): Promise<IProduct | null> {
-    return this.model
-      .findOneAndUpdate(
-        { _id: productId, "variants.sku": sku },
-        { $inc: { "variants.$.stock": quantity } },
-        { new: true, session },
-      )
-      .lean() as unknown as Promise<IProduct | null>;
+    // A decrease only matches while the variant still has enough stock, so two orders for
+    // the last pieces cannot push it below zero: the second gets null ("not enough stock").
+    const changed = await this.model.updateOne(
+      {
+        _id: productId,
+        variants: { $elemMatch: { sku, ...(quantity < 0 ? { stock: { $gte: -quantity } } : {}) } },
+      },
+      { $inc: { "variants.$.stock": quantity } },
+      { session },
+    );
+    if (!changed.matchedCount) return null;
+    // Keep the product total (shown in lists and filters) equal to the sum of its variants.
+    await this.model.updateOne(
+      { _id: productId },
+      [{ $set: { stock: { $sum: "$variants.stock" } } }],
+      { session },
+    );
+    return this.model.findById(productId).session(session ?? null).lean() as unknown as Promise<IProduct | null>;
   }
 
   async getProductsWithAggregation(filter: any = {}, options: any = {}) {

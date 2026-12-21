@@ -17,7 +17,7 @@ import {
   productItemCode,
 } from "@/utils/product";
 import { getProductTitle } from "@/utils/productDisplay";
-import { quoteDraftFromProduct } from "@/utils/quoteDraft";
+import { needsVariantChoice, onlyQuoteVariant, quoteDraftFromProduct } from "@/utils/quoteDraft";
 import { t } from "@/i18n/dictionary";
 import { safeImageSrc, useImageFallback } from "@/utils/image";
 import { useGetAppSettingsQuery } from "@/services/api";
@@ -60,11 +60,19 @@ export function ProductCard({ product: initialProduct }: { product: Product }) {
   const onQuote = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    // Several colours or sizes: the buyer picks one on the product page, so the quotation
+    // never carries a colour they did not choose.
+    if (needsVariantChoice(product)) {
+      toast.info(copy.quote.chooseVariant);
+      router.push(productHref(product, language));
+      return;
+    }
     dispatch(
       addQuoteItem(
         quoteDraftFromProduct(product, language, {
           name: title,
           image: src,
+          variant: onlyQuoteVariant(product),
         }),
       ),
     );

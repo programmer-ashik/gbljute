@@ -512,11 +512,32 @@ export class EmailService {
     total: number;
     totalCbm: number;
     itemCount: number;
+    /** The lines, so the team sees product, colour and size without opening the dashboard. */
+    items?: Array<{
+      name: string;
+      itemCode?: string;
+      quantity: number;
+      unitType?: string;
+      variant?: { sku?: string; size?: string; color?: string; weight?: number; customization?: string };
+    }>;
   }) {
+    const rows = (payload.items ?? [])
+      .map((item) => {
+        const variant = [
+          item.variant?.color ? `Colour: ${item.variant.color}` : "",
+          item.variant?.size && item.variant.size !== "ONE" ? `Size: ${item.variant.size}` : "",
+          item.variant?.weight ? `${item.variant.weight} gr` : "",
+          item.variant?.customization === "branded" ? "Branded" : "",
+        ].filter(Boolean).join(" · ");
+        const code = item.variant?.sku || item.itemCode || "";
+        return `<tr><td style="padding:8px;border-bottom:1px solid #eee;">${esc(item.name)}${code ? `<br/><span style="color:#666;font-size:12px;">${esc(code)}</span>` : ""}</td><td style="padding:8px;border-bottom:1px solid #eee;">${esc(variant || "—")}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right;">${esc(item.quantity)} ${esc(item.unitType ?? "")}</td></tr>`;
+      })
+      .join("");
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#222;">
         <h1 style="font-size:20px;">New quotation request ${esc(payload.quotationNumber)}</h1>
         <p>${esc(payload.client.company || payload.client.name)} submitted a quotation with ${payload.itemCount} item(s).</p>
+        ${rows ? `<table style="width:100%;border-collapse:collapse;font-size:14px;"><thead><tr><th style="text-align:left;padding:8px;border-bottom:2px solid #ddd;">Product</th><th style="text-align:left;padding:8px;border-bottom:2px solid #ddd;">Colour / size</th><th style="text-align:right;padding:8px;border-bottom:2px solid #ddd;">Quantity</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
         <p>Total: ${payload.total.toFixed(2)} EUR · CBM: ${payload.totalCbm.toFixed(4)}</p>
         <p>Contact: ${esc(payload.client.name)} &lt;${esc(payload.client.email)}&gt;</p>
       </div>

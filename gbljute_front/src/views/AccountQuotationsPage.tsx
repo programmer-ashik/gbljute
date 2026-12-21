@@ -10,6 +10,7 @@ import { latestOf } from '@/components/quotations/OfferSection';
 import { Pill, dateFormat, localeOf, moneyFormat } from '@/components/quotations/shared';
 import { statusTone } from '@/views/AccountQuotationPage';
 import type { BuyerQuotation } from '@/types/quotation';
+import { AccountTabs } from '@/components/account/AccountTabs';
 
 const PRICED = new Set(['quoted', 'negotiating', 'accepted', 'sample', 'order']);
 
@@ -69,6 +70,7 @@ export function AccountQuotationsPage() {
 
   return (
     <section className="mx-auto max-w-4xl px-6 py-14">
+      <AccountTabs />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs uppercase tracking-[0.22em] text-sage-dark">B2B</p>

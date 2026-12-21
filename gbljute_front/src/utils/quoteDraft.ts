@@ -95,3 +95,31 @@ export function calcLineFromQuoteAndProduct(
     fobPerUnit: line.fobPerUnit || product.basePrice || 0,
   };
 }
+
+type VariantLike = Pick<Product['variants'][number], 'sku' | 'size' | 'sizeName' | 'color' | 'colorName' | 'weight'>;
+
+/** The quote-line variant for one product variant: keeps the colour and size the buyer saw. */
+export function quoteVariantOf(variant: VariantLike): NonNullable<QuoteDraftItem['variant']> {
+  return {
+    sku: variant.sku,
+    size: variant.size,
+    sizeName: variant.sizeName,
+    color: variant.color,
+    colorName: variant.colorName,
+    weight: variant.weight,
+  };
+}
+
+/**
+ * True when the buyer has to pick a colour or size before quoting (more than one variant).
+ * Quick "add to quotation" buttons then open the product page instead of guessing a colour.
+ */
+export function needsVariantChoice(product: Pick<Product, 'variants'>): boolean {
+  return new Set((product.variants ?? []).map((variant) => variant.sku)).size > 1;
+}
+
+/** The only variant of a single-variant product, so its colour still reaches the quotation. */
+export function onlyQuoteVariant(product: Pick<Product, 'variants'>): QuoteDraftItem['variant'] {
+  const [first, ...rest] = product.variants ?? [];
+  return first && rest.length === 0 ? quoteVariantOf(first) : undefined;
+}

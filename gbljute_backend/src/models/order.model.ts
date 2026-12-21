@@ -75,6 +75,8 @@ export interface IOrder extends Document {
   trackingNumber?: string;
   trackingUrl?: string;
   partiallyFulfilled: boolean;
+  /** True once the items went back into stock (cancel or refund with restock), so it never happens twice. */
+  stockRestored?: boolean;
   internalNotes: IOrderNote[];
   activityLog: IOrderActivity[];
   createdAt: Date;
@@ -172,6 +174,7 @@ const orderSchema = new Schema<IOrder>(
     carrier: { type: String },
     trackingNumber: { type: String },
     trackingUrl: { type: String },
+    stockRestored: { type: Boolean, default: false },
     partiallyFulfilled: { type: Boolean, default: false },
     internalNotes: { type: [orderNoteSchema], default: [] },
     activityLog: { type: [orderActivitySchema], default: [] },
