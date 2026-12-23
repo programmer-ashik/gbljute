@@ -1,4 +1,6 @@
 import { reservedSkuKeys } from "../utils/sku-identity.js";
+import { isPlaceholderSize } from "../utils/product-shape.js";
+import { CUSTOMIZATION_MODULES, CUSTOMIZATION_PRESETS } from "../constants/customization.js";
 import mongoose, { Schema, Document, Model } from "mongoose";
 import { Category } from "./category.model.js";
 import {
@@ -23,8 +25,46 @@ import {
   type SupportedLocale,
 } from "../constants/locales.js";
 
+export const PRODUCT_SHAPES = ["round", "box", "bag", "flat"] as const;
+export type ProductShape = (typeof PRODUCT_SHAPES)[number];
+
 export type ProductSize = "S" | "M" | "L" | "XL" | "ONE";
 export type ProductUnitType = "piece" | "set" | "dozen";
+
+/** Fixed piece names the storefront translates; "custom" uses the admin's own label. */
+export const SET_PIECE_NAMES = ["large", "medium", "small", "extraSmall", "piece", "custom"] as const;
+export type SetPieceName = (typeof SET_PIECE_NAMES)[number];
+
+/** One kind of piece in a set, e.g. "Large · 1 · 40×40×35 cm". */
+/** One export carton for a product: outer size, pieces inside and gross weight. */
+export interface ICartonOption {
+  key: string;
+  label?: { en?: string; es?: string; nl?: string; de?: string; ar?: string };
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  pcsPerCarton: number;
+  grossWeightKg?: number | null;
+  isDefault?: boolean;
+}
+
+export interface ISetPiece {
+  name: SetPieceName;
+  /** Admin's own wording when name is "custom" (shown as typed in every language). */
+  label?: string;
+  quantity: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weightKg?: number;
+}
+
+/** What one set contains. Prices, MOQ and cartons stay per set. */
+export interface ISetContents {
+  /** Pieces stack inside each other (planter shelves, baskets). */
+  nested: boolean;
+  pieces: ISetPiece[];
+}
 
 export interface IBoxSize {
   length: number;
@@ -38,6 +78,8 @@ export interface IContainerCapacity {
 }
 
 export interface IProductVariant {
+  itemCode?: string;
+  slug?: string;
   size: ProductSize;
   sizeName?: ILocalizedText;
   color: string;
@@ -139,9 +181,19 @@ export interface IProduct extends Document {
   isCustomizable: boolean;
   customizationTemplate?: mongoose.Types.ObjectId | null;
   unitType: ProductUnitType;
+  /** Only used when unitType is "set". */
+  setContents?: ISetContents | null;
   cbmPerUnit: number;
+  dimensions?: string;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: "size" | "weight";
   boxSize: IBoxSize;
   unitsPerBox: number;
+  /** Export cartons buyers can choose from (the admin sets them; buyers cannot enter their own). */
+  cartonOptions?: ICartonOption[];
   containerCapacity: IContainerCapacity;
   isB2B: boolean;
   isB2C: boolean;
@@ -169,10 +221,15 @@ export interface IProduct extends Document {
   isNewArrival: boolean;
   discount: IProductDiscount;
   translations: IProductTranslations;
+  translationPending?: boolean;
+  translationRetryAt?: Date;
+  translationLeaseUntil?: Date;
   specifications?: ILocalizedText;
   manufacturer?: ILocalizedText;
   materials?: ILocalizedText;
   gsm?: number;
+  /** How the size is shown: round (Ø × H), box (L × W × H), bag (W × H × gusset), flat (W × L). Empty = from the category. */
+  shape?: ProductShape | null;
   leadTimeDays?: number;
   packagingNotes?: ILocalizedText;
   careInstructions?: ILocalizedText;
@@ -216,6 +273,8 @@ const productImageObjectSchema = new Schema<IProductImage>(
 
 const productVariantSchema = new Schema<IProductVariant>(
   {
+    itemCode: { type: String, uppercase: true, trim: true, match: /^[A-Z]{4}-[0-9]{3}-[A-Z]{2}$/ },
+    slug: { type: String, lowercase: true, trim: true },
     size: {
       type: String,
       enum: ["S", "M", "L", "XL", "ONE"],
@@ -296,12 +355,42 @@ const boxPricingSchema = new Schema<BoxPricing>(
   { _id: false },
 );
 
+const customizationChoiceSchema = new Schema(
+  {
+    key: { type: String, required: true, trim: true },
+    label: { type: localizedTextSchema, default: () => ({}) },
+    hex: { type: String, trim: true },
+    extraPrice: { type: Number, default: null, min: 0 },
+  },
+  { _id: false },
+);
+
+const customizationPartSchema = new Schema(
+  {
+    key: { type: String, required: true, trim: true },
+    label: { type: localizedTextSchema, default: () => ({}) },
+    choices: { type: [customizationChoiceSchema], default: [] },
+  },
+  { _id: false },
+);
+
 const customizationSchema = new Schema<CustomizationOptions>(
   {
     enabled: { type: Boolean, default: true },
     moq: { type: Number, default: DEFAULT_CUSTOMIZATION.moq, min: 1 },
     brandedSurcharge: { type: Number, default: 0, min: 0 },
     sides: { type: [customizationSideSchema], default: () => DEFAULT_CUSTOMIZATION.sides },
+    preset: { type: String, enum: CUSTOMIZATION_PRESETS, default: "custom" },
+    modules: { type: [{ type: String, enum: CUSTOMIZATION_MODULES }], default: [] },
+    colours: { type: [customizationChoiceSchema], default: [] },
+    materials: { type: [customizationChoiceSchema], default: [] },
+    parts: { type: [customizationPartSchema], default: [] },
+    printOptionKeys: { type: [String], default: [] },
+    sizeLimits: {
+      minCm: { type: Number, default: null, min: 0 },
+      maxCm: { type: Number, default: null, min: 0 },
+    },
+    estimateEnabled: { type: Boolean, default: false },
   },
   { _id: false },
 );
@@ -519,13 +608,63 @@ const productSchema = new Schema<IProduct>(
       enum: ["piece", "set", "dozen"],
       default: "piece",
     },
+    setContents: {
+      type: new Schema<ISetContents>(
+        {
+          nested: { type: Boolean, default: false },
+          pieces: {
+            type: [
+              new Schema<ISetPiece>(
+                {
+                  name: { type: String, enum: SET_PIECE_NAMES, required: true },
+                  label: { type: String, trim: true, maxlength: 60 },
+                  quantity: { type: Number, required: true, min: 1, max: 100 },
+                  widthCm: { type: Number, min: 0 },
+                  heightCm: { type: Number, min: 0 },
+                  depthCm: { type: Number, min: 0 },
+                  weightKg: { type: Number, min: 0 },
+                },
+                { _id: false },
+              ),
+            ],
+            default: [],
+          },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     cbmPerUnit: { type: Number, default: 0, min: 0 },
+    dimensions: { type: String, trim: true, maxlength: 80 },
+    widthCm: { type: Number, min: 0 },
+    heightCm: { type: Number, min: 0 },
+    depthCm: { type: Number, min: 0 },
+    weight: { type: Number, min: 0 },
+    primaryMeasure: { type: String, enum: ["size", "weight"], default: "size" },
     boxSize: {
       length: { type: Number, default: 0, min: 0 },
       width: { type: Number, default: 0, min: 0 },
       height: { type: Number, default: 0, min: 0 },
     },
     unitsPerBox: { type: Number, default: 1, min: 1 },
+    cartonOptions: {
+      type: [
+        new Schema<ICartonOption>(
+          {
+            key: { type: String, required: true, trim: true },
+            label: { type: localizedTextSchema, default: () => ({}) },
+            lengthCm: { type: Number, required: true, min: 0.1 },
+            widthCm: { type: Number, required: true, min: 0.1 },
+            heightCm: { type: Number, required: true, min: 0.1 },
+            pcsPerCarton: { type: Number, required: true, min: 1 },
+            grossWeightKg: { type: Number, default: null, min: 0 },
+            isDefault: { type: Boolean, default: false },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     containerCapacity: {
       twentyFoot: { type: Number, default: 0, min: 0 },
       fortyFoot: { type: Number, default: 0, min: 0 },
@@ -565,10 +704,14 @@ const productSchema = new Schema<IProduct>(
       de: { type: productTranslationSchema, default: () => ({}) },
       ar: { type: productTranslationSchema, default: () => ({}) },
     },
+    translationPending: { type: Boolean, default: false, index: true },
+    translationRetryAt: { type: Date },
+    translationLeaseUntil: { type: Date },
     specifications: { type: localizedTextSchema },
     manufacturer: { type: localizedTextSchema },
     materials: { type: localizedTextSchema },
     gsm: { type: Number, min: 0 },
+    shape: { type: String, enum: [...PRODUCT_SHAPES, null], default: undefined },
     leadTimeDays: { type: Number, min: 0 },
     packagingNotes: { type: localizedTextSchema },
     careInstructions: { type: localizedTextSchema },
@@ -635,7 +778,8 @@ productSchema.pre("validate", async function (next) {
       const hasPrimary = this.variants.some((item) => item.isPrimary);
       if (!hasPrimary) this.variants[0].isPrimary = true;
       this.variants.forEach((variant) => {
-        if (!variant.dimensions) {
+        // The old "34x60-cm" placeholder is not a size: replace it on the next save.
+        if (!variant.dimensions || isPlaceholderSize(variant.dimensions)) {
           variant.dimensions = variantDimensionSlug(variant) || undefined;
         }
       });

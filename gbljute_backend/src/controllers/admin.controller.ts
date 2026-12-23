@@ -5,6 +5,7 @@ import { CartService } from "../services/cart.service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { ApiError } from "../utils/api-error.js";
 import { param } from "../utils/params.js";
+import { assertCanManageUser } from "../utils/user-guard.js";
 import {
   adminUserRoleSchema,
   adminOrderStatusSchema,
@@ -41,6 +42,7 @@ export class AdminController {
       params: req.params,
       body: req.body,
     }).body;
+    await assertCanManageUser(req.user, param(req, "id"), { kind: "update", role: validated.role });
     const user = await this.adminService.updateUserRole(
       param(req, "id"),
       validated.role,

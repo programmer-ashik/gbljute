@@ -16,11 +16,40 @@ export interface CustomizationSide {
   extraPrice: number;
 }
 
+type OptionLabel = { en: string; es?: string; nl?: string; de?: string; ar?: string };
+
+/** One choice a buyer can pick (a colour, material or part). extraPrice null = no price rule. */
+export interface CustomizationChoice {
+  key: string;
+  label: OptionLabel;
+  hex?: string;
+  extraPrice?: number | null;
+}
+
+export interface CustomizationPartOption {
+  key: string;
+  label: OptionLabel;
+  choices: CustomizationChoice[];
+}
+
 export interface CustomizationOptions {
   enabled: boolean;
   moq: number;
   brandedSurcharge: number;
   sides: CustomizationSide[];
+  /** Which preset the admin started from ("custom" when modules were ticked by hand). */
+  preset?: "jute-bag" | "seagrass" | "jute-rug" | "custom";
+  /** Modules open to buyers. Empty on products saved before modules existed: print only. */
+  modules?: string[];
+  colours?: CustomizationChoice[];
+  materials?: CustomizationChoice[];
+  parts?: CustomizationPartOption[];
+  /** Print and finish methods from the shared list allowed on this product (empty = all active). */
+  printOptionKeys?: string[];
+  /** Size limits in cm for a buyer's own size. */
+  sizeLimits?: { minCm?: number | null; maxCm?: number | null };
+  /** Show a system price estimate for customized lines. Off = "Price on request". */
+  estimateEnabled?: boolean;
 }
 
 export const DEFAULT_VOLUME_TIERS: VolumeTier[] = [

@@ -93,6 +93,14 @@ export const productApi = apiSlice.injectEndpoints({
       query: body => ({ url: '/products/import-csv', method: 'POST', body }),
       invalidatesTags: (_result, _error, arg) => arg.apply ? [{ type: 'Products', id: 'LIST' }, 'Categories', 'Dashboard'] : [],
     }),
+    /** POST /products/import-rows: Excel import. Validates first; apply creates drafts. */
+    importProductRows: builder.mutation<
+      ApiSuccessResponse<{ row: number; rows: number[]; product: string; status: string; message?: string }[]>,
+      { rows: { row: number; values: Record<string, string> }[]; apply: boolean }
+    >({
+      query: body => ({ url: '/products/import-rows', method: 'POST', body }),
+      invalidatesTags: (_result, _error, arg) => arg.apply ? [{ type: 'Products', id: 'LIST' }, 'Categories', 'Dashboard'] : [],
+    }),
     /** GET /products */
     getProducts: builder.query<
       ApiSuccessResponse<PaginatedResponse<Product>>,
@@ -253,7 +261,9 @@ export const {
   useGetProductsQuery,
   useSearchProductsQuery,
   useGetProductByIdQuery,
+  useLazyGetProductByIdQuery,
   useImportProductCsvMutation,
+  useImportProductRowsMutation,
   useCreateProductMutation,
   useUpdateProductMutation,
   useDeleteProductMutation,

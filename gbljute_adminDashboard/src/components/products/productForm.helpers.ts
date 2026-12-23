@@ -1,5 +1,7 @@
+import { modulesErrors, modulesFromProduct, modulesToPayload, type ModulesFormValue } from '@/components/customization/modulesForm';
 import { z } from 'zod';
-import type { CreateProductRequest, Product, ProductSize } from '@/types';
+import { cartonListError, cartonRowsFromProduct, cartonRowsToPayload, type CartonRow } from './cartonRows';
+import type { CreateProductRequest, Product, ProductSize, SetContents } from '@/types';
 import { productImageSrc, refId } from '@/utils/product';
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Select a valid category');
@@ -7,22 +9,37 @@ const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Select a valid category'
 const optionalUrlList = z.string().refine((value) => {
   if (!value.trim()) return true;
   return value.split(',').every((item) => {
-    try {
-      new URL(item.trim());
-      return true;
-    } catch {
-      return false;
-    }
+    return validSiteUrl(item.trim()) && Boolean(item.trim());
   });
 }, 'Use valid image URLs, separated by commas');
 
+const publicSiteOrigin = (): string => {
+  const configured = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.trim();
+  if (configured && !/localhost:5173|127\.0\.0\.1:5173/.test(configured)) return configured.replace(/\/$/, '');
+  if (typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
+    return window.location.origin;
+  }
+  return 'http://localhost:3000';
+};
+
+const validSiteUrl = (value: string): boolean => {
+  if (!value.trim()) return true;
+  if (value.startsWith('/') && !value.startsWith('//')) return true;
+  try { return /^https?:$/.test(new URL(value).protocol); } catch { return false; }
+};
+
+const absoluteSiteUrl = (value: string): string =>
+  value.startsWith('/') && !value.startsWith('//') ? new URL(value, publicSiteOrigin()).toString() : value;
+
 export const productImageRowSchema = z.object({
-  url: z.string().url('Enter a valid image URL'),
+  url: z.string().min(1, 'Add an image URL').refine(validSiteUrl, 'Enter an HTTPS URL or a site-relative path'),
   altEn: z.string().optional(),
   altEs: z.string().optional(),
 });
 
 export const productVariantRowSchema = z.object({
+  itemCode: z.string().optional(),
+  slug: z.string().optional(),
   size: z.enum(['S', 'M', 'L', 'XL', 'ONE']),
   color: z.string().min(1, 'Color is required'),
   colorEs: z.string().optional(),
@@ -63,6 +80,53 @@ export const customizationSideRowSchema = z.object({
   extraPrice: z.coerce.number().min(0),
 });
 
+export const SET_PIECE_NAME_OPTIONS = [
+  { value: 'large', label: 'Large' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'small', label: 'Small' },
+  { value: 'extraSmall', label: 'Extra small' },
+  { value: 'piece', label: 'Piece' },
+  { value: 'custom', label: 'Own name…' },
+] as const;
+
+export const setPieceRowSchema = z.object({
+  name: z.enum(['large', 'medium', 'small', 'extraSmall', 'piece', 'custom']),
+  label: z.string().max(60).optional(),
+  quantity: z.coerce.number().int().min(1, 'At least 1').max(100),
+  widthCm: z.coerce.number().min(0),
+  heightCm: z.coerce.number().min(0),
+  depthCm: z.coerce.number().min(0),
+  weightKg: z.coerce.number().min(0),
+});
+
+export const emptySetPieceRow = { name: 'piece' as const, label: '', quantity: 1, widthCm: 0, heightCm: 0, depthCm: 0, weightKg: 0 };
+
+type SetPieceRowName = z.infer<typeof setPieceRowSchema>['name'];
+
+/**
+ * Starting layouts for common sets. They only fill names and quantities:
+ * sizes and weights stay 0 so the admin always enters the real measurements.
+ */
+export const SET_TEMPLATES: ReadonlyArray<{ id: string; label: string; nested: boolean; pieces: ReadonlyArray<{ name: SetPieceRowName; quantity: number }> }> = [
+  { id: 'nested-2', label: 'Nested 2 (L, S)', nested: true, pieces: [{ name: 'large', quantity: 1 }, { name: 'small', quantity: 1 }] },
+  { id: 'nested-3', label: 'Nested 3 (L, M, S)', nested: true, pieces: [{ name: 'large', quantity: 1 }, { name: 'medium', quantity: 1 }, { name: 'small', quantity: 1 }] },
+  {
+    id: 'nested-4',
+    label: 'Nested 4 (L, M, S, XS)',
+    nested: true,
+    pieces: [{ name: 'large', quantity: 1 }, { name: 'medium', quantity: 1 }, { name: 'small', quantity: 1 }, { name: 'extraSmall', quantity: 1 }],
+  },
+  { id: 'same-4', label: '4 matching pieces', nested: false, pieces: [{ name: 'piece', quantity: 4 }] },
+  { id: 'same-6', label: '6 matching pieces', nested: false, pieces: [{ name: 'piece', quantity: 6 }] },
+  { id: 'same-8', label: '8 matching pieces', nested: false, pieces: [{ name: 'piece', quantity: 8 }] },
+];
+
+export const setTemplateRows = (templateId: string) => {
+  const template = SET_TEMPLATES.find((item) => item.id === templateId);
+  if (!template) return null;
+  return { nested: template.nested, rows: template.pieces.map((piece) => ({ ...emptySetPieceRow, name: piece.name, quantity: piece.quantity })) };
+};
+
 export const productFormSchema = z
   .object({
     titleEn: z.string().min(2, 'English name must be at least 2 characters'),
@@ -82,6 +146,12 @@ export const productFormSchema = z
     price: z.coerce.number().positive('Price must be positive'),
     discountPrice: z.string().optional(),
     stock: z.coerce.number().int().min(0, 'Stock cannot be negative'),
+    productWidthCm: z.coerce.number().min(0),
+    productHeightCm: z.coerce.number().min(0),
+    productDepthCm: z.coerce.number().min(0),
+    productDimensions: z.string().max(80).optional(),
+    productWeightGr: z.coerce.number().min(0),
+    productMeasure: z.enum(['size', 'weight']),
     categoryId: objectId,
     secondaryCategoryIds: z.array(objectId).optional(),
     subCategoryId: z.string().optional(),
@@ -92,7 +162,7 @@ export const productFormSchema = z
     metaDescriptionEn: z.string().optional(),
     metaDescriptionEs: z.string().optional(),
     keywords: z.string().optional(),
-    canonicalUrl: z.string().url('Enter a valid URL').optional().or(z.literal('')),
+    canonicalUrl: z.string().refine(validSiteUrl, 'Enter an HTTPS URL or a site-relative path').optional(),
     lifecycle: z.enum(["draft", "published", "archived"]).optional(),
     isActive: z.boolean(),
     isFeatured: z.boolean(),
@@ -105,15 +175,47 @@ export const productFormSchema = z
     boxWidth: z.coerce.number().min(0),
     boxHeight: z.coerce.number().min(0),
     unitType: z.enum(['piece', 'set', 'dozen']),
+    setNested: z.boolean(),
+    setPieces: z.array(setPieceRowSchema),
     isB2B: z.boolean(),
     isB2C: z.boolean(),
     minimumOrderQty: z.coerce.number().int().min(1),
     hsCode: z.string().max(12).optional(),
+    /** 0 = no fabric weight (the website then shows none). */
+    gsm: z.coerce.number().min(0, 'GSM cannot be negative').max(5000, 'GSM looks too large'),
+    /** '' = shape from the category. */
+    shape: z.enum(['', 'round', 'box', 'bag', 'flat']),
     countryOfOrigin: z.string().max(80).optional(),
     volumeTiers: z.array(volumeTierRowSchema).min(1),
     customizationSides: z.array(customizationSideRowSchema).min(1),
+    /** Buyer customization modules, choices and price rules (edited as one block). */
+    customizationModules: z.custom<ModulesFormValue>((value) => typeof value === 'object' && value !== null),
+    /** Cartons buyers can choose (edited as one block). */
+    cartonOptions: z.custom<CartonRow[]>((value) => Array.isArray(value)),
   })
   .superRefine((values, ctx) => {
+    const cartonError = cartonListError(values.cartonOptions);
+    if (cartonError) ctx.addIssue({ code: z.ZodIssueCode.custom, message: cartonError, path: ['cartonOptions'] });
+    if (values.customizationEnabled) {
+      const [first] = modulesErrors(values.customizationModules);
+      if (first) ctx.addIssue({ code: z.ZodIssueCode.custom, message: first, path: ['customizationModules'] });
+    }
+    if (values.unitType === 'set') {
+      const total = values.setPieces.reduce((sum, piece) => sum + (Number(piece.quantity) || 0), 0);
+      if (total < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'A set holds at least 2 pieces: add the pieces it contains',
+          path: ['setPieces'],
+        });
+      }
+      values.setPieces.forEach((piece, index) => {
+        if (piece.name === 'custom' && !piece.label?.trim()) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Name this piece', path: ['setPieces', index, 'label'] });
+        }
+      });
+    }
+
     if (values.variants.length === 0 && !values.sku?.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -140,17 +242,20 @@ export const productFormSchema = z
       }
     }
 
-    const skus = [
-      values.sku?.trim(),
-      ...values.variants.map((variant) => variant.sku.trim()),
-    ].filter(Boolean);
-    if (new Set(skus).size !== skus.length) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'SKU values must be unique',
-        path: values.variants.length > 0 ? ['variants', 0, 'sku'] : ['sku'],
-      });
-    }
+    const variantSkus = values.variants.map((variant) => variant.sku.trim().toUpperCase());
+    const seen = new Set<string>();
+    variantSkus.forEach((sku, index) => {
+      if (seen.has(sku)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'SKU values must be unique',
+          path: ['variants', index, 'sku'],
+        });
+      }
+      seen.add(sku);
+    });
+    // A saved product SKU may reference any existing variant, including a
+    // primary variant that is not the first row in the edit form.
   });
 
 export type ProductFormValues = z.infer<typeof productFormSchema>;
@@ -158,6 +263,8 @@ export type ProductFormValues = z.infer<typeof productFormSchema>;
 export const emptyImageRow = { url: '', altEn: '', altEs: '' };
 
 export const emptyVariantRow = {
+  itemCode: '',
+  slug: '',
   size: 'ONE' as ProductSize,
   color: 'Natural',
   colorEs: 'Natural',
@@ -165,11 +272,12 @@ export const emptyVariantRow = {
   stock: 0,
   price: 0,
   sku: '',
-  weight: 170,
-  widthCm: 40,
-  heightCm: 58,
-  depthCm: 20,
-  dimensions: '40x58x20cm',
+  weight: 0,
+  // No pre-filled size: the storefront must only show sizes the admin really entered.
+  widthCm: 0,
+  heightCm: 0,
+  depthCm: 0,
+  dimensions: '',
   isPrimary: false,
   imagesText: '',
   titleEn: '',
@@ -203,9 +311,9 @@ export const defaultProductFormValues: ProductFormValues = {
   descriptionEs: '',
   specificationsEn: '',
   specificationsEs: '',
-  manufacturerEn: '',
+  manufacturerEn: 'Made in Bangladesh',
   manufacturerEs: '',
-  materialsEn: '',
+  materialsEn: '100% jute',
   materialsEs: '',
   slug: '',
   sku: '',
@@ -214,6 +322,12 @@ export const defaultProductFormValues: ProductFormValues = {
   price: 0,
   discountPrice: '',
   stock: 0,
+  productWidthCm: 0,
+  productHeightCm: 0,
+  productDepthCm: 0,
+  productDimensions: '',
+  productWeightGr: 0,
+  productMeasure: 'size',
   categoryId: '',
   subCategoryId: '',
   images: [{ ...emptyImageRow }],
@@ -235,24 +349,32 @@ export const defaultProductFormValues: ProductFormValues = {
   boxWidth: 0,
   boxHeight: 0,
   unitType: 'piece',
+  setNested: false,
+  setPieces: [],
   isB2B: true,
   isB2C: true,
   minimumOrderQty: 1,
   hsCode: '',
+  gsm: 0,
+  shape: '',
   countryOfOrigin: 'Bangladesh',
   volumeTiers: defaultVolumeTiers,
   customizationSides: defaultCustomizationSides,
+  customizationModules: modulesFromProduct(),
+  cartonOptions: [],
 };
 
 const splitUrls = (value?: string): string[] =>
   (value ?? '')
     .split(',')
     .map((item) => item.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map(absoluteSiteUrl);
 
 export function productToFormValues(product: Product): ProductFormValues {
-  const images = product.images.length
-    ? product.images.map((image) => ({
+  const productImages = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
+  const images = productImages.length
+    ? productImages.map((image) => ({
         url: productImageSrc(image) ?? '',
         altEn: typeof image === 'string' ? '' : image.altText?.en ?? '',
         altEs: typeof image === 'string' ? '' : image.altText?.es ?? '',
@@ -275,17 +397,27 @@ export function productToFormValues(product: Product): ProductFormValues {
     materialsEn: product.materials?.en || product.translations?.en?.materials || '',
     materialsEs: product.materials?.es || product.translations?.es?.materials || '',
     slug: product.slug,
-    sku: product.sku ?? product.variants[0]?.sku ?? '',
+    sku: product.sku ?? product.variants?.[0]?.sku ?? '',
     itemCode: product.itemCode ?? '',
-    autoItemCode: !product.itemCode,
+    autoItemCode: false,
     price: product.basePrice,
     discountPrice: product.discountPrice ? String(product.discountPrice) : '',
     stock: product.stock ?? 0,
+    productWidthCm: product.widthCm ?? 0,
+    productHeightCm: product.heightCm ?? 0,
+    productDepthCm: product.depthCm ?? 0,
+    productDimensions: product.dimensions ?? '',
+    productWeightGr: product.weight ?? 0,
+    productMeasure: product.primaryMeasure ?? (product.weight && !product.widthCm ? 'weight' : 'size'),
     categoryId: refId(product.category),
-    secondaryCategoryIds: product.secondaryCategoryIds ?? [],
+    secondaryCategoryIds: Array.isArray(product.secondaryCategoryIds)
+      ? product.secondaryCategoryIds.map(refId).filter(Boolean)
+      : [],
     subCategoryId: refId(product.subcategory),
     images,
-    variants: (product.variants ?? []).map((variant, index) => ({
+    variants: (Array.isArray(product.variants) ? product.variants : []).filter(Boolean).map((variant, index) => ({
+      itemCode: variant.itemCode ?? '',
+      slug: variant.slug ?? '',
       size: variant.size,
       color: variant.colorName?.en || variant.color,
       colorEs: variant.colorName?.es || variant.color,
@@ -293,10 +425,11 @@ export function productToFormValues(product: Product): ProductFormValues {
       stock: variant.stock,
       price: variant.price,
       sku: variant.sku,
-      weight: variant.weight ?? 170,
-      widthCm: variant.widthCm ?? 40,
-      heightCm: variant.heightCm ?? 58,
-      depthCm: variant.depthCm ?? 20,
+      // Empty stays empty: a missing size or weight must never be saved back as a made-up value.
+      weight: variant.weight ?? 0,
+      widthCm: variant.widthCm ?? 0,
+      heightCm: variant.heightCm ?? 0,
+      depthCm: variant.depthCm ?? 0,
       dimensions: variant.dimensions ?? '',
       isPrimary: variant.isPrimary ?? index === 0,
       imagesText: (variant.images ?? [])
@@ -317,7 +450,7 @@ export function productToFormValues(product: Product): ProductFormValues {
     metaTitleEs: product.seo?.metaTitle?.es ?? '',
     metaDescriptionEn: product.seo?.metaDescription?.en ?? '',
     metaDescriptionEs: product.seo?.metaDescription?.es ?? '',
-    keywords: (product.seo?.keywords ?? []).join(', '),
+    keywords: (Array.isArray(product.seo?.keywords) ? product.seo.keywords : []).join(', '),
     canonicalUrl: product.seo?.canonicalUrl ?? '',
     lifecycle: product.lifecycle ?? (product.isActive ? "published" : "draft"),
     isActive: product.isActive,
@@ -331,10 +464,22 @@ export function productToFormValues(product: Product): ProductFormValues {
     boxWidth: product.boxSize?.width ?? 0,
     boxHeight: product.boxSize?.height ?? 0,
     unitType: product.unitType ?? 'piece',
+    setNested: product.setContents?.nested ?? false,
+    setPieces: (product.setContents?.pieces ?? []).map((piece) => ({
+      name: piece.name,
+      label: piece.label ?? '',
+      quantity: piece.quantity,
+      widthCm: piece.widthCm ?? 0,
+      heightCm: piece.heightCm ?? 0,
+      depthCm: piece.depthCm ?? 0,
+      weightKg: piece.weightKg ?? 0,
+    })),
     isB2B: product.isB2B ?? true,
     isB2C: product.isB2C ?? true,
     minimumOrderQty: product.minimumOrderQty ?? product.customization?.moq ?? 1,
     hsCode: product.hsCode ?? '',
+    gsm: product.gsm ?? 0,
+    shape: product.shape ?? '',
     countryOfOrigin: product.countryOfOrigin ?? 'Bangladesh',
     volumeTiers: product.volumeTiers?.length
       ? product.volumeTiers.map((tier) => ({
@@ -352,10 +497,28 @@ export function productToFormValues(product: Product): ProductFormValues {
           extraPrice: side.extraPrice ?? 0,
         }))
       : defaultCustomizationSides,
+    customizationModules: modulesFromProduct(product.customization),
+    cartonOptions: cartonRowsFromProduct(product.cartonOptions),
   };
 }
 
-export function formValuesToPayload(values: ProductFormValues): CreateProductRequest {
+/** Empty sizes (0) are left out, so the storefront only shows what the admin entered. */
+const setContentsPayload = (values: ProductFormValues): SetContents => ({
+  nested: values.setNested,
+  pieces: values.setPieces.map((piece) => ({
+    name: piece.name,
+    label: piece.name === 'custom' ? piece.label?.trim() || undefined : undefined,
+    quantity: piece.quantity,
+    widthCm: piece.widthCm || undefined,
+    heightCm: piece.heightCm || undefined,
+    depthCm: piece.depthCm || undefined,
+    weightKg: piece.weightKg || undefined,
+  })),
+});
+
+export function formValuesToPayload(
+  values: ProductFormValues,
+): CreateProductRequest {
   const discount = values.discountPrice?.trim();
   const keywords = values.keywords
     ? values.keywords
@@ -366,46 +529,52 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
   const subCategoryId = /^[0-9a-fA-F]{24}$/.test(values.subCategoryId ?? '')
     ? values.subCategoryId
     : null;
-  const variants = values.variants.map((variant, index) => ({
-    size: variant.size,
-    color: variant.color.trim(),
-    colorName: {
-      en: variant.color.trim(),
-    },
-    colorHex: variant.colorHex.trim(),
-    stock: variant.stock,
-    price: variant.price,
-    sku: variant.sku.trim(),
-    weight: variant.weight || undefined,
-    widthCm: variant.widthCm || undefined,
-    heightCm: variant.heightCm || undefined,
-    depthCm: variant.depthCm || undefined,
-    dimensions: (() => {
-      const typed = variant.dimensions?.trim();
-      if (typed) return typed;
-      const parts = [variant.widthCm, variant.heightCm, variant.depthCm].filter(
-        (value) => value != null && Number(value) > 0,
-      );
-      return parts.length ? `D:${parts.join('x')}` : undefined;
-    })(),
-    isPrimary: Boolean(variant.isPrimary) || index === 0,
-    images: splitUrls(variant.imagesText),
-    title: {
-      en: variant.titleEn?.trim() || '',
-    },
-    description: {
-      en: variant.descriptionEn?.trim() || '',
-    },
-    specifications: {
-      en: variant.specificationsEn?.trim() || '',
-    },
-    manufacturer: {
-      en: variant.manufacturerEn?.trim() || '',
-    },
-    materials: {
-      en: variant.materialsEn?.trim() || '',
-    },
-  }));
+  const variants = values.variants.map((variant, index) => {
+    return {
+      itemCode: variant.itemCode?.trim() || undefined,
+      slug: variant.slug?.trim() || undefined,
+      size: variant.size,
+      color: variant.color.trim(),
+      colorName: {
+        en: variant.color.trim(),
+      },
+      colorHex: variant.colorHex.trim(),
+      stock: variant.stock,
+      price: variant.price,
+      sku: variant.sku.trim(),
+      weight: variant.weight || undefined,
+      widthCm: variant.widthCm || undefined,
+      heightCm: variant.heightCm || undefined,
+      depthCm: variant.depthCm || undefined,
+      dimensions: (() => {
+        const typed = variant.dimensions?.trim();
+        if (typed) return typed;
+        const parts = [variant.widthCm, variant.heightCm, variant.depthCm].filter(
+          (value) => value != null && Number(value) > 0,
+        );
+        return parts.length ? `D:${parts.join('x')}` : undefined;
+      })(),
+      isPrimary:
+        Boolean(variant.isPrimary)
+        || (index === 0 && !values.variants.some((item) => item.isPrimary)),
+      images: splitUrls(variant.imagesText),
+      title: {
+        en: variant.titleEn?.trim() || '',
+      },
+      description: {
+        en: variant.descriptionEn?.trim() || '',
+      },
+      specifications: {
+        en: variant.specificationsEn?.trim() || '',
+      },
+      manufacturer: {
+        en: variant.manufacturerEn?.trim() || '',
+      },
+      materials: {
+        en: variant.materialsEn?.trim() || '',
+      },
+    };
+  });
 
   return {
     name: values.titleEn.trim(),
@@ -415,16 +584,22 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
     itemCode: values.autoItemCode ? undefined : values.itemCode?.trim() || undefined,
     isCustomizable: values.customizationEnabled,
     unitType: values.unitType,
+    setContents: values.unitType === 'set' ? setContentsPayload(values) : null,
     boxSize: {
       length: values.boxLength,
       width: values.boxWidth,
       height: values.boxHeight,
     },
     unitsPerBox: values.boxUnits,
+    cartonOptions: cartonRowsToPayload(values.cartonOptions),
     isB2B: values.isB2B,
     isB2C: values.isB2C,
     minimumOrderQty: values.minimumOrderQty,
     hsCode: values.hsCode?.trim() || undefined,
+    // Always sent, so clearing the field removes a GSM saved earlier.
+    gsm: values.gsm > 0 ? values.gsm : 0,
+    // null clears a saved shape, so the category default applies again.
+    shape: values.shape || null,
     countryOfOrigin: values.countryOfOrigin?.trim() || undefined,
     category: values.categoryId,
     secondaryCategoryIds: values.secondaryCategoryIds ?? [],
@@ -434,15 +609,32 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
     basePrice: values.price,
     discountPrice: discount ? Number(discount) : null,
     stock: variants.length > 0 ? variants.reduce((sum, item) => sum + item.stock, 0) : values.stock,
+    widthCm: values.productWidthCm || undefined,
+    heightCm: values.productHeightCm || undefined,
+    depthCm: values.productDepthCm || undefined,
+    dimensions: values.productDimensions?.trim() || undefined,
+    weight: values.productWeightGr || undefined,
+    primaryMeasure: values.productMeasure,
+    cbmPerUnit: values.productWidthCm > 0 && values.productHeightCm > 0 && values.productDepthCm > 0
+      ? Number(((values.productWidthCm * values.productHeightCm * values.productDepthCm) / 1_000_000).toFixed(6))
+      : undefined,
     variants: variants.length > 0 ? variants : undefined,
     images: values.images.map((image) => ({
-      url: image.url.trim(),
+      url: absoluteSiteUrl(image.url.trim()),
       altText: {
         en: image.altEn?.trim() || values.titleEn.trim(),
       },
     })),
-    title: { en: values.titleEn.trim() },
+    title: {
+      en: values.titleEn.trim(),
+    },
     translations: {
+      title: {
+        en: values.titleEn.trim(),
+      },
+      description: {
+        en: values.descriptionEn.trim(),
+      },
       en: {
         name: values.titleEn.trim(),
         description: values.descriptionEn.trim(),
@@ -468,7 +660,7 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
         en: values.metaDescriptionEn?.trim() || values.descriptionEn.trim(),
       },
       keywords,
-      canonicalUrl: values.canonicalUrl?.trim() || undefined,
+      canonicalUrl: values.canonicalUrl?.trim() ? absoluteSiteUrl(values.canonicalUrl.trim()) : undefined,
     },
     lifecycle: values.lifecycle ?? (values.isActive ? "published" : "draft"),
     isActive: values.lifecycle ? values.lifecycle === "published" : values.isActive,
@@ -487,11 +679,41 @@ export function formValuesToPayload(values: ProductFormValues): CreateProductReq
       enabled: values.customizationEnabled,
       moq: values.customizationMoq,
       brandedSurcharge: values.brandedSurcharge,
-      sides: values.customizationSides.map((side) => ({
-        key: side.key.trim().toLowerCase().replace(/\s+/g, '-'),
-        label: { en: side.labelEn.trim() },
-        extraPrice: side.extraPrice,
-      })),
+      sides: values.customizationSides.map((side) => {
+        return {
+          key: side.key.trim().toLowerCase().replace(/\s+/g, '-'),
+          label: {
+            en: side.labelEn.trim(),
+          },
+          extraPrice: side.extraPrice,
+        };
+      }),
+      ...modulesToPayload(values.customizationModules),
     },
   } as CreateProductRequest;
+}
+
+/**
+ * Form values for "Duplicate product": everything is copied except identity.
+ * Item code, SKUs and web addresses are cleared so the form assigns new ones,
+ * and the copy starts as a draft so nothing goes live by accident.
+ */
+export function productToDuplicateFormValues(product: Product): ProductFormValues {
+  const values = productToFormValues(product);
+  return {
+    ...values,
+    titleEn: `${values.titleEn} (copy)`,
+    titleEs: values.titleEs ? `${values.titleEs} (copia)` : values.titleEs,
+    slug: '',
+    sku: '',
+    itemCode: '',
+    autoItemCode: true,
+    canonicalUrl: '',
+    metaTitleEn: '',
+    metaTitleEs: '',
+    lifecycle: 'draft',
+    isActive: false,
+    isFeatured: false,
+    variants: values.variants.map((variant) => ({ ...variant, sku: '', itemCode: '', slug: '' })),
+  };
 }

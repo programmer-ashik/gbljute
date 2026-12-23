@@ -20,6 +20,7 @@ export interface Category {
   parentCategory?: string | null;
   icon?: string;
   image?: string;
+  images?: string[];
   translations: {
     en: CategoryTranslation;
     es?: CategoryTranslation;
@@ -52,6 +53,7 @@ export interface CreateCategoryRequest {
   parentCategory?: string | null;
   icon?: string;
   image?: string;
+  images?: string[];
   translations: {
     en: BilingualTranslation;
     es?: BilingualTranslation;
@@ -71,6 +73,7 @@ export interface UpdateCategoryRequest {
   parentCategory?: string | null;
   icon?: string;
   image?: string;
+  images?: string[];
   translations?: {
     en?: BilingualTranslation;
     es?: BilingualTranslation;

@@ -1,13 +1,5 @@
 import type { Language, Product, ProductRef, ProductSize, ProductVariant } from '@/types';
 
-export const SIZE_DIMENSIONS_CM: Record<ProductSize, string> = {
-  S: '30x40x12',
-  M: '35x48x16',
-  L: '40x58x20',
-  XL: '45x65x25',
-  ONE: '40x58x20',
-};
-
 export type ProductBoxSize = { length: number; width: number; height: number };
 
 export function hasCompleteBox(
@@ -44,18 +36,15 @@ export function resolveVariantBoxSize(
   if (!variant) return undefined;
   const fromDimensions = parseCmTriple(variant.dimensions);
   if (fromDimensions) return fromDimensions;
-  const depthFromSize = variant.size ? parseCmTriple(SIZE_DIMENSIONS_CM[variant.size]) : undefined;
-  if (Number(variant.widthCm) > 0 && Number(variant.heightCm) > 0) {
-    const height = Number(variant.depthCm) > 0 ? Number(variant.depthCm) : depthFromSize?.height ?? 0;
-    if (height > 0) {
-      return {
-        length: Number(variant.widthCm),
-        width: Number(variant.heightCm),
-        height,
-      };
-    }
+  // Only real sizes: never a made-up size from the size code (S, M, L…).
+  if (Number(variant.widthCm) > 0 && Number(variant.heightCm) > 0 && Number(variant.depthCm) > 0) {
+    return {
+      length: Number(variant.widthCm),
+      width: Number(variant.heightCm),
+      height: Number(variant.depthCm),
+    };
   }
-  return depthFromSize;
+  return undefined;
 }
 
 /** Carton / product size from the Product model: boxSize, then variant L×W×H, then size code. */
@@ -76,9 +65,6 @@ export function resolveProductUnitsPerBox(product: Product): number | undefined 
   const units = product.unitsPerBox ?? product.boxPricing?.unitsPerBox;
   return units && units > 0 ? units : undefined;
 }
-
-export const GRAMMAGE_OPTIONS = ['120gr', '140gr', '170gr'] as const;
-export type GrammageOption = (typeof GRAMMAGE_OPTIONS)[number];
 
 export function catalogRefId(value: ProductRef | null | undefined): string {
   if (!value) return '';
@@ -112,19 +98,6 @@ export function isToteCustomizerProduct(product: Product): boolean {
     .join(' ')
     .toLowerCase();
   return /tote|shopper|bolso|bolsa|bandolera|\bbags?\b/.test(haystack);
-}
-
-export function productDimensionsLabel(size?: ProductSize | ''): string {
-  const key: ProductSize = size && size in SIZE_DIMENSIONS_CM ? size : 'L';
-  return `${SIZE_DIMENSIONS_CM[key]} (cm)`;
-}
-
-export function defaultGrammage(product: Product): GrammageOption {
-  const haystack = `${product.description} ${product.name}`.toLowerCase();
-  const match = haystack.match(/\b(120|140|170)\s*(gr|g\/m|g\/m²|gsm)\b/);
-  if (match?.[1] === '120') return '120gr';
-  if (match?.[1] === '140') return '140gr';
-  return '170gr';
 }
 
 export function fallbackDescription(language: Language): string {
@@ -294,6 +267,13 @@ export function applyColorToCopy(text: string, colorNames: string[], nextColor: 
   return alreadyHasColor ? result : `${text} — ${nextColor}`.replace(/^ — /, nextColor);
 }
 
+/**
+ * Until 2026-12-18 the product form saved "34x60 cm" (stored as "34x60-cm") as a
+ * variant's size when none was entered. It is not a real size: treat it as empty.
+ */
+export const isPlaceholderSize = (text?: string | null) =>
+  /^\s*(?:D:)?\s*34\s*[x×]\s*60[\s-]*(?:\(?cm\)?)?\s*$/i.test(text ?? '');
+
 export function variantSizeLabel(variant?: {
   dimensions?: string;
   widthCm?: number;
@@ -302,7 +282,7 @@ export function variantSizeLabel(variant?: {
   size?: ProductSize;
 }): string {
   if (!variant) return '';
-  if (variant.dimensions?.trim()) {
+  if (variant.dimensions?.trim() && !isPlaceholderSize(variant.dimensions)) {
     const raw = variant.dimensions.trim();
     return /\bcm\b/i.test(raw) ? raw : `${raw} (cm)`;
   }
@@ -310,7 +290,8 @@ export function variantSizeLabel(variant?: {
     const depth = variant.depthCm ? `x${variant.depthCm}` : '';
     return `${variant.widthCm}x${variant.heightCm}${depth} (cm)`;
   }
-  return productDimensionsLabel(variant.size);
+  // No entered size: show nothing rather than a made-up size from the size code.
+  return '';
 }
 
 export function seoDimensionLabel(variant?: {

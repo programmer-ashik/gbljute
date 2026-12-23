@@ -25,6 +25,9 @@ export interface IImportCostConfig extends Document {
   seaFreightForty: number;
   airFreightPerCbm: number;
   railFreightPerCbm: number;
+  /** When an admin last saved the rates. Rates are only used once reviewed. */
+  ratesReviewedAt?: Date | null;
+  ratesReviewedBy?: mongoose.Types.ObjectId | null;
   updatedBy?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -58,16 +61,18 @@ const importCostSchema = new Schema<IImportCostConfig>(
     },
     freeSpacePercentage: { type: Number, default: 20, min: 0, max: 90 },
     defaultCurrency: { type: String, enum: ["USD", "EUR"], default: "EUR" },
-    vatRate: { type: Number, default: 21, min: 0, max: 100 },
+    vatRate: { type: Number, default: 0, min: 0, max: 100 },
     customsDutyRates: { type: [dutySchema], default: [] },
-    insurancePercentage: { type: Number, default: 0.5, min: 0 },
-    handlingFee: { type: Number, default: 150, min: 0 },
-    documentationFee: { type: Number, default: 80, min: 0 },
+    insurancePercentage: { type: Number, default: 0, min: 0 },
+    handlingFee: { type: Number, default: 0, min: 0 },
+    documentationFee: { type: Number, default: 0, min: 0 },
     agentCommission: { type: Number, default: 0, min: 0 },
-    seaFreightTwenty: { type: Number, default: 1800, min: 0 },
-    seaFreightForty: { type: Number, default: 2800, min: 0 },
-    airFreightPerCbm: { type: Number, default: 350, min: 0 },
-    railFreightPerCbm: { type: Number, default: 90, min: 0 },
+    seaFreightTwenty: { type: Number, default: 0, min: 0 },
+    seaFreightForty: { type: Number, default: 0, min: 0 },
+    airFreightPerCbm: { type: Number, default: 0, min: 0 },
+    railFreightPerCbm: { type: Number, default: 0, min: 0 },
+    ratesReviewedAt: { type: Date, default: null },
+    ratesReviewedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true },
@@ -78,13 +83,8 @@ export const ImportCostConfig = mongoose.model<IImportCostConfig>(
   importCostSchema,
 );
 
-export const DEFAULT_HS_CODES: IDutyRate[] = [
-  { hsCode: "530310", dutyPercentage: 0, description: "Jute and other textile bast fibres, raw or retted" },
-  { hsCode: "530710", dutyPercentage: 4, description: "Yarn of jute or of other textile bast fibres" },
-  { hsCode: "531010", dutyPercentage: 8, description: "Woven fabrics of jute or of other textile bast fibres" },
-  { hsCode: "630510", dutyPercentage: 12, description: "Sacks and bags, of jute or of other textile bast fibres" },
-  { hsCode: "460219", dutyPercentage: 4.7, description: "Basketwork, wickerwork of vegetable materials" },
-];
+/** New installs start with an empty duty table: duty rates come from the admin, never from code. */
+export const DEFAULT_HS_CODES: IDutyRate[] = [];
 
 const cbmOf = (d: { length: number; width: number; height: number }) =>
   Number(((d.length * d.width * d.height) / 1_000_000).toFixed(4));
@@ -103,14 +103,16 @@ export const defaultImportCostConfig = () => ({
   },
   freeSpacePercentage: 20,
   defaultCurrency: "EUR" as const,
-  vatRate: 21,
+  // No rates are assumed: the admin enters and reviews real figures on the Import cost page.
+  vatRate: 0,
   customsDutyRates: DEFAULT_HS_CODES,
-  insurancePercentage: 0.5,
-  handlingFee: 150,
-  documentationFee: 80,
+  insurancePercentage: 0,
+  handlingFee: 0,
+  documentationFee: 0,
   agentCommission: 0,
-  seaFreightTwenty: 1800,
-  seaFreightForty: 2800,
-  airFreightPerCbm: 350,
-  railFreightPerCbm: 90,
+  seaFreightTwenty: 0,
+  seaFreightForty: 0,
+  airFreightPerCbm: 0,
+  railFreightPerCbm: 0,
+  ratesReviewedAt: null,
 });

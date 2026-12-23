@@ -45,7 +45,7 @@ export const isLocale = (value: unknown): value is AppLocale =>
 export const resolveActiveLocales = (
   active?: readonly string[] | null,
 ): AppLocale[] => {
-  const filtered = (active ?? [])
+  const filtered = (Array.isArray(active) ? active : [])
     .map((code) => String(code).toLowerCase())
     .filter(isLocale);
   const unique = [...new Set(filtered)];

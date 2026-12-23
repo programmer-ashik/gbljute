@@ -27,6 +27,9 @@ export async function loadPdfImage(raw: string): Promise<string | undefined> {
   try { url = new URL(raw); } catch { return undefined; }
   if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443')) return undefined;
   if (isIP(url.hostname) && !isPublicImageAddress(url.hostname)) return undefined;
+  if (url.hostname === 'res.cloudinary.com' && url.pathname.includes('/image/upload/')) {
+    url.pathname = url.pathname.replace('/image/upload/', '/image/upload/f_jpg,q_85,w_1200/');
+  }
   return new Promise(resolve => {
     let settled = false;
     const finish = (value?: string) => { if (!settled) { settled = true; resolve(value); } };
@@ -34,7 +37,8 @@ export async function loadPdfImage(raw: string): Promise<string | undefined> {
       lookup: (hostname, _options, callback) => {
         void lookup(hostname, { all: true }).then(addresses => {
           const safe = addresses.find(row => isPublicImageAddress(row.address));
-          if (!safe) callback(new Error('PDF image host does not resolve to a public address'), '', 4);
+          if (!safe) callback(new Error('PDF image host does not resolve to a public address'), _options.all ? [] : '', 4);
+          else if (_options.all) callback(null, [safe]);
           else callback(null, safe.address, safe.family);
         }).catch(error => callback(error as Error, _options.all ? [] : '', 4));
       },

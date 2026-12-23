@@ -14,6 +14,8 @@ const buildUsersQuery = (params: UsersQueryParams = {}): string => {
   if (params.search) searchParams.set('search', params.search);
   if (params.role) searchParams.set('role', params.role);
   if (params.isActive !== undefined) searchParams.set('isActive', String(params.isActive));
+  if (params.buyerStatus) searchParams.set('buyerStatus', params.buyerStatus);
+  if (params.staff) searchParams.set('staff', 'true');
   const query = searchParams.toString();
   return query ? `?${query}` : '';
 };
@@ -52,6 +54,22 @@ export const usersApi = apiSlice.injectEndpoints({
         { type: 'Customer', id },
       ],
     }),
+    setBuyerStatus: builder.mutation<
+      ApiSuccessResponse<User>,
+      { id: string; status: 'approved' | 'rejected'; note?: string }
+    >({
+      query: ({ id, status, note }) => ({
+        url: `/users/${id}/buyer-status`,
+        method: 'PATCH',
+        body: { status, note },
+      }),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: 'User', id },
+        { type: 'Users', id: 'LIST' },
+        { type: 'Customer', id },
+        'Dashboard',
+      ],
+    }),
     deleteUser: builder.mutation<void, string>({
       query: (id) => ({
         url: `/users/${id}`,
@@ -66,5 +84,6 @@ export const {
   useGetUsersQuery,
   useGetUserByIdQuery,
   useUpdateUserMutation,
+  useSetBuyerStatusMutation,
   useDeleteUserMutation,
 } = usersApi;

@@ -8,7 +8,6 @@ import {
   readCurrency,
   readLanguage,
   writeCurrency,
-  writeLanguage,
 } from '@/utils/storage';
 
 interface LocaleState {
@@ -27,7 +26,6 @@ const localeSlice = createSlice({
   reducers: {
     setLanguage: (state, action: PayloadAction<Language>) => {
       state.language = action.payload;
-      writeLanguage(action.payload);
     },
     setCurrency: (state, action: PayloadAction<CurrencyCode>) => {
       state.currency = action.payload;

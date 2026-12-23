@@ -3,6 +3,8 @@ import type { PreferredLanguage } from './user.types';
 export type ProductSize = 'S' | 'M' | 'L' | 'XL' | 'ONE';
 
 export interface ProductVariant {
+  itemCode?: string;
+  slug?: string;
   size: ProductSize;
   sizeName?: LocalizedText;
   color: string;
@@ -49,11 +51,37 @@ export interface CustomizationSide {
   extraPrice: number;
 }
 
+export type CustomizationModule =
+  | 'size' | 'colour' | 'material' | 'parts' | 'print' | 'template' | 'attachment' | 'requirement' | 'proposal';
+export type CustomizationPreset = 'jute-bag' | 'seagrass' | 'jute-rug' | 'custom';
+
+/** One choice buyers can pick. extraPrice null: no price rule (price on request). */
+export interface CustomizationChoice {
+  key: string;
+  label: Partial<LocalizedText> & { en: string };
+  hex?: string;
+  extraPrice?: number | null;
+}
+
+export interface CustomizationPartOption {
+  key: string;
+  label: Partial<LocalizedText> & { en: string };
+  choices: CustomizationChoice[];
+}
+
 export interface ProductCustomization {
   enabled: boolean;
   moq: number;
   brandedSurcharge: number;
   sides?: CustomizationSide[];
+  preset?: CustomizationPreset;
+  modules?: CustomizationModule[];
+  colours?: CustomizationChoice[];
+  materials?: CustomizationChoice[];
+  parts?: CustomizationPartOption[];
+  printOptionKeys?: string[];
+  sizeLimits?: { minCm?: number | null; maxCm?: number | null };
+  estimateEnabled?: boolean;
 }
 
 export interface ProductTranslation {
@@ -87,8 +115,11 @@ export interface ProductSeo {
 
 export type ProductRef = string | { _id: string; name?: string; slug?: string };
 
+export type ProductShape = 'round' | 'box' | 'bag' | 'flat';
+
 export interface Product {
   _id: string;
+  translationPending?: boolean;
   name: string;
   slug: string;
   slugPath?: string;
@@ -98,14 +129,27 @@ export interface Product {
   isCustomizable?: boolean;
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
+  setContents?: SetContents | null;
   cbmPerUnit?: number;
+  dimensions?: string;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
+  /** Cartons the buyer can choose from; the default first. */
+  cartonOptions?: CartonOption[];
   containerCapacity?: { twentyFoot: number; fortyFoot: number };
   isB2B?: boolean;
   isB2C?: boolean;
   minimumOrderQty?: number;
   hsCode?: string;
+  /** Fabric weight in g/m² (jute and cotton fabrics); empty for seagrass, rugs etc. */
+  gsm?: number;
+  /** round, box, bag or flat; empty/null = from the category. */
+  shape?: ProductShape | null;
   countryOfOrigin?: string;
   category: ProductRef;
   lifecycle?: "draft" | "published" | "archived";
@@ -180,13 +224,26 @@ export interface CreateProductRequest {
   isCustomizable?: boolean;
   customizationTemplate?: string | null;
   unitType?: 'piece' | 'set' | 'dozen';
+  setContents?: SetContents | null;
   cbmPerUnit?: number;
+  dimensions?: string;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weight?: number;
+  primaryMeasure?: 'size' | 'weight';
   boxSize?: { length: number; width: number; height: number };
   unitsPerBox?: number;
+  /** Cartons the buyer can choose from; the default first. */
+  cartonOptions?: CartonOption[];
   isB2B?: boolean;
   isB2C?: boolean;
   minimumOrderQty?: number;
   hsCode?: string;
+  /** Fabric weight in g/m² (jute and cotton fabrics); empty for seagrass, rugs etc. */
+  gsm?: number;
+  /** round, box, bag or flat; empty/null = from the category. */
+  shape?: ProductShape | null;
   countryOfOrigin?: string;
   category: string;
   subcategory?: string | null;
@@ -238,3 +295,34 @@ export interface CreateProductRequest {
 }
 
 export interface UpdateProductRequest extends Partial<CreateProductRequest> {}
+
+export type SetPieceName = 'large' | 'medium' | 'small' | 'extraSmall' | 'piece' | 'custom';
+
+/** One kind of piece in a set: name, how many, size (cm) and optional weight (kg). */
+export interface SetPiece {
+  name: SetPieceName;
+  label?: string;
+  quantity: number;
+  widthCm?: number;
+  heightCm?: number;
+  depthCm?: number;
+  weightKg?: number;
+}
+
+/** What one set contains; prices, MOQ and cartons stay per set. */
+export interface SetContents {
+  nested: boolean;
+  pieces: SetPiece[];
+}
+
+/** A carton the product ships in. Buyers pick one; they cannot enter their own size. */
+export interface CartonOption {
+  key: string;
+  label?: { en?: string; es?: string; nl?: string; de?: string; ar?: string };
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  pcsPerCarton: number;
+  grossWeightKg?: number | null;
+  isDefault?: boolean;
+}

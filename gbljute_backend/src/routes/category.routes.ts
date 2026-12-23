@@ -6,8 +6,10 @@ import { Router } from "express";
 import { categoryController } from "../container.js";
 import { authMiddleware, optionalAuthMiddleware } from "../middlewares/auth.middleware.js";
 import { authorize } from "../middlewares/authorize.middleware.js";
+import { requirePermission } from "../middlewares/permission.middleware.js";
 import { validate } from "../middlewares/validate.middleware.js";
 import { writeLimiter } from "../middlewares/rate-limit.middleware.js";
+import { isCatalogueTemplateImagePath } from "../utils/catalogue-template-image.js";
 import {
   createCategorySchema,
   updateCategorySchema,
@@ -26,9 +28,7 @@ const router = Router();
 
 const adminWrite = [
   writeLimiter,
-  authMiddleware,
-  authorize("admin"),
-] as const;
+  authMiddleware] as const;
 
 router.get(
   "/",
@@ -45,53 +45,53 @@ router.get(
 router.get(
   "/dashboard/stats",
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:view"),
   categoryController.getDashboardStats,
 );
 router.get(
   "/deleted",
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:view"),
   validate(getDeletedCategoriesQuerySchema),
   categoryController.getDeletedCategories,
 );
 router.get(
   "/analytics",
   authMiddleware,
-  authorize("admin"),
+  requirePermission("products:view"),
   validate(getCategoriesQuerySchema),
   categoryController.getCategoryAnalytics,
 );
 
 router.patch(
   "/bulk/toggle",
-  ...adminWrite,
+  ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"),
   validate(bulkToggleSchema),
   categoryController.bulkToggleStatus,
 );
 router.delete(
   "/bulk",
-  ...adminWrite,
+  ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"),
   validate(bulkDeleteSchema),
   categoryController.bulkDelete,
 );
 router.patch(
   "/bulk/restore",
-  ...adminWrite,
+  ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"),
   validate(bulkRestoreSchema),
   categoryController.bulkRestore,
 );
 
 router.post(
   "/",
-  ...adminWrite,
+  ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"),
   validate(createCategorySchema),
   categoryController.createCategory,
 );
 
-router.patch("/:id/hero", ...adminWrite, validate(z.object({ params: z.object({ id: z.string().regex(/^[a-fA-F0-9]{24}$/) }), body: z.object({ title: z.string().trim().max(160), subtitle: z.string().trim().max(240), description: z.string().trim().max(1000), imageUrl: z.string().trim().max(2048).refine(value => !value || value.startsWith("https://")), enabled: z.boolean() }).strict() })), asyncHandler(async (req, res) => {
+router.patch("/:id/hero", ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"), validate(z.object({ params: z.object({ id: z.string().regex(/^[a-fA-F0-9]{24}$/) }), body: z.object({ title: z.string().trim().max(160).default(""), subtitle: z.string().trim().max(240).default(""), description: z.string().trim().max(1000).default(""), imageUrl: z.string().trim().max(2048).refine(value => !value || value.startsWith("https://") || isCatalogueTemplateImagePath(value)), enabled: z.boolean() }).strict() })), asyncHandler(async (req, res) => {
   const row = await Category.findById(req.params.id);
-  if (!row || !row.parentCategory || row.deletedAt) throw new ApiError(404, "Subcategory not found");
+  if (!row || row.deletedAt) throw new ApiError(404, "Category not found");
   row.heroSection = req.body;
   await row.save();
   res.json({ data: row });
@@ -109,13 +109,13 @@ router.get(
 );
 router.patch(
   "/:id/toggle",
-  ...adminWrite,
+  ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"),
   validate(toggleStatusSchema),
   categoryController.toggleCategoryStatus,
 );
 router.patch(
   "/:id/restore",
-  ...adminWrite,
+  ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"),
   validate(categoryParamsSchema),
   categoryController.restoreCategory,
 );
@@ -136,13 +136,13 @@ router.get(
 );
 router.patch(
   "/:id",
-  ...adminWrite,
+  ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"),
   validate(updateCategorySchema),
   categoryController.updateCategory,
 );
 router.delete(
   "/:id",
-  ...adminWrite,
+  ...adminWrite, requirePermission("products:edit"), requirePermission("products:edit"),
   validate(deleteCategorySchema),
   categoryController.softDeleteCategory,
 );

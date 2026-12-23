@@ -18,8 +18,8 @@ export class ProductRepository {
   async findById(id: string): Promise<IProduct | null> {
     return this.model
       .findById(id)
-      .populate("category", "name slug parentCategory")
-      .populate("subcategory", "name slug")
+      .populate("category", "name slug parentCategory translations")
+      .populate("subcategory", "name slug translations")
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -27,8 +27,8 @@ export class ProductRepository {
     const normalized = decodeURIComponent(slug).trim().toLowerCase();
     return this.model
       .findOne({ slug: normalized })
-      .populate("category", "name slug parentCategory")
-      .populate("subcategory", "name slug")
+      .populate("category", "name slug parentCategory translations")
+      .populate("subcategory", "name slug translations")
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -36,8 +36,8 @@ export class ProductRepository {
     const slug = decodeURIComponent(value).trim().toLowerCase();
     return this.model
       .findOne({ $or: [{ slug }, { slugPath: slug }, { previousPaths: slug }] })
-      .populate("category", "name slug parentCategory")
-      .populate("subcategory", "name slug")
+      .populate("category", "name slug parentCategory translations")
+      .populate("subcategory", "name slug translations")
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -45,8 +45,8 @@ export class ProductRepository {
     const normalized = decodeURIComponent(slugPath).replace(/^\/+|\/+$/g, "").toLowerCase();
     return this.model
       .findOne({ $or: [{ slugPath: normalized }, { previousPaths: normalized }] })
-      .populate("category", "name slug parentCategory")
-      .populate("subcategory", "name slug")
+      .populate("category", "name slug parentCategory translations")
+      .populate("subcategory", "name slug translations")
       .lean() as unknown as Promise<IProduct | null>;
   }
 
@@ -146,13 +146,24 @@ export class ProductRepository {
     quantity: number,
     session?: ClientSession,
   ): Promise<IProduct | null> {
-    return this.model
-      .findOneAndUpdate(
-        { _id: productId, "variants.sku": sku },
-        { $inc: { "variants.$.stock": quantity } },
-        { new: true, session },
-      )
-      .lean() as unknown as Promise<IProduct | null>;
+    // A decrease only matches while the variant still has enough stock, so two orders for
+    // the last pieces cannot push it below zero: the second gets null ("not enough stock").
+    const changed = await this.model.updateOne(
+      {
+        _id: productId,
+        variants: { $elemMatch: { sku, ...(quantity < 0 ? { stock: { $gte: -quantity } } : {}) } },
+      },
+      { $inc: { "variants.$.stock": quantity } },
+      { session },
+    );
+    if (!changed.matchedCount) return null;
+    // Keep the product total (shown in lists and filters) equal to the sum of its variants.
+    await this.model.updateOne(
+      { _id: productId },
+      [{ $set: { stock: { $sum: "$variants.stock" } } }],
+      { session },
+    );
+    return this.model.findById(productId).session(session ?? null).lean() as unknown as Promise<IProduct | null>;
   }
 
   async getProductsWithAggregation(filter: any = {}, options: any = {}) {
@@ -260,6 +271,9 @@ export class ProductRepository {
     }
 
     pipeline.push({ $match: match });
+    if (options.sort) {
+      pipeline.push({ $sort: options.sort });
+    }
 
     pipeline.push({
       $lookup: {
@@ -290,6 +304,7 @@ export class ProductRepository {
     pipeline.push({
       $project: {
         _id: 1,
+        createdAt: 1,
         lifecycle: 1,
         secondaryCategoryIds: 1,
         name: 1,
@@ -342,10 +357,6 @@ export class ProductRepository {
         },
       },
     });
-
-    if (options.sort) {
-      pipeline.push({ $sort: options.sort });
-    }
 
     const dataStages: PipelineStage.FacetPipelineStage[] = [];
     if (options.skip) {

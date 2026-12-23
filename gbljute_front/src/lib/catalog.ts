@@ -40,15 +40,77 @@ const toQuery = (params: ProductsQueryParams = {}): string => {
   return query ? `?${query}` : '';
 };
 
-const normalizeCatalogProduct = (product: Product): Product => {
-  const record = product as Product & { id?: string };
-  const id = String(record._id || record.id || '');
-  const slugPath = record.slugPath || record.slug || '';
-  const slug =
-    record.slug ||
-    (slugPath.includes('/') ? slugPath.slice(slugPath.lastIndexOf('/') + 1) : slugPath);
-  return { ...record, _id: id, slug, slugPath: record.slugPath || slug };
+const object = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : null;
+const string = (value: unknown): string => typeof value === 'string' ? value : '';
+const number = (value: unknown, fallback = 0): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+const optionalNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+const rows = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter((item) => object(item) !== null) as Record<string, unknown>[] : [];
+
+const normalizeCatalogProduct = (value: unknown): Product | null => {
+  const record = object(value);
+  if (!record) return null;
+  const id = string(record._id) || string(record.id);
+  if (!id) return null;
+  const slugPath = string(record.slugPath) || string(record.slug);
+  const slug = string(record.slug) || slugPath.split('/').at(-1) || '';
+  const variants = rows(record.variants).map((variant) => ({
+    ...variant,
+    sku: string(variant.sku),
+    color: string(variant.color),
+    size: string(variant.size),
+    stock: number(variant.stock),
+    // Missing under the price lock: keep it missing, never 0.
+    price: optionalNumber(variant.price),
+    images: Array.isArray(variant.images) ? variant.images.filter(Boolean) : [],
+  }));
+  const colorGalleries = rows(record.colorGalleries).map((gallery) => ({
+    ...gallery,
+    color: string(gallery.color),
+    images: Array.isArray(gallery.images) ? gallery.images.filter(Boolean) : [],
+  }));
+  const customization = object(record.customization);
+  const seo = object(record.seo);
+  return {
+    ...record,
+    _id: id,
+    name: string(record.name),
+    description: string(record.description),
+    slug,
+    slugPath: slugPath || slug,
+    sku: string(record.sku),
+    basePrice: optionalNumber(record.basePrice),
+    stock: number(record.stock),
+    variants,
+    images: Array.isArray(record.images) ? record.images.filter(Boolean) : [],
+    colorGalleries,
+    volumeTiers: record.volumeTiers == null ? undefined : rows(record.volumeTiers).map((tier) => ({
+      minQty: number(tier.minQty, 1),
+      maxQty: tier.maxQty == null ? null : number(tier.maxQty),
+      discountPct: number(tier.discountPct),
+      unitPrice: tier.unitPrice == null ? null : number(tier.unitPrice),
+    })),
+    customization: customization ? {
+      ...customization,
+      enabled: customization.enabled === true,
+      moq: number(customization.moq, 1),
+      brandedSurcharge: optionalNumber(customization.brandedSurcharge),
+      sides: rows(customization.sides).map((side) => ({
+        ...side, key: string(side.key), extraPrice: optionalNumber(side.extraPrice),
+      })),
+    } : undefined,
+    seo: seo ? { ...seo, canonicalUrl: string(seo.canonicalUrl) } : undefined,
+    averageRating: number(record.averageRating),
+    totalReviews: number(record.totalReviews),
+  } as Product;
 };
+
+const normalizeProducts = (value: unknown): Product[] =>
+  Array.isArray(value) ? value.map(normalizeCatalogProduct).filter((item): item is Product => item !== null) : [];
 
 export async function fetchProducts(
   params: ProductsQueryParams = {},
@@ -58,8 +120,13 @@ export async function fetchProducts(
     `/products${toQuery({ ...params, lang: language })}`,
     language,
   );
-  const result = payload?.data ?? { data: [], total: 0, page: 1, limit: params.limit ?? 12 };
-  return { ...result, data: result.data.map(normalizeCatalogProduct) };
+  const result = object(payload?.data);
+  return {
+    data: normalizeProducts(result?.data),
+    total: number(result?.total),
+    page: number(result?.page, 1),
+    limit: number(result?.limit, params.limit ?? 12),
+  };
 }
 
 export async function fetchNewArrivals(language: Language = 'en', limit = 8) {
@@ -67,7 +134,7 @@ export async function fetchNewArrivals(language: Language = 'en', limit = 8) {
     `/products/new-arrivals?limit=${limit}&lang=${language}`,
     language,
   );
-  return (payload?.data.data ?? []).map(normalizeCatalogProduct);
+  return normalizeProducts(payload?.data?.data);
 }
 
 export async function fetchBestSellers(language: Language = 'en', limit = 8) {
@@ -75,7 +142,7 @@ export async function fetchBestSellers(language: Language = 'en', limit = 8) {
     `/products/best-sellers?limit=${limit}&lang=${language}`,
     language,
   );
-  return (payload?.data.data ?? []).map(normalizeCatalogProduct);
+  return normalizeProducts(payload?.data?.data);
 }
 
 export async function fetchProduct(id: string, language: Language = 'en') {
@@ -83,7 +150,7 @@ export async function fetchProduct(id: string, language: Language = 'en') {
     `/products/${id}?lang=${language}`,
     language,
   );
-  return payload?.data ? normalizeCatalogProduct(payload.data) : null;
+  return normalizeCatalogProduct(payload?.data);
 }
 
 export async function fetchProductBySlug(slug: string, language: Language = 'en') {
@@ -91,7 +158,8 @@ export async function fetchProductBySlug(slug: string, language: Language = 'en'
     `/products/slug/${encodeURIComponent(slug)}?lang=${language}`,
     language,
   );
-  if (payload?.data) return normalizeCatalogProduct(payload.data);
+  const product = normalizeCatalogProduct(payload?.data);
+  if (product) return product;
   return fetchProduct(slug, language);
 }
 
@@ -128,7 +196,7 @@ export async function fetchProductByPath(slugPath: string, language: Language = 
     `/products/by-path?path=${encodeURIComponent(slugPath)}&lang=${language}`,
     language,
   );
-  return payload?.data ? normalizeCatalogProduct(payload.data) : null;
+  return normalizeCatalogProduct(payload?.data);
 }
 
 export async function fetchProductIds(limit = 100) {
@@ -155,8 +223,8 @@ export async function fetchRelatedProducts(
     language,
   );
   const data = payload?.data;
-  const list = Array.isArray(data) ? data : data?.data ?? [];
-  return list.map(normalizeCatalogProduct);
+  const list = Array.isArray(data) ? data : object(data)?.data;
+  return normalizeProducts(list);
 }
 
 export async function fetchCategoryTree(language: Language = 'en') {

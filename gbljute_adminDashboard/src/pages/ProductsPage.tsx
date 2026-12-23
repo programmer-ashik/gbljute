@@ -1,6 +1,6 @@
-import { ProductCsvImport } from "@/components/products/ProductCsvImport";
+import { ProductExcelImport } from "@/components/products/ProductExcelImport";
 import { useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -26,14 +26,29 @@ import {
   productDisplayName,
   productImageSrc,
 } from '@/utils/product';
-import { ActionDropdown } from '@/components/ui/ActionDropdown';
-import { AnimatedSelect } from '@/components/ui/AnimatedSelect';
-import { Modal } from '@/components/ui/Modal';
-import { Pagination } from '@/components/ui/Pagination';
+import {
+  ActionDropdown,
+  Alert,
+  HeadlessSelect,
+  Badge,
+  Button,
+  EmptyState,
+  Icon,
+  IconButton,
+  Modal,
+  PageHeader,
+  Pagination,
+  TableContainer,
+  TableSkeleton,
+  buttonClass,
+  useConfirm,
+} from '@/components/ui';
 import { FormField } from '@/components/forms/FormField';
-import { FormInput, FormSelect } from '@/components/forms/FormInput';
-import { DeleteConfirmToast } from '@/components/categories/DeleteConfirmToast';
-import { buildCategoryTree, flattenTree } from '@/components/categories/categoryTree';
+import { FormInput } from '@/components/forms/FormInput';
+import { publicSiteUrl } from '@/config/navigation';
+import { buildCategoryTree } from '@/components/categories/categoryTree';
+import { CategoryCascadeSelect } from '@/components/categories/CategoryCascadeSelect';
+import { EditOnly, useReadOnly } from '@/components/auth/ReadOnly';
 
 const PAGE_SIZE = 8;
 
@@ -86,17 +101,10 @@ const discountFormSchema = z
 
 type DiscountFormValues = z.infer<typeof discountFormSchema>;
 
-const confirmToastOptions = {
-  autoClose: false as const,
-  closeOnClick: false,
-  draggable: false,
-  closeButton: false,
-  className: '!w-[22rem] !max-w-[90vw]',
-};
-
 export function ProductsPage() {
+  const readOnly = useReadOnly();
   const navigate = useNavigate();
-  const publicSiteUrl = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/$/, "");
+  const confirm = useConfirm();
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -127,15 +135,6 @@ export function ProductsPage() {
       ),
     [categoryData],
   );
-  const categoryOptions = useMemo(
-    () =>
-      flattenTree(categoryTree).map((item) => ({
-        value: String(item._id),
-        label: `${item.depth > 0 ? `${'— '.repeat(item.depth)}` : ''}${item.name}`,
-        description: item.depth === 0 ? 'Main category' : `Subcategory · level ${item.depth + 1}`,
-      })),
-    [categoryTree],
-  );
 
   const query: ProductsQueryParams = {
     page,
@@ -153,7 +152,7 @@ export function ProductsPage() {
     { skip: !search, refetchOnMountOrArgChange: true },
   );
 
-  const { data, isLoading, isError } = search ? searchQuery : listQuery;
+  const { data, isLoading, isFetching, isError, refetch } = search ? searchQuery : listQuery;
   const [deleteProduct] = useDeleteProductMutation();
   const [updateProduct] = useUpdateProductMutation();
   const [toggleNewArrival, { isLoading: isTogglingArrival }] = useToggleNewArrivalMutation();
@@ -173,26 +172,20 @@ export function ProductsPage() {
     setSelectedIds([]);
   }, [page, search, category, statusFilter, minPrice, maxPrice]);
 
-  const handleDelete = (product: CatalogProduct) => {
-    toast.warning(
-      ({ closeToast }) => (
-        <DeleteConfirmToast
-          title={`Delete “${productDisplayName(product)}”?`}
-          message="This permanently removes the product from the catalog."
-          onConfirm={async () => {
-            try {
-              await deleteProduct(product._id).unwrap();
-              toast.success('Product deleted successfully');
-              closeToast?.();
-            } catch (error) {
-              toast.error(getErrorMessage(error, 'Failed to delete product'));
-            }
-          }}
-          onCancel={() => closeToast?.()}
-        />
-      ),
-      { ...confirmToastOptions, toastId: `delete-product-${product._id}` },
-    );
+  const handleDelete = async (product: CatalogProduct) => {
+    const ok = await confirm({
+      title: `Delete “${productDisplayName(product)}”?`,
+      message: 'This permanently removes the product from the catalogue. To hide it instead, deactivate it.',
+      confirmLabel: 'Delete product',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteProduct(product._id).unwrap();
+      toast.success('Product deleted');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to delete product'));
+    }
   };
 
   const handleToggle = async (product: CatalogProduct, field: 'isActive' | 'isFeatured', value: boolean) => {
@@ -246,23 +239,40 @@ export function ProductsPage() {
     setSelectedIds(allSelected ? [] : pageIds);
   };
 
-  return (
-    <div className="space-y-6 bg-[var(--bg-base)] text-[var(--text-primary)]">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-page-title">Products</h2>
-          <p className="text-page-subtitle">
-            Search, filter, and manage catalog products. Inactive products stay visible under All or Inactive.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {publicSiteUrl && <><a href={`${publicSiteUrl}/catalogue`} target="_blank" rel="noopener noreferrer" className="btn-secondary">View E-Catalogue</a><a href={`${publicSiteUrl}/api/v1/catalogue/pdf`} target="_blank" rel="noopener noreferrer" className="btn-secondary">Download catalogue PDF</a></>}
-          <Link to="/products/new" className="btn-primary">Add Product</Link>
-        </div>
-      </div>
+  const filtersActive = Boolean(search || category || minPrice || maxPrice || statusFilter !== 'all');
+  const clearFilters = () => {
+    setSearchInput('');
+    setSearch('');
+    setCategory('');
+    setMinPrice('');
+    setMaxPrice('');
+    setStatusFilter('all');
+    setPage(1);
+  };
+  const publicPreviewUrl = (product: CatalogProduct) =>
+    publicSiteUrl && product.isActive && product.lifecycle !== 'draft' && product.lifecycle !== 'archived' && product.variants?.[0]?.sku
+      ? `${publicSiteUrl}/catalogue/variants/${encodeURIComponent(product.variants[0].sku)}`
+      : null;
 
-      <ProductCsvImport />
-      <div className="flex gap-2">
+  const toolbar = selectedIds.length > 0 ? (
+    <div className="flex w-full flex-wrap items-center gap-2" role="region" aria-label="Bulk actions">
+      <p className="mr-2 text-sm font-medium text-heading">
+        {selectedIds.length} selected
+      </p>
+      <Button variant="secondary" size="sm" icon="star" disabled={isBulkUpdating} onClick={() => void handleBulkNewArrival(true)}>
+        Mark as new arrival
+      </Button>
+      <Button variant="secondary" size="sm" disabled={isBulkUpdating} onClick={() => void handleBulkNewArrival(false)}>
+        Remove new arrival
+      </Button>
+      <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setSelectedIds([])}>
+        Clear selection
+      </Button>
+    </div>
+  ) : (
+    <div className="flex w-full flex-col gap-3">
+    <div className="flex w-full flex-col gap-3 lg:flex-row lg:items-center">
+      <div role="radiogroup" aria-label="Status" className="inline-flex shrink-0 rounded-lg border border-border-default bg-muted p-0.5">
         {(
           [
             { id: 'all', label: 'All' },
@@ -273,40 +283,36 @@ export function ProductsPage() {
           <button
             key={item.id}
             type="button"
+            role="radio"
+            aria-checked={statusFilter === item.id}
             onClick={() => {
               setStatusFilter(item.id);
               setPage(1);
             }}
-            className={statusFilter === item.id ? 'btn-primary' : 'btn-secondary'}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              statusFilter === item.id ? 'bg-surface-card text-heading shadow-sm ring-1 ring-border-default' : 'text-secondary-text hover:text-heading'
+            }`}
           >
             {item.label}
           </button>
         ))}
       </div>
-
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-        <div className="md:col-span-2">
-          <FormInput
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search name, description, slug"
-            aria-label="Search products"
-          />
-        </div>
-        <AnimatedSelect
-          aria-label="Filter by category"
-          value={category}
-          onChange={(value) => {
-            setCategory(value);
-            setPage(1);
-          }}
-          options={[
-            { value: '', label: 'All categories', description: 'Show every product' },
-            ...categoryOptions,
-          ]}
+      <div className="relative min-w-0 flex-1">
+        <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-text" />
+        <FormInput
+          type="search"
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          placeholder="Search name, description or slug"
+          aria-label="Search products"
+          className="pl-9"
         />
+      </div>
+      <fieldset className="flex items-center gap-1.5">
+        <legend className="sr-only">Price range (EUR)</legend>
         <FormInput
           type="number"
+          inputMode="decimal"
           min="0"
           step="0.01"
           value={minPrice}
@@ -316,9 +322,12 @@ export function ProductsPage() {
           }}
           placeholder="Min €"
           aria-label="Minimum price"
+          className="w-24"
         />
+        <span aria-hidden="true" className="text-muted-text">–</span>
         <FormInput
           type="number"
+          inputMode="decimal"
           min="0"
           step="0.01"
           value={maxPrice}
@@ -328,177 +337,230 @@ export function ProductsPage() {
           }}
           placeholder="Max €"
           aria-label="Maximum price"
+          className="w-24"
         />
-      </div>
-
-      {selectedIds.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-base)] p-3">
-          <p className="text-sm font-medium text-[var(--text-heading)]">{selectedIds.length} selected</p>
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={isBulkUpdating}
-            onClick={() => void handleBulkNewArrival(true)}
-          >
-            Mark as New Arrival
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={isBulkUpdating}
-            onClick={() => void handleBulkNewArrival(false)}
-          >
-            Remove New Arrival
-          </button>
-        </div>
+      </fieldset>
+      {filtersActive && (
+        <Button variant="ghost" size="sm" icon="x" onClick={clearFilters} className="shrink-0">
+          Clear
+        </Button>
       )}
+    </div>
+      <CategoryCascadeSelect
+        compact
+        itemClassName="w-full sm:w-56"
+        nodes={categoryTree}
+        value={category}
+        onChange={(value) => {
+          setCategory(value);
+          setPage(1);
+        }}
+        noneLabel="All categories"
+      />
+    </div>
+  );
 
-      {isLoading && <p className="text-secondaryText">Loading products...</p>}
-      {isError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-error">
-          Failed to load products.
-        </div>
-      )}
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Products"
+        description="Search, filter and manage the catalogue. Inactive products stay listed under All and Inactive."
+        actions={
+          <>
+            {publicSiteUrl && (
+              <ActionDropdown
+                label="Catalogue"
+                items={[
+                  { label: 'View e-catalogue', icon: 'externalLink', onClick: () => window.open(`${publicSiteUrl}/catalogue`, '_blank', 'noopener') },
+                  { label: 'Download catalogue PDF', icon: 'download', onClick: () => window.open(`${publicSiteUrl}/api/v1/catalogue/pdf`, '_blank', 'noopener') },
+                ]}
+              />
+            )}
+            <EditOnly>
+            <ProductExcelImport />
+            <Link to="/products/new" className={buttonClass('primary')}>
+              <Icon name="plus" size={16} /> Add product
+            </Link>
+            </EditOnly>
+          </>
+        }
+      />
 
-      {!isLoading && !isError && (
-        <>
-          <div className="surface-table !overflow-visible">
-            <table className="min-w-full text-sm">
-              <thead className="bg-surface-foreground text-left text-secondaryText">
+      {isLoading ? (
+        <TableSkeleton columns={7} label="Loading products…" />
+      ) : isError ? (
+        <Alert
+          tone="danger"
+          title="Products could not be loaded"
+          action={
+            <Button variant="secondary" size="sm" icon="refresh" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          }
+        >
+          Check your connection or that the backend is running.
+        </Alert>
+      ) : (
+        <TableContainer
+          label="Products"
+          toolbar={toolbar}
+          footer={<Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} itemLabel="products" />}
+          className={isFetching ? 'opacity-70 transition-opacity' : 'transition-opacity'}
+        >
+          <table className="table-base">
+            <thead>
+              <tr>
+                <th scope="col" className="w-10">
+                  <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all products on this page" />
+                </th>
+                <th scope="col">Product</th>
+                <th scope="col">Category</th>
+                <th scope="col" className="text-right">Price</th>
+                <th scope="col" className="text-right">Sold</th>
+                <th scope="col" className="text-right">Stock</th>
+                <th scope="col">New arrival</th>
+                <th scope="col">Status</th>
+                <th scope="col" className="text-right">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.length === 0 ? (
                 <tr>
-                  <th className="px-4 py-3">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                      aria-label="Select all products"
-                    />
-                  </th>
-                  <th className="px-4 py-3 font-medium">Product</th>
-                  <th className="px-4 py-3 font-medium">Item code</th>
-                  <th className="px-4 py-3 font-medium">SKU</th>
-                  <th className="px-4 py-3 font-medium">Category</th>
-                  <th className="px-4 py-3 font-medium">Price</th>
-                  <th className="px-4 py-3 font-medium">Sales</th>
-                  <th className="px-4 py-3 font-medium">Stock</th>
-                  <th className="px-4 py-3 font-medium">New arrival</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Actions</th>
+                  <td colSpan={9} className="!p-0">
+                    {filtersActive ? (
+                      <EmptyState
+                        compact
+                        icon="search"
+                        title="No products match these filters"
+                        description="Try a different search or clear the filters."
+                        action={<Button variant="secondary" size="sm" onClick={clearFilters}>Clear filters</Button>}
+                      />
+                    ) : (
+                      <EmptyState
+                        compact
+                        icon="package"
+                        title="No products yet"
+                        description="Add your first product or import a CSV file."
+                        action={
+                          <EditOnly>
+                            <Link to="/products/new" className={buttonClass('primary', 'sm')}>
+                              <Icon name="plus" size={14} /> Add product
+                            </Link>
+                          </EditOnly>
+                        }
+                      />
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {products.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="px-4 py-8 text-center text-secondaryText">
-                      No products found
-                    </td>
-                  </tr>
-                ) : (
-                  products.map((product) => {
-                    const thumb = productImageSrc(product.images?.[0]);
-                    const newArrival = isNewArrivalFlag(product);
-                    return (
-                      <tr key={product._id} className="border-t border-borderDefault">
-                        <td className="px-4 py-3">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(product._id)}
-                            onChange={() => toggleSelected(product._id)}
-                            aria-label={`Select ${productDisplayName(product)}`}
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            {thumb ? (
-                              <img
-                                src={thumb}
-                                alt={productDisplayName(product)}
-                                className="h-10 w-10 rounded object-cover"
-                              />
-                            ) : (
-                              <div className="h-10 w-10 rounded bg-surface-foreground" />
+              ) : (
+                products.map((product) => {
+                  const thumb = productImageSrc(product.images?.[0]);
+                  const newArrival = isNewArrivalFlag(product);
+                  const name = productDisplayName(product);
+                  const sku = product.sku || product.variants?.[0]?.sku;
+                  // Show the item code and SKU once when they are the same value.
+                  const codes = [...new Set([product.itemCode, sku].map((code) => code?.trim()).filter(Boolean))].join(' · ');
+                  const preview = publicPreviewUrl(product);
+                  const selected = selectedIds.includes(product._id);
+                  const stock = product.stock ?? 0;
+                  return (
+                    <tr key={product._id} className={selected ? '[&>td]:!bg-accent-muted/60' : ''}>
+                      <td>
+                        <input type="checkbox" checked={selected} onChange={() => toggleSelected(product._id)} aria-label={`Select ${name}`} />
+                      </td>
+                      <td className="min-w-64">
+                        <div className="flex items-center gap-3">
+                          {thumb ? (
+                            <img src={thumb} alt="" loading="lazy" className="h-12 w-10 shrink-0 rounded-md border border-border-default object-cover" />
+                          ) : (
+                            <span className="flex h-12 w-10 shrink-0 items-center justify-center rounded-md bg-surface-foreground text-muted-text">
+                              <Icon name="image" size={16} />
+                            </span>
+                          )}
+                          <div className="min-w-0 max-w-72 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:thin]">
+                            <Link to={`/products/${product._id}/edit`} className="block font-medium text-heading hover:underline" title={name}>
+                              {name}
+                            </Link>
+                            <p className="text-xs text-muted-text">
+                              {codes || 'No code'}
+                              {product.totalReviews > 0 && <> · ★ {product.averageRating.toFixed(1)} ({product.totalReviews})</>}
+                            </p>
+                            {product.isFeatured && (
+                              <Badge tone="jute" icon="star" className="mt-1">
+                                Featured
+                              </Badge>
                             )}
-                            <div>
-                              <p className="font-medium text-heading">{productDisplayName(product)}</p>
-                              {publicSiteUrl && product.isActive && product.lifecycle !== "draft" && product.lifecycle !== "archived" && product.variants?.[0]?.sku && <a href={`${publicSiteUrl}/catalogue/variants/${encodeURIComponent(product.variants[0].sku)}`} target="_blank" rel="noopener noreferrer" className="text-xs underline">Public preview</a>}
-                              <p className="text-xs text-mutedText">
-                                {product.isFeatured ? 'Featured · ' : ''}
-                                {product.averageRating.toFixed(1)} ({product.totalReviews})
-                              </p>
-                            </div>
                           </div>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-primaryText">{product.itemCode || '—'}</td>
-                        <td className="px-4 py-3 text-primaryText">{product.sku || product.variants?.[0]?.sku || '—'}</td>
-                        <td className="px-4 py-3 text-primaryText">{productCategoryLabel(product)}</td>
-                        <td className="px-4 py-3 text-primaryText">
-                          {formatPrice(product.basePrice)}
-                          {product.discountPrice ? (
-                            <span className="ml-2 text-xs text-accent">{formatPrice(product.discountPrice)}</span>
-                          ) : null}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-[var(--text-heading)]">
-                          {product.salesCount ?? 0}
-                        </td>
-                        <td className="px-4 py-3 text-primaryText">{product.stock ?? 0}</td>
-                        <td className="px-4 py-3">
-                          <NewArrivalSwitch
-                            checked={newArrival}
-                            disabled={isTogglingArrival}
-                            label={`${newArrival ? 'Remove' : 'Mark'} ${productDisplayName(product)} as new arrival`}
-                            onChange={(next) => void handleToggleNewArrival(product, next)}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap">{productCategoryLabel(product)}</td>
+                      <td className="whitespace-nowrap text-right tabular-nums">
+                        {product.discountPrice ? (
+                          <>
+                            <span className="font-medium text-heading">{formatPrice(product.discountPrice)}</span>
+                            <span className="ml-1.5 text-xs text-muted-text line-through">{formatPrice(product.basePrice)}</span>
+                          </>
+                        ) : (
+                          <span className="font-medium text-heading">{formatPrice(product.basePrice)}</span>
+                        )}
+                      </td>
+                      <td className="text-right tabular-nums">{product.salesCount ?? 0}</td>
+                      <td className={`text-right tabular-nums ${stock === 0 ? 'font-medium text-error' : ''}`}>
+                        {stock === 0 ? 'Out' : stock}
+                      </td>
+                      <td>
+                        <NewArrivalSwitch
+                          checked={newArrival}
+                          disabled={isTogglingArrival || readOnly}
+                          label={`New arrival: ${name}`}
+                          onChange={(next) => void handleToggleNewArrival(product, next)}
+                        />
+                      </td>
+                      <td>
+                        <Badge tone={product.isActive ? 'success' : 'neutral'} dot>
+                          {product.isActive ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </td>
+                      <td>
+                        <div className="flex items-center justify-end gap-0.5">
+                          <EditOnly><IconButton icon="pencil" label={`Edit ${name}`} size="sm" onClick={() => navigate(`/products/${product._id}/edit`)} /></EditOnly>
+                          <ActionDropdown
+                            iconOnly
+                            label={`More actions for ${name}`}
+                            items={[
+                              { label: 'View details', icon: 'eye', onClick: () => navigate(`/products/${product._id}`) },
+                              { label: 'Duplicate', icon: 'copy', hidden: readOnly, onClick: () => navigate(`/products/new?duplicate=${product._id}`) },
+                              { label: 'Set discount', icon: 'tag', onClick: () => setDiscountProduct(product) },
+                              {
+                                label: product.isFeatured ? 'Remove from featured' : 'Mark as featured',
+                                icon: 'star',
+                                onClick: () => void handleToggle(product, 'isFeatured', !product.isFeatured),
+                              },
+                              {
+                                label: product.isActive ? 'Deactivate' : 'Activate',
+                                icon: product.isActive ? 'eye' : 'checkCircle',
+                                onClick: () => void handleToggle(product, 'isActive', !product.isActive),
+                              },
+                              {
+                                label: 'Open on website',
+                                icon: 'externalLink',
+                                hidden: !preview,
+                                onClick: () => preview && window.open(preview, '_blank', 'noopener'),
+                              },
+                              { label: 'Delete', icon: 'trash', variant: 'danger', onClick: () => void handleDelete(product) },
+                            ]}
                           />
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`rounded-full px-2 py-1 text-xs font-medium ${
-                              product.isActive
-                                ? 'bg-accent-muted text-accent'
-                                : 'bg-surface-foreground text-mutedText'
-                            }`}
-                          >
-                            {product.isActive ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              className="btn-secondary whitespace-nowrap px-3 py-1.5 text-xs"
-                              onClick={() => setDiscountProduct(product)}
-                            >
-                              Set Discount
-                            </button>
-                            <ActionDropdown
-                              items={[
-                                { label: 'View', onClick: () => navigate(`/products/${product._id}`) },
-                                { label: 'Edit', onClick: () => navigate(`/products/${product._id}/edit`) },
-                                {
-                                  label: product.isFeatured ? 'Unfeature' : 'Feature',
-                                  onClick: () => void handleToggle(product, 'isFeatured', !product.isFeatured),
-                                },
-                                {
-                                  label: product.isActive ? 'Deactivate' : 'Activate',
-                                  onClick: () => void handleToggle(product, 'isActive', !product.isActive),
-                                },
-                                {
-                                  label: 'Delete',
-                                  variant: 'danger',
-                                  onClick: () => handleDelete(product),
-                                },
-                              ]}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-          <Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} />
-        </>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </TableContainer>
       )}
 
       <DiscountModal product={discountProduct} onClose={() => setDiscountProduct(null)} />
@@ -526,11 +588,11 @@ function NewArrivalSwitch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-        checked ? 'bg-[var(--accent-primary)]' : 'bg-[var(--border-default)]'
+        checked ? 'bg-accent' : 'bg-border-strong'
       } disabled:opacity-50`}
     >
       <span
-        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-[var(--bg-base)] shadow transition ${
+        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition ${
           checked ? 'translate-x-5' : 'translate-x-0'
         }`}
       />
@@ -548,6 +610,7 @@ function DiscountModal({
   const [applyDiscount, { isLoading }] = useApplyProductDiscountMutation();
   const {
     register,
+    control,
     handleSubmit,
     reset,
     watch,
@@ -592,18 +655,30 @@ function DiscountModal({
   };
 
   return (
-    <Modal open={Boolean(product)} title="Set discount" onClose={onClose}>
+    <Modal open={Boolean(product)} title="Set discount" onClose={onClose} size="sm">
       {product ? (
-        <form className="space-y-4 text-[var(--text-primary)]" onSubmit={handleSubmit(onSubmit)}>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Apply a catalog discount to {productDisplayName(product)}.
+        <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
+          <p className="text-sm text-secondary-text">
+            Applies to <span className="font-medium text-heading">{productDisplayName(product)}</span> everywhere it is sold.
           </p>
           <FormField label="Type" error={errors.type?.message} required>
-            <FormSelect error={Boolean(errors.type)} {...register('type')}>
-              <option value="percentage">Percentage</option>
-              <option value="flat">Flat amount</option>
-              <option value="none">None</option>
-            </FormSelect>
+            <Controller
+              name="type"
+              control={control}
+              render={({ field }) => (
+                <HeadlessSelect
+                  aria-label="Discount type"
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={Boolean(errors.type)}
+                  options={[
+                    { value: 'percentage', label: 'Percentage' },
+                    { value: 'flat', label: 'Flat amount' },
+                    { value: 'none', label: 'None' },
+                  ]}
+                />
+              )}
+            />
           </FormField>
           <FormField label="Value" error={errors.value?.message} required={discountType !== 'none'}>
             <FormInput
@@ -615,16 +690,16 @@ function DiscountModal({
               {...register('value')}
             />
           </FormField>
-          <FormField label="Expiration Date" error={errors.endDate?.message}>
+          <FormField label="Ends on" hint="Leave empty to keep the discount until you remove it." error={errors.endDate?.message}>
             <FormInput type="date" error={Boolean(errors.endDate)} {...register('endDate')} />
           </FormField>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" className="btn-secondary" onClick={onClose}>
+          <div className="flex justify-end gap-2 border-t border-border-default pt-4">
+            <Button variant="secondary" onClick={onClose}>
               Cancel
-            </button>
-            <button type="submit" className="btn-primary" disabled={isLoading}>
-              {isLoading ? 'Saving...' : 'Save discount'}
-            </button>
+            </Button>
+            <Button type="submit" loading={isLoading} loadingText="Saving…">
+              Save discount
+            </Button>
           </div>
         </form>
       ) : null}

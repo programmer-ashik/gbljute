@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { QuoteDraftItem } from '@/types';
+import type { Language, QuoteDraftItem } from '@/types';
+import { quoteLineKey } from '@/utils/quoteLine';
 
 const STORAGE_KEY = 'gbljute_front_quote';
 
@@ -7,7 +8,9 @@ const read = (): QuoteDraftItem[] => {
   if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as QuoteDraftItem[]) : [];
+    const items = raw ? (JSON.parse(raw) as QuoteDraftItem[]) : [];
+    // Drafts saved before lines had keys: give each one its product id as key.
+    return items.map((item) => ({ ...item, key: quoteLineKey(item) }));
   } catch {
     return [];
   }
@@ -36,9 +39,11 @@ const quoteSlice = createSlice({
       }
     },
     addQuoteItem: (state, action: PayloadAction<QuoteDraftItem>) => {
-      const existing = state.items.find((item) => item.productId === action.payload.productId);
+      const key = quoteLineKey(action.payload);
+      const existing = state.items.find((item) => quoteLineKey(item) === key);
       if (existing) {
         existing.quantity += action.payload.quantity;
+        existing.names = action.payload.names ?? existing.names;
       } else {
         state.items.push(action.payload);
       }
@@ -47,8 +52,9 @@ const quoteSlice = createSlice({
     setQuoteItems: (state, action: PayloadAction<QuoteDraftItem[]>) => {
       const merged = [...state.items];
       for (const next of action.payload) {
-        const existing = merged.find((item) => item.productId === next.productId);
+        const existing = merged.find((item) => quoteLineKey(item) === quoteLineKey(next));
         if (existing) {
+          existing.names = next.names ?? existing.names;
           existing.quantity = Math.max(existing.quantity, next.quantity);
           existing.name = next.name || existing.name;
           existing.itemCode = next.itemCode ?? existing.itemCode;
@@ -75,16 +81,24 @@ const quoteSlice = createSlice({
     },
     updateQuoteItem: (
       state,
-      action: PayloadAction<{ productId: string; quantity?: number; unitType?: QuoteDraftItem['unitType'] }>,
+      action: PayloadAction<{
+        key: string;
+        quantity?: number;
+        unitType?: QuoteDraftItem['unitType'];
+        names?: Partial<Record<Language, string>>;
+        setContents?: QuoteDraftItem['setContents'];
+      }>,
     ) => {
-      const item = state.items.find((entry) => entry.productId === action.payload.productId);
+      const item = state.items.find((entry) => quoteLineKey(entry) === action.payload.key);
       if (!item) return;
+      if (action.payload.names) item.names = { ...item.names, ...action.payload.names };
+      if (action.payload.setContents) item.setContents = action.payload.setContents;
       if (action.payload.quantity != null) item.quantity = Math.max(1, action.payload.quantity);
       if (action.payload.unitType) item.unitType = action.payload.unitType;
       write(state.items);
     },
     removeQuoteItem: (state, action: PayloadAction<string>) => {
-      state.items = state.items.filter((item) => item.productId !== action.payload);
+      state.items = state.items.filter((item) => quoteLineKey(item) !== action.payload);
       write(state.items);
     },
     clearQuote: (state) => {

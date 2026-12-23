@@ -17,13 +17,8 @@ import { calculateContainerLoad, containerCbm } from "../utils/container.js";
 export class ImportCostService {
   async get(): Promise<IImportCostConfig> {
     const existing = await ImportCostConfig.findOne({ key: "default" });
-    if (existing) {
-      if (!existing.customsDutyRates?.length) {
-        existing.customsDutyRates = defaultImportCostConfig().customsDutyRates;
-        await existing.save();
-      }
-      return existing;
-    }
+    // An empty duty table stays empty: the admin may remove every rate.
+    if (existing) return existing;
     return ImportCostConfig.create(defaultImportCostConfig());
   }
 
@@ -46,6 +41,11 @@ export class ImportCostService {
       if (body[key] !== undefined) {
         (doc as unknown as Record<string, unknown>)[key] = body[key];
       }
+    }
+    // Saving any rate counts as reviewing the rates; only reviewed rates are ever used.
+    if (assignable.some((key) => body[key] !== undefined)) {
+      doc.ratesReviewedAt = new Date();
+      if (userId) doc.ratesReviewedBy = userId as unknown as IImportCostConfig["ratesReviewedBy"];
     }
     if (body.containerTypes) doc.containerTypes = body.containerTypes as IImportCostConfig["containerTypes"];
     if (body.customsDutyRates) doc.customsDutyRates = body.customsDutyRates as IDutyRate[];
@@ -109,6 +109,16 @@ export class ImportCostService {
       airFreightPerCbm: doc.airFreightPerCbm,
       railFreightPerCbm: doc.railFreightPerCbm,
     };
+  }
+
+  async ratesReviewed(): Promise<boolean> {
+    return Boolean((await this.get()).ratesReviewedAt);
+  }
+
+  /** Admin rates apply only when the admin chose them for quotations and has reviewed them. */
+  async adminRatesActive(): Promise<boolean> {
+    const settings = await settingsService.get();
+    return settings.importCostMode === "admin-rates" && (await this.ratesReviewed());
   }
 
   async calculate(body: {

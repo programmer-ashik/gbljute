@@ -1,4 +1,4 @@
-import { ClientSession, Model, FilterQuery, UpdateQuery } from "mongoose";
+import mongoose, { ClientSession, Model, FilterQuery, UpdateQuery } from "mongoose";
 import { IReview } from "../models/review.model.js";
 
 export class ReviewRepository {
@@ -66,5 +66,17 @@ export class ReviewRepository {
 
   async exists(filter: FilterQuery<IReview>): Promise<boolean> {
     return (await this.model.exists(filter)) !== null;
+  }
+
+  /** Count and average rating of one product's reviews, read from the reviews themselves. */
+  async ratingStats(productId: string): Promise<{ totalReviews: number; averageRating: number }> {
+    const [row] = await this.model.aggregate<{ total: number; average: number }>([
+      { $match: { product: new mongoose.Types.ObjectId(productId) } },
+      { $group: { _id: null, total: { $sum: 1 }, average: { $avg: "$rating" } } },
+    ]);
+    return {
+      totalReviews: row?.total ?? 0,
+      averageRating: row ? Number(row.average.toFixed(2)) : 0,
+    };
   }
 }

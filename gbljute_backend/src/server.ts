@@ -16,6 +16,8 @@ import { localizeResponseMiddleware } from "./middlewares/localize.middleware.js
 import { loggerMiddleware } from "./middlewares/logger.middleware.js";
 import { sanitizeMiddleware } from "./middlewares/sanitize.middleware.js";
 import { apiLimiter } from "./middlewares/rate-limit.middleware.js";
+import { csrfMiddleware } from "./middlewares/csrf.middleware.js";
+import { priceLockMiddleware } from "./middlewares/price-lock.middleware.js";
 import {
   errorHandler,
   notFoundHandler,
@@ -40,8 +42,13 @@ import templateRoutes from "./routes/template.routes.js";
 import quotationRoutes from "./routes/quotation.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import importRoutes from "./routes/import.routes.js";
+import staffRoleRoutes from "./routes/staff-role.routes.js";
+import portRoutes from "./routes/port.routes.js";
+import { priceRequestRoutes, purchaseCostRoutes, supplierRoutes } from "./routes/supplier.routes.js";
+import { quotationService } from "./services/quotation.service.js";
 
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(requestIdMiddleware);
 app.use(cookieParser(env.COOKIE_SECRET));
@@ -50,12 +57,14 @@ app.use(languageMiddleware);
 app.use(localizeResponseMiddleware);
 app.use(apiLimiter);
 app.use(cors(corsOptions));
+app.use(csrfMiddleware);
 app.use(helmet());
 app.use(compression());
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(sanitizeMiddleware);
 app.use(loggerMiddleware);
+app.use(priceLockMiddleware);
 app.use(
   morgan(env.NODE_ENV === "production" ? "combined" : "dev", {
     stream: {
@@ -89,6 +98,11 @@ app.use("/api/v1/templates", templateRoutes);
 app.use("/api/v1/quotations", quotationRoutes);
 app.use("/api/v1/settings", settingsRoutes);
 app.use("/api/v1/import", importRoutes);
+app.use("/api/v1/staff-roles", staffRoleRoutes);
+app.use("/api/v1/ports", portRoutes);
+app.use("/api/v1/suppliers", supplierRoutes);
+app.use("/api/v1/price-requests", priceRequestRoutes);
+app.use("/api/v1/purchase-costs", purchaseCostRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
@@ -109,6 +123,9 @@ process.on("uncaughtException", (error: Error) => {
 const start = async () => {
   await connectDatabase();
   await connectRedis();
+  // Quotation statuses were renamed in Phase 6 (pending → new, sent → quoted, …).
+  const renamed = await quotationService.migrateLegacyStatuses();
+  if (renamed) logger.info(`Renamed the status of ${renamed} quotation(s) to the Phase 6 names`);
   startCronJobs();
 
   app.listen(env.PORT, "0.0.0.0", () => {

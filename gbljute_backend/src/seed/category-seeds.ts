@@ -16,6 +16,8 @@ export type CategorySeedInput = {
   parentSlug?: string;
   icon?: string;
   image?: string;
+  /** Additional image URLs. Keep image as the legacy cover URL. */
+  images?: string[];
   sortOrder?: number;
   isActive?: boolean;
   softDelete?: boolean;

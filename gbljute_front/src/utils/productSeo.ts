@@ -92,7 +92,7 @@ export function resolveProductVariant(
   product: Product,
   query: ProductSeoQuery = {},
 ): ProductVariant | undefined {
-  const variants = product.variants ?? [];
+  const variants = Array.isArray(product.variants) ? product.variants.filter(Boolean) : [];
   if (!variants.length) return undefined;
   const primary = variants.find((item) => item.isPrimary) ?? variants[0];
   const colorNeedle = query.color?.trim().toLowerCase();
@@ -134,18 +134,21 @@ export function variantImageList(
     images.push(src);
   };
 
-  (variant?.images ?? []).forEach(push);
+  (Array.isArray(variant?.images) ? variant.images : []).forEach(push);
   if (variant?.color) {
-    (product.images ?? [])
-      .filter((image) => typeof image !== 'string' && image.color === variant.color)
+    (Array.isArray(product.images) ? product.images : [])
+      .filter((image) => image && typeof image !== 'string' && image.color === variant.color)
       .forEach(push);
-    const gallery = product.colorGalleries?.find((item) => item.color === variant.color);
-    (gallery?.images ?? []).forEach(push);
+    const gallery = (Array.isArray(product.colorGalleries) ? product.colorGalleries : [])
+      .find((item) => item?.color === variant.color);
+    (Array.isArray(gallery?.images) ? gallery.images : []).forEach(push);
   }
-  (product.images ?? []).forEach(push);
+  (Array.isArray(product.images) ? product.images : []).forEach(push);
   if (!images.length) {
-    (product.colorGalleries ?? []).forEach((gallery) => (gallery.images ?? []).forEach(push));
-    (product.variants ?? []).forEach((item) => (item.images ?? []).forEach(push));
+    (Array.isArray(product.colorGalleries) ? product.colorGalleries : [])
+      .forEach((gallery) => (Array.isArray(gallery?.images) ? gallery.images : []).forEach(push));
+    (Array.isArray(product.variants) ? product.variants : [])
+      .forEach((item) => (Array.isArray(item?.images) ? item.images : []).forEach(push));
   }
   return images;
 }
@@ -318,9 +321,11 @@ export function buildProductJsonLd(
     .map((item) => item.price)
     .filter((price) => typeof price === 'number' && price > 0);
   const selectedPrice = variant?.price || effectivePrice(product);
-  const inStock =
-    (variant ? variant.stock > 0 : product.stock > 0) ||
-    (product.variants ?? []).some((item) => item.stock > 0);
+  const inStock = variant
+    ? variant.stock > 0
+    : Array.isArray(product.variants) && product.variants.length > 0
+      ? product.variants.some((item) => item?.stock > 0)
+      : product.stock > 0;
   const availability = inStock
     ? 'https://schema.org/InStock'
     : 'https://schema.org/OutOfStock';
@@ -338,7 +343,10 @@ export function buildProductJsonLd(
     url: canonical,
     inLanguage: language,
     brand: { '@type': 'Brand', name: 'GBL Jute' },
-    offers: useAggregate
+    // Under the price lock pages are rendered without prices: publish no offer then.
+    offers: !Number.isFinite(selectedPrice)
+      ? undefined
+      : useAggregate
       ? {
           '@type': 'AggregateOffer',
           priceCurrency: 'EUR',

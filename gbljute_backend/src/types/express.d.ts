@@ -5,6 +5,8 @@ export interface AuthUser {
   role: UserRole;
   preferredLanguage?: PreferredLanguage;
   email?: string;
+  /** Staff role that sets this account's permissions (see utils/permissions.ts). */
+  staffRoleId?: string | null;
 }
 
 declare global {

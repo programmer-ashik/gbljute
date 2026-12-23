@@ -5,6 +5,7 @@ import { useGetOrdersQuery } from '@/services/api';
 import { formatMoney, vatLabel } from '@/utils/money';
 import { t } from '@/i18n/dictionary';
 import { useShopCurrency } from '@/hooks/useShopCurrency';
+import { orderText } from '@/i18n/orders';
 
 export function OrderConfirmationPage({ orderId }: { orderId: string }) {
   const { language, rates, format } = useShopCurrency();
@@ -24,9 +25,16 @@ export function OrderConfirmationPage({ orderId }: { orderId: string }) {
           {display} {vatLabel(language, false)}
         </p>
       ) : null}
-      <Link href="/products" className="mt-8 inline-block text-sm underline">
-        {copy.cart.continue}
-      </Link>
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
+        {order ? (
+          <Link href={`/account/orders/${order._id}`} className="rounded-full bg-ink px-6 py-3 text-xs uppercase tracking-[0.18em] text-canvas">
+            {orderText(language).view}
+          </Link>
+        ) : null}
+        <Link href="/products" className="text-sm underline">
+          {copy.cart.continue}
+        </Link>
+      </div>
     </section>
   );
 }

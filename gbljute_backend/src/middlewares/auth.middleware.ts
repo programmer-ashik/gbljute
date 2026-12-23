@@ -21,7 +21,7 @@ const attachUser = async (req: Request, res: Response) => {
 
   const payload = verifyToken(token);
   const user = await User.findById(payload.sub).select(
-    "role isActive preferredLanguage tokenVersion email",
+    "role isActive preferredLanguage tokenVersion email staffRole",
   );
 
   if (!user || !user.isActive) {
@@ -37,6 +37,7 @@ const attachUser = async (req: Request, res: Response) => {
     role: user.role,
     preferredLanguage: user.preferredLanguage,
     email: user.email,
+    staffRoleId: user.staffRole ? String(user.staffRole) : null,
   };
 
   const explicitLang =

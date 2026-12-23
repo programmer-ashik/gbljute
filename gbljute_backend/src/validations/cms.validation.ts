@@ -9,6 +9,19 @@ const localizedTextSchema = z.object({
   ar: z.string().optional().default(""),
 });
 
+/**
+ * Links typed by staff and rendered on the public site. Allows site paths (/contact)
+ * and web addresses; rejects javascript:, data:, vbscript: and protocol-relative (//) links.
+ */
+const SITE_OR_WEB_LINK = /^(\/(?!\/)\S*|https?:\/\/\S+)$/i;
+const CONTACT_LINK = /^(tel:|mailto:|https?:\/\/)\S+$/i;
+const siteOrWebLink = z
+  .string()
+  .trim()
+  .max(400)
+  .refine((value) => SITE_OR_WEB_LINK.test(value), "Use a site path starting with / or a full https:// address");
+const optionalSiteOrWebLink = z.union([siteOrWebLink, z.literal("")]);
+
 export const cmsLangQuerySchema = z.object({
   query: z.object({
     lang: languageSchema,
@@ -40,7 +53,12 @@ export const blogListQuerySchema = z.object({
 const phoneSchema = z.object({
   label: localizedTextSchema.optional(),
   number: z.string().min(3).max(80),
-  href: z.string().max(200).optional().or(z.literal("")),
+  href: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((value) => value === "" || CONTACT_LINK.test(value), "Use a tel:, mailto: or https:// link")
+    .optional(),
 });
 
 const emailSchema = z.object({
@@ -61,6 +79,10 @@ export const updateSiteSettingsSchema = z.object({
       .array(z.enum(["en", "es", "nl", "de", "ar"]))
       .min(1)
       .optional(),
+    socialLinks: z.array(z.object({
+      platform: z.enum(["instagram", "youtube", "facebook", "linkedin"]),
+      url: z.string().url().max(500).refine((value) => value.startsWith("https://"), "Use an HTTPS link"),
+    })).max(4).refine((links) => new Set(links.map((link) => link.platform)).size === links.length, "Each platform can appear once").optional(),
     contact: z
       .object({
         phones: z.array(phoneSchema).optional(),
@@ -73,13 +95,55 @@ export const updateSiteSettingsSchema = z.object({
 
 const bannerBody = z.object({
   image: z.string().url(),
+  leftImage: z.union([z.string().url(), z.literal("")]).optional(),
+  leftBottomImage: z.union([z.string().url(), z.literal("")]).optional(),
+  leftTopHref: z.string().max(400).refine((value) => !value || (/^\/(?!\/)/.test(value) || /^https:\/\//.test(value)), "Use a site path or HTTPS URL").optional(),
+  leftBottomHref: z.string().max(400).refine((value) => !value || (/^\/(?!\/)/.test(value) || /^https:\/\//.test(value)), "Use a site path or HTTPS URL").optional(),
+  tabletImage: z.union([z.string().url(), z.literal("")]).optional(),
+  mobileImage: z.union([z.string().url(), z.literal("")]).optional(),
+  layout: z.object({
+    desktopHeight: z.number().int().min(320).max(1200),
+    tabletHeight: z.number().int().min(300).max(1000),
+    mobileCardHeight: z.number().int().min(180).max(900),
+    desktopWidth: z.number().int().min(50).max(100),
+    tabletWidth: z.number().int().min(50).max(100),
+    mobileWidth: z.number().int().min(50).max(100),
+    leftColumnWidth: z.number().int().min(20).max(70),
+    gap: z.number().int().min(0).max(80),
+    autoplayMs: z.number().int().min(1500).max(30000),
+    showArrows: z.boolean(),
+    showDots: z.boolean(),
+  }).partial().optional(),
+  appearance: z.object({
+    showCopy: z.boolean(),
+    titleSize: z.number().int().min(16).max(120),
+    tabletTitleSize: z.number().int().min(16).max(100),
+    mobileTitleSize: z.number().int().min(16).max(72),
+    subtitleSize: z.number().int().min(12).max(48),
+    mobileSubtitleSize: z.number().int().min(12).max(32),
+    titleColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    subtitleColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    kickerColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    buttonBackground: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    buttonColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    secondaryButtonColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    overlayOpacity: z.number().int().min(0).max(80),
+    contentX: z.number().int().min(0).max(80),
+    contentY: z.number().int().min(0).max(80),
+    buttonX: z.number().int().min(0).max(80),
+    buttonY: z.number().int().min(0).max(80),
+    textAlign: z.enum(["left", "center", "right"]),
+    imageFit: z.enum(["cover", "contain"]),
+    imagePositionX: z.number().int().min(0).max(100),
+    imagePositionY: z.number().int().min(0).max(100),
+  }).partial().optional(),
   title: localizedTextSchema.optional(),
   subtitle: localizedTextSchema.optional(),
   kicker: localizedTextSchema.optional(),
   ctaLabel: localizedTextSchema.optional(),
-  ctaHref: z.string().min(1).max(400).optional(),
+  ctaHref: siteOrWebLink.optional(),
   secondaryCtaLabel: localizedTextSchema.optional(),
-  secondaryCtaHref: z.string().max(400).optional().or(z.literal("")),
+  secondaryCtaHref: optionalSiteOrWebLink.optional(),
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
 });
@@ -90,9 +154,23 @@ export const updateBannerSchema = z.object({
   body: bannerBody.partial(),
 });
 
+const catalogueRailBody = z.object({
+  image: z.string().url().refine((value) => value.startsWith("https://"), "Use an HTTPS image URL"),
+  mobileImage: z
+    .union([z.string().url().refine((value) => value.startsWith("https://"), "Use an HTTPS image URL"), z.literal("")])
+    .optional(),
+  title: localizedTextSchema.refine((value) => Boolean(value.en?.trim()), "English title is required"),
+  subtitle: localizedTextSchema.optional(),
+  href: z.string().min(2).max(400).refine((value) => /^\/(?!\/)[A-Za-z0-9/?#&=%._~-]*$/.test(value), "Use an internal page path"),
+  sortOrder: z.number().int().min(0).max(10000).optional(),
+  isActive: z.boolean().optional(),
+});
+export const createCatalogueRailSchema = z.object({ body: catalogueRailBody });
+export const updateCatalogueRailSchema = z.object({ params: z.object({ id: idSchema }), body: catalogueRailBody.partial() });
+
 const navBody = z.object({
   label: localizedTextSchema,
-  href: z.string().min(1).max(400),
+  href: siteOrWebLink,
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
   openInNewTab: z.boolean().optional(),
@@ -122,7 +200,7 @@ export const updateCertificateSchema = z.object({
 const partnerBody = z.object({
   image: z.string().url(),
   name: localizedTextSchema,
-  href: z.string().max(400).optional().or(z.literal("")),
+  href: optionalSiteOrWebLink.optional(),
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
 });

@@ -1,10 +1,11 @@
-import { FilterQuery } from "mongoose";
+import mongoose, { FilterQuery } from "mongoose";
 import { UserRepository } from "../repositories/user.repository.js";
 import { ProductRepository } from "../repositories/product.repository.js";
 import { OrderRepository } from "../repositories/order.repository.js";
 import { CartRepository } from "../repositories/cart.repository.js";
 import { ReviewRepository } from "../repositories/review.repository.js";
 import { WishlistRepository } from "../repositories/wishlist.repository.js";
+import { StockHistoryRepository } from "../repositories/stock-history.repository.js";
 import { emailService } from "./email.service.js";
 import { ApiError } from "../utils/api-error.js";
 import {
@@ -20,6 +21,7 @@ import { IReview } from "../models/review.model.js";
 import { PreferredLanguage, UserRole } from "../models/user.model.js";
 import { getOrderStatusLabel } from "../utils/language.util.js";
 import { incrementSalesIfNewlyPaidOrCompleted } from "../utils/order-sales.js";
+import { syncProductRating } from "./review.service.js";
 
 const UNFULFILLED_STATUSES: OrderStatus[] = ["pending", "paid", "processing"];
 const HIGH_VALUE_TOTAL = 150;
@@ -98,6 +100,7 @@ export class AdminService {
     private cartRepo: CartRepository,
     private reviewRepo: ReviewRepository,
     private wishlistRepo: WishlistRepository,
+    private stockHistoryRepo?: StockHistoryRepository,
   ) {}
 
   async getDashboardStats() {
@@ -181,15 +184,25 @@ export class AdminService {
     actorId?: string,
   ) {
     const existing = await this.requireOrder(orderId);
+    if (existing.status === "cancelled" && status !== "cancelled") {
+      // Its stock may already be back on the shelf; a new order is the safe way to revive it.
+      throw new ApiError(400, "A cancelled order cannot be reopened. Create a new order instead.");
+    }
     const actor = await this.actorName(actorId);
+    const restock = status === "cancelled" && existing.status !== "cancelled" && !existing.stockRestored;
+    if (restock) {
+      await this.moveStock(existing.items.map((item) => ({ item, delta: item.quantity })), `Order ${existing.orderNumber} cancelled`, actorId);
+    }
     const order = await this.orderRepo.update(orderId, {
       status,
+      ...(restock ? { stockRestored: true } : {}),
       $push: {
-        activityLog: this.activity(
-          "status",
-          `Status changed from ${existing.status} to ${status}`,
-          actor,
-        ),
+        activityLog: {
+          $each: [
+            this.activity("status", `Status changed from ${existing.status} to ${status}`, actor),
+            ...(restock ? [this.activity("stock", "Items returned to stock", actor)] : []),
+          ],
+        },
       },
     });
     if (!order) {
@@ -435,6 +448,16 @@ export class AdminService {
         throw new ApiError(400, "Order must keep at least one item");
       }
     }
+    // Stock follows the edit: more pieces leave the shelf, fewer (or removed lines) go back.
+    const moves = existing.items
+      .map((item) => {
+        const next = items.find((entry) => entry.variant.sku === item.variant.sku);
+        return { item, delta: item.quantity - (next?.quantity ?? 0) };
+      })
+      .filter((move) => move.delta !== 0);
+    if (moves.length) {
+      await this.moveStock(moves, `Order ${existing.orderNumber} adjusted`, actorId);
+    }
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const shippingCost = body.shippingCost ?? existing.shippingCost;
     const discount = body.discount ?? existing.discount ?? 0;
@@ -463,21 +486,22 @@ export class AdminService {
       throw new ApiError(400, "Order is already refunded");
     }
     const actor = await this.actorName(actorId);
-    if (restock) {
-      for (const item of existing.items) {
-        const productId =
-          item.product && typeof item.product === "object" && "_id" in item.product
-            ? String((item.product as { _id: unknown })._id)
-            : String(item.product);
-        await this.productRepo.updateStock(productId, item.variant.sku, item.quantity);
-      }
+    // Stock that already went back (for example when the order was cancelled) is not added twice.
+    const doRestock = restock && !existing.stockRestored;
+    if (doRestock) {
+      await this.moveStock(existing.items.map((item) => ({ item, delta: item.quantity })), `Order ${existing.orderNumber} refunded`, actorId);
     }
     const order = await this.orderRepo.update(orderId, {
       paymentStatus: "refunded",
+      ...(doRestock ? { stockRestored: true } : {}),
       $push: {
         activityLog: this.activity(
           "refund",
-          restock ? "Refund processed with inventory restock" : "Refund processed",
+          doRestock
+            ? "Refund processed with inventory restock"
+            : restock
+              ? "Refund processed (items were already back in stock)"
+              : "Refund processed",
           actor,
         ),
       },
@@ -678,13 +702,7 @@ export class AdminService {
         : String(review.product);
 
     await this.reviewRepo.delete(reviewId);
-    const remaining = await this.reviewRepo.findAll({ product: productId });
-    const totalReviews = remaining.length;
-    const averageRating =
-      totalReviews === 0
-        ? 0
-        : remaining.reduce((sum, item) => sum + item.rating, 0) / totalReviews;
-    await this.productRepo.update(productId, { averageRating, totalReviews });
+    await syncProductRating(this.reviewRepo, this.productRepo, productId);
   }
 
   async getCustomer(userId: string) {
@@ -734,6 +752,49 @@ export class AdminService {
       throw new ApiError(404, "Order not found");
     }
     return order;
+  }
+
+  /**
+   * Puts order items back on the shelf (delta > 0) or takes more off (delta < 0), in one
+   * transaction with a stock-history row each. Fails without changing anything when a
+   * variant does not have enough stock left.
+   */
+  private async moveStock(
+    moves: Array<{ item: IOrder["items"][number]; delta: number }>,
+    reason: string,
+    actorId?: string,
+  ) {
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        for (const { item, delta } of moves) {
+          const productId =
+            item.product && typeof item.product === "object" && "_id" in item.product
+              ? String((item.product as { _id: unknown })._id)
+              : String(item.product);
+          const updated = await this.productRepo.updateStock(productId, item.variant.sku, delta, session);
+          if (!updated) {
+            throw new ApiError(400, delta < 0 ? `Insufficient stock for SKU ${item.variant.sku}` : `Variant ${item.variant.sku} no longer exists`);
+          }
+          const newStock = updated.variants.find((variant) => variant.sku === item.variant.sku)?.stock ?? 0;
+          await this.stockHistoryRepo?.create(
+            {
+              product: productId as never,
+              sku: item.variant.sku,
+              type: delta > 0 ? "return" : "sale",
+              previousStock: newStock - delta,
+              newStock,
+              quantity: Math.abs(delta),
+              reason,
+              ...(actorId ? { performedBy: actorId as never } : {}),
+            },
+            session,
+          );
+        }
+      });
+    } finally {
+      await session.endSession();
+    }
   }
 
   private activity(type: string, message: string, actor?: string): IOrderActivity {

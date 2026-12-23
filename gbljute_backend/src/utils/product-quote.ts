@@ -1,4 +1,5 @@
 import type { IProduct, IProductImage, IProductVariant } from "../models/product.model.js";
+import { isPlaceholderSize } from "./product-shape.js";
 
 type QuoteProduct = {
   images?: Array<string | IProductImage>;
@@ -39,7 +40,7 @@ export const productMaterialsText = (product: QuoteProduct): string => {
 export const productItemSizeText = (product: QuoteProduct): string => {
   const variant = primaryVariant(product);
   if (!variant) return "";
-  if (variant.dimensions?.trim()) return variant.dimensions.trim();
+  if (variant.dimensions?.trim() && !isPlaceholderSize(variant.dimensions)) return variant.dimensions.trim();
   const parts = [variant.widthCm, variant.heightCm, variant.depthCm].filter(
     (value) => value != null && Number(value) > 0,
   );

@@ -16,8 +16,12 @@ export const checkoutApi = apiSlice.injectEndpoints({
       invalidatesTags: ['Orders', 'Cart'],
     }),
     getOrders: builder.query<ApiSuccessResponse<PaginatedResponse<Order>>, void>({
-      query: () => '/orders',
+      query: () => '/orders?limit=50',
       providesTags: ['Orders'],
+    }),
+    getOrder: builder.query<ApiSuccessResponse<Order>, string>({
+      query: (id) => `/orders/${id}`,
+      providesTags: (_result, _error, id) => [{ type: 'Orders', id }],
     }),
     createPaymentIntent: builder.mutation<
       ApiSuccessResponse<PaymentIntentResponse>,
@@ -37,6 +41,7 @@ export const checkoutApi = apiSlice.injectEndpoints({
 export const {
   useCreateOrderMutation,
   useGetOrdersQuery,
+  useGetOrderQuery,
   useCreatePaymentIntentMutation,
   useSendWholesaleInquiryMutation,
 } = checkoutApi;

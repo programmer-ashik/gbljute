@@ -1,6 +1,9 @@
 import { ImageUploader } from '@/components/products/ImageUploader';
 import { FormField } from '@/components/forms/FormField';
 import { useDestroyUploadedMedia } from '@/hooks/useDestroyUploadedMedia';
+import { ImageGuideNote } from '@/components/media/ImageGuideNote';
+import type { ImageGuideKey } from '@/config/imageGuides';
+import { Icon } from '@/components/ui/Icon';
 
 export function ImageField({
   label,
@@ -9,6 +12,7 @@ export function ImageField({
   required,
   error,
   tooltip,
+  guide,
 }: {
   label: string;
   url: string;
@@ -16,6 +20,8 @@ export function ImageField({
   required?: boolean;
   error?: string;
   tooltip?: string;
+  /** Upload instructions shown under the field. */
+  guide?: ImageGuideKey;
 }) {
   const destroyUploadedMedia = useDestroyUploadedMedia();
 
@@ -28,37 +34,46 @@ export function ImageField({
 
   return (
     <FormField label={label} required={required} error={error} tooltip={tooltip}>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-start gap-3">
         {url ? (
-          <img src={url} alt="" className="h-20 w-20 rounded-lg object-cover" />
+          <img
+            src={url}
+            alt={`${label} preview`}
+            className="h-16 w-16 shrink-0 rounded-lg border border-border-default bg-surface-foreground object-cover"
+          />
         ) : (
-          <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-400">
-            No image
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-border-strong bg-muted text-muted-text">
+            <Icon name="image" size={20} title="No image yet" />
           </span>
         )}
-        <div className="space-y-2">
-          <ImageUploader
-            multiple={false}
-            label={url ? 'Replace image' : 'Upload image'}
-            onUploaded={(urls) => {
-              if (urls[0]) replaceWith(urls[0]);
-            }}
-          />
-          {url ? (
-            <button
-              type="button"
-              className="block text-sm text-red-600"
-              onClick={() => {
-                void destroyUploadedMedia([url]);
-                onChange('');
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <ImageUploader
+              multiple={false}
+              label={url ? 'Replace' : 'Upload image'}
+              onUploaded={(urls) => {
+                if (urls[0]) replaceWith(urls[0]);
               }}
-            >
-              Remove
-            </button>
+            />
+            {url ? (
+              <button
+                type="button"
+                className="btn-ghost btn-sm text-error hover:!bg-error-muted hover:!text-error"
+                title="Removing or replacing permanently deletes the file from Cloudinary."
+                onClick={() => {
+                  void destroyUploadedMedia([url]);
+                  onChange('');
+                }}
+              >
+                <Icon name="trash" size={14} />
+                Remove
+              </button>
+            ) : null}
+          </div>
+          {guide ? <ImageGuideNote guide={guide} /> : null}
+          {url ? (
+            <p className="text-xs text-muted-text">Replace or remove deletes the old file permanently.</p>
           ) : null}
-          <p className="text-xs text-slate-500">
-            Remove or replace permanently deletes the file from Cloudinary.
-          </p>
         </div>
       </div>
     </FormField>

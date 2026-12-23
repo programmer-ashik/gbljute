@@ -1,4 +1,5 @@
 import type { SupportedLocale } from "../constants/locales.js";
+import { isPlaceholderSize } from "./product-shape.js";
 import type {
   CatalogCategoryRef,
   CatalogItem,
@@ -7,6 +8,7 @@ import type {
   CatalogSourceVariant,
 } from "../types/catalog.types.js";
 import { boxCbm } from "./cbm.js";
+import { setContentsSummary } from "./set-contents.js";
 import { getLocalizedField } from "./language.util.js";
 import {
   DEFAULT_BOX_PRICING,
@@ -53,7 +55,7 @@ const dimensionLabel = (variant: CatalogSourceVariant): string => {
     (value): value is number => positive(value) > 0,
   );
   if (dims.length >= 2) return `${dims.join(" x ")} cm`;
-  const raw = variant.dimensions?.trim();
+  const raw = isPlaceholderSize(variant.dimensions) ? "" : variant.dimensions?.trim();
   // Stored slugs look like "30x40-cm"; show them as "30x40 cm".
   return raw ? raw.replace(/-/g, " ").replace(/\s+/g, " ") : "";
 };
@@ -138,6 +140,7 @@ export function toCatalogItem(
     image: images[0] ?? "",
     images,
     unitType: source.unitType ?? "piece",
+    setSummary: source.unitType === "set" ? setContentsSummary(source.setContents, language) : "",
     dimensions,
     weight: positive(primary?.weight) || null,
     gsm: positive(source.gsm) || null,

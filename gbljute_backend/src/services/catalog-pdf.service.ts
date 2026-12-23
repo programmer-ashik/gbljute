@@ -40,6 +40,8 @@ interface Labels {
   material: string;
   moq: string;
   pcs: string;
+  sets: string;
+  set: string;
   carton: string;
   fob: string;
   leadTime: string;
@@ -81,6 +83,8 @@ const EN: Labels = {
   material: "Material",
   moq: "MOQ",
   pcs: "pcs",
+  sets: "sets",
+  set: "Set",
   carton: "Carton",
   fob: "FOB price",
   leadTime: "Lead time",
@@ -123,6 +127,8 @@ const ES: Labels = {
   material: "Material",
   moq: "Pedido mín.",
   pcs: "uds",
+  sets: "juegos",
+  set: "Juego",
   carton: "Caja",
   fob: "Precio FOB",
   leadTime: "Plazo",
@@ -453,7 +459,7 @@ const drawProductPage = (
     ty += 14;
 
     const moqLine = [
-      `${item.moq} ${labels.pcs}`,
+      `${item.moq} ${item.unitType === "set" ? labels.sets : labels.pcs}`,
       item.leadTimeDays ? `${item.leadTimeDays} ${labels.days}` : "",
     ]
       .filter(Boolean)
@@ -466,6 +472,7 @@ const drawProductPage = (
       .join("  ·  ");
     const rows: Array<[string, string]> = [
       [labels.size, item.dimensions.slice(0, 3).join("  |  ") || "—"],
+      ...(item.setSummary ? [[labels.set, clip(item.setSummary, 90)] as [string, string]] : []),
       [labels.material, clip(clean(item.materials), 60) || "—"],
       [labels.moq, moqLine],
       [labels.carton, cartonLine],
@@ -608,13 +615,14 @@ export async function buildSpecSheetPdf(
     drawHeading(doc, labels.keyFacts, colX, bodyY, colW);
     const facts: Array<[string, string]> = [];
     if (item.dimensions.length) facts.push([labels.size, item.dimensions.slice(0, 3).join("  |  ")]);
+    if (item.setSummary) facts.push([labels.set, clip(item.setSummary, 140)]);
     if (item.materials) facts.push([labels.material, clip(clean(item.materials), 70)]);
     if (item.colors.length) {
       facts.push([labels.colours, clip(item.colors.map((color) => color.name).join(", "), 70)]);
     }
     if (item.weight) facts.push([labels.weight, `${item.weight} kg`]);
     if (item.gsm) facts.push([labels.gsm, String(item.gsm)]);
-    facts.push([labels.moq, `${item.moq} ${labels.pcs}`]);
+    facts.push([labels.moq, `${item.moq} ${item.unitType === "set" ? labels.sets : labels.pcs}`]);
     if (item.leadTimeDays) facts.push([labels.leadTime, `${item.leadTimeDays} ${labels.days}`]);
     if (item.hsCode) facts.push([labels.hs, item.hsCode]);
     facts.push([labels.origin, item.countryOfOrigin]);

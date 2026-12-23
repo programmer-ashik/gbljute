@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
+import logger from "../config/logger.js";
+import { triggerProductTranslationJob } from "../jobs/product-translation.job.js";
 import { parseProductCsv } from "../utils/product-csv.js";
+import {
+  AUTO_CODE, ImportRowError, buildImportProduct, groupImportRows, isPendingPhoto,
+  type ImportRowValues,
+} from "../utils/product-import.js";
 import { skuKey } from "../utils/sku-identity.js";
 import { createProductSchema } from "../validations/product.validation.js";
 import mongoose from "mongoose";
@@ -21,6 +27,7 @@ import {
 import { PreferredLanguage } from "../models/user.model.js";
 import { getLocalizedField, Translatable } from "../utils/language.util.js";
 import { slugify } from "../utils/slug.js";
+import { isPlaceholderSize } from "../utils/product-shape.js";
 import {
   DEFAULT_BOX_PRICING,
   DEFAULT_CUSTOMIZATION,
@@ -40,6 +47,7 @@ import {
   buildFieldTranslations,
   expandFromEnglish,
   inferSourceLocale,
+  withDeferredProductTranslations,
   type ProductFieldTranslations,
 } from "./translation.service.js";
 import type { IProductTranslation, IProductTranslations } from "../models/product.model.js";
@@ -51,6 +59,7 @@ import {
 import { cbmFromBoxSize, cbmFromCm } from "../utils/cbm.js";
 import { calculateContainerCapacity } from "../utils/container.js";
 import { settingsService } from "./settings.service.js";
+import { assignVariantIdentifiers } from "../utils/variant-identifiers.js";
 
 const withProductDefaults = <T extends object>(product: T) => {
   const source = product as T & {
@@ -211,7 +220,7 @@ const applyChannelFields = async (
   );
   let itemCode = data.itemCode?.trim().toUpperCase() || existing?.itemCode;
   if (!itemCode) {
-    const categoryId = data.categoryId || data.category || String(existing?.category ?? "");
+    const categoryId = data.subCategoryId || data.subcategory || data.categoryId || data.category || String(existing?.subcategory ?? existing?.category ?? "");
     itemCode = await settingsService.nextItemCode(categoryId);
   }
   return {
@@ -235,6 +244,7 @@ const applyChannelFields = async (
     countryOfOrigin: data.countryOfOrigin?.trim() || existing?.countryOfOrigin || "Bangladesh",
   };
 };
+
 
 type ProductImageInput =
   | string
@@ -367,7 +377,7 @@ const buildAutoTranslations = async (
   const sourceLocale =
     data.sourceLanguage ??
     inferSourceLocale([titleInput, descriptionInput, seoTitleInput]);
-  const fields = await buildFieldTranslations({
+  const translationInput = {
     title: titleInput,
     description: descriptionInput,
     seoTitle: seoTitleInput,
@@ -380,7 +390,22 @@ const buildAutoTranslations = async (
       description: existing?.description,
       seoTitle: existing?.seoTitle,
     },
-  });
+  };
+  let fields: ProductFieldTranslations;
+  try {
+    fields = await buildFieldTranslations(translationInput);
+  } catch (error) {
+    logger.warn(`Product translation failed; using source text: ${error instanceof Error ? error.message : String(error)}`);
+    const sourceTitle = titleInput[sourceLocale] || data.name || existing?.title?.en || "";
+    const sourceDescription = descriptionInput[sourceLocale] || data.description || existing?.description?.en || "";
+    const sourceSeoTitle = seoTitleInput[sourceLocale] || sourceTitle;
+    const fallback = (source: string): LocaleMap => ({ ...emptyLocaleMap(), [sourceLocale]: source });
+    fields = {
+      title: fallback(sourceTitle),
+      description: fallback(sourceDescription),
+      seoTitle: fallback(sourceSeoTitle),
+    };
+  }
   return assembleTranslations(fields, data, existing);
 };
 
@@ -429,6 +454,33 @@ export class ProductService {
     const active = (await catalogueTaxonomy()).map(entry => entry.row._id);
     return { isActive: true, category: { $in: active }, lifecycle: { $nin: ["draft", "archived"] },
       $or: [{ subcategory: null }, { subcategory: { $in: active } }] };
+  }
+
+  /**
+   * Price fields only, for products a signed-in buyer already has on screen.
+   * Pages are rendered anonymously (without prices); the browser fills them in.
+   * The price-lock middleware strips these again for viewers without access.
+   */
+  async getPricesByIds(ids: string[]) {
+    const rows = await this.productRepo.findAll(
+      { _id: { $in: ids }, ...await this.publicScope() },
+      { limit: ids.length },
+    );
+    return rows.map((row) => ({
+      _id: row._id,
+      basePrice: row.basePrice,
+      discountPrice: row.discountPrice,
+      discount: row.discount,
+      volumeTiers: row.volumeTiers,
+      boxPricing: row.boxPricing,
+      variants: (row.variants ?? []).map((variant) => ({ sku: variant.sku, price: variant.price })),
+      customization: row.customization
+        ? {
+            brandedSurcharge: row.customization.brandedSurcharge,
+            sides: (row.customization.sides ?? []).map((side) => ({ key: side.key, extraPrice: side.extraPrice })),
+          }
+        : undefined,
+    }));
   }
 
   async maskPrivateAttributes(rows: unknown[]) {
@@ -574,7 +626,7 @@ export class ProductService {
           isB2B: query.isB2B,
           isB2C: query.isB2C,
           language,
-        }, { skip, limit, sort: { createdAt: -1 } })
+        }, { skip, limit, sort: { createdAt: -1, _id: -1 } })
       : await this.productRepo.getProductsWithAggregation(
           {
             publicScope,
@@ -591,7 +643,7 @@ export class ProductService {
             isB2C: query.isB2C,
             language,
           },
-          { skip, limit, sort: { createdAt: -1 } },
+          { skip, limit, sort: { createdAt: -1, _id: -1 } },
         );
 
     return {
@@ -645,18 +697,10 @@ export class ProductService {
         } });
         if (!parsed.success) throw new Error(parsed.error.issues.map(i => i.path.join(".") + " " + i.message).join(", "));
         const data = parsed.data.body;
-        await this.checkPlacement(category, subcategory, [], data.variants);
-        const skus = data.variants?.length ? data.variants.map(v => v.sku) : [values.sku];
-        const identities = skus.map(skuKey);
-        if (new Set(identities).size !== skus.length || identities.some(k => seen.has(k))) throw new Error("Duplicate SKU in file");
-        identities.forEach(k => seen.add(k));
-        const key = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-        if (await this.productRepo.exists({ csvImportKey: key })) {
+        const key = await this.checkImportCandidate(data, category, subcategory, seen);
+        if (!key) {
           report.push({ row, status: "unchanged" });
           continue;
-        }
-        for (const sku of skus) {
-          if (await this.productRepo.findBySku(sku)) throw new Error("SKU already exists: " + sku);
         }
         prepared.push({ row, data, key });
         report.push({ row, status: "ready" });
@@ -674,7 +718,97 @@ export class ProductService {
     return report;
   }
 
+  /**
+   * Shared checks for CSV and spreadsheet imports. Returns the import key, or
+   * null when the same product was already imported. Throws on any problem.
+   * AUTO_CODE SKUs are placeholders that the create logic replaces with the
+   * category's next item code, so they are not checked for duplicates.
+   */
+  private async checkImportCandidate(data: CreateProductInput, category: string, subcategory: string | undefined, seen: Set<string>) {
+    await this.checkPlacement(category, subcategory, [], data.variants);
+    const skus = (data.variants?.length ? data.variants.map(v => v.sku) : [data.sku ?? ""]).filter(sku => sku && sku !== AUTO_CODE);
+    const identities = skus.map(skuKey);
+    if (new Set(identities).size !== skus.length || identities.some(k => seen.has(k))) throw new Error("Duplicate SKU in file");
+    identities.forEach(k => seen.add(k));
+    const key = createHash("sha256").update(JSON.stringify(data)).digest("hex");
+    if (await this.productRepo.exists({ csvImportKey: key })) return null;
+    for (const sku of skus) {
+      if (await this.productRepo.findBySku(sku)) throw new Error("SKU already exists: " + sku);
+    }
+    return key;
+  }
+
+  /**
+   * Spreadsheet import from the admin's Excel template (rows already read in the browser).
+   * Validates everything first; with apply, creates drafts only when no group has an error.
+   */
+  async importProductRows(input: { row: number; values: ImportRowValues }[], apply: boolean) {
+    type ReportRow = { row: number; rows: number[]; product: string; status: string; message?: string };
+    const report: ReportRow[] = [];
+    const prepared: { report: ReportRow; data: CreateProductInput; key: string }[] = [];
+    const seen = new Set<string>();
+    const categories = (await this.categoryRepo.findAll()).filter(node => !node.deletedAt);
+    const findCategory = (value: string) => {
+      const wanted = value.trim().toLowerCase();
+      if (!wanted) return undefined;
+      const match = categories.find(node => String(node._id) === value.trim() || node.slug?.toLowerCase() === wanted)
+        ?? categories.find(node => [node.name, node.translations?.en?.name].some(name => name?.trim().toLowerCase() === wanted));
+      return match ? String(match._id) : undefined;
+    };
+    for (const group of groupImportRows(input)) {
+      const entry: ReportRow = { row: group.rows[0]!.row, rows: group.rows.map(r => r.row), product: group.label, status: "ready" };
+      report.push(entry);
+      try {
+        const categoryText = group.rows.map(r => r.values.category?.trim()).find(Boolean) ?? "";
+        const subcategoryText = group.rows.map(r => r.values.subcategory?.trim()).find(Boolean) ?? "";
+        if (!categoryText) throw new ImportRowError("Category is required");
+        const category = findCategory(categoryText);
+        if (!category) throw new ImportRowError(`Unknown category: "${categoryText}"`);
+        const subcategory = subcategoryText ? findCategory(subcategoryText) : undefined;
+        if (subcategoryText && !subcategory) throw new ImportRowError(`Unknown subcategory: "${subcategoryText}"`);
+        if (subcategory) await this.assertValidSubcategory(category, subcategory);
+        const body = buildImportProduct(group, { category, subcategory });
+        entry.product = body.name;
+        const parsed = createProductSchema.safeParse({ body });
+        if (!parsed.success) throw new ImportRowError(parsed.error.issues.map(i => i.path.slice(1).join(".") + ": " + i.message).join("; "));
+        const data = parsed.data.body;
+        const photos = [...data.images, ...(data.variants ?? []).flatMap(v => v.images ?? [])]
+          .map(image => typeof image === "string" ? image : image.url);
+        if (apply && photos.some(isPendingPhoto)) throw new ImportRowError("Photos were not uploaded yet");
+        const key = await this.checkImportCandidate(data, category, subcategory, seen);
+        if (!key) {
+          entry.status = "unchanged";
+          entry.message = "Already imported";
+          continue;
+        }
+        prepared.push({ report: entry, data, key });
+      } catch (error) {
+        entry.status = "error";
+        entry.message = error instanceof Error ? error.message : "Invalid rows";
+      }
+    }
+    if (apply && !report.some(r => r.status === "error")) {
+      for (const item of prepared) {
+        try {
+          const product = await this.createProduct(item.data, item.key);
+          item.report.status = "created";
+          item.report.message = product.itemCode ? `Item code ${product.itemCode}` : undefined;
+        } catch (error) {
+          item.report.status = "error";
+          item.report.message = error instanceof ApiError ? error.message : "Could not save this product";
+        }
+      }
+    }
+    return report;
+  }
+
   async createProduct(data: CreateProductInput, csvImportKey?: string) {
+    const product = await withDeferredProductTranslations(() => this.createProductWithDeferredTranslations(data, csvImportKey));
+    triggerProductTranslationJob();
+    return product;
+  }
+
+  private async createProductWithDeferredTranslations(data: CreateProductInput, csvImportKey?: string) {
     const translations = await buildAutoTranslations(data);
     const name = translations.title.en || data.name;
     const categoryId = data.categoryId || data.category;
@@ -700,7 +834,6 @@ export class ProductService {
       basePrice: data.basePrice,
       name,
     });
-    await this.validateVariantSkus(variants);
 
     const [specifications, manufacturer, materials, customization] = await Promise.all([
       expandFromEnglish(
@@ -734,6 +867,16 @@ export class ProductService {
     ]);
 
     const channel = await applyChannelFields(data, variants);
+    const identifiedVariants = assignVariantIdentifiers(variants, channel.itemCode);
+    identifiedVariants.forEach((variant, index) => {
+      if (variants[index]?.itemCode && variants[index]?.sku === variants[index]?.itemCode && variant.itemCode) {
+        variant.sku = variant.itemCode;
+      }
+    });
+    if (!data.variants?.length && /^[A-Z]{4}-[0-9]{3}$/.test(data.sku ?? "") && data.sku !== channel.itemCode) {
+      identifiedVariants[0]!.sku = channel.itemCode;
+    }
+    await this.validateVariantSkus(identifiedVariants);
     const duplicateCode = await this.productRepo.findOne({ itemCode: channel.itemCode });
     if (duplicateCode) {
       throw new ApiError(400, "Item code already exists");
@@ -741,17 +884,28 @@ export class ProductService {
 
     return this.productRepo.create({
       csvImportKey,
+      translationPending: true,
+      translationRetryAt: new Date(),
       name,
       ...(slug ? { slug } : {}),
       description: translations.description.en || data.description || "",
-      sku: data.sku || variants[0]?.sku,
+      sku: identifiedVariants[0]?.sku || data.sku,
       itemCode: channel.itemCode,
       isCustomizable: channel.isCustomizable,
       customizationTemplate: channel.customizationTemplate as IProduct["customizationTemplate"],
       unitType: channel.unitType,
+      // Set contents only mean something for products sold as sets.
+      setContents: channel.unitType === "set" ? (data.setContents ?? null) : null,
       cbmPerUnit: channel.cbmPerUnit,
+      dimensions: data.dimensions,
+      widthCm: data.widthCm,
+      heightCm: data.heightCm,
+      depthCm: data.depthCm,
+      weight: data.weight,
+      primaryMeasure: data.primaryMeasure,
       boxSize: channel.boxSize,
       unitsPerBox: channel.unitsPerBox,
+      cartonOptions: (data.cartonOptions ?? []) as IProduct["cartonOptions"],
       containerCapacity: channel.containerCapacity,
       isB2B: channel.isB2B,
       isB2C: channel.isB2C,
@@ -766,7 +920,7 @@ export class ProductService {
       basePrice: data.basePrice,
       discountPrice: data.discountPrice ?? undefined,
       stock: data.stock ?? variants.reduce((sum, item) => sum + item.stock, 0),
-      variants,
+      variants: identifiedVariants,
       images,
       colorGalleries: data.colorGalleries?.length
         ? await Promise.all(
@@ -799,6 +953,7 @@ export class ProductService {
       manufacturer,
       materials,
       gsm: data.gsm,
+      ...(data.shape ? { shape: data.shape } : {}),
       leadTimeDays: data.leadTimeDays,
       packagingNotes: data.packagingNotes
         ? await expandFromEnglish(data.packagingNotes)
@@ -818,6 +973,12 @@ export class ProductService {
   }
 
   async updateProduct(id: string, data: UpdateProductInput) {
+    const product = await withDeferredProductTranslations(() => this.updateProductWithDeferredTranslations(id, data));
+    if (product.translationPending) triggerProductTranslationJob();
+    return product;
+  }
+
+  private async updateProductWithDeferredTranslations(id: string, data: UpdateProductInput) {
     const existing = await this.productRepo.findById(id);
     if (!existing) {
       throw new ApiError(404, "Product not found");
@@ -912,6 +1073,7 @@ export class ProductService {
       patch.customization = await mapCustomization(data.customization);
     }
     const channel = await applyChannelFields(data, data.variants as IProductVariant[] | undefined, existing);
+    if (patch.variants) patch.variants = assignVariantIdentifiers(patch.variants, channel.itemCode);
     if (channel.itemCode && channel.itemCode !== existing.itemCode) {
       const duplicateCode = await this.productRepo.findOne({
         itemCode: channel.itemCode,
@@ -925,9 +1087,18 @@ export class ProductService {
     patch.isCustomizable = channel.isCustomizable;
     patch.customizationTemplate = channel.customizationTemplate as IProduct["customizationTemplate"];
     patch.unitType = channel.unitType;
+    if (channel.unitType !== "set") patch.setContents = null;
+    else if (data.setContents !== undefined) patch.setContents = data.setContents;
     patch.cbmPerUnit = channel.cbmPerUnit;
+    if (data.dimensions !== undefined) patch.dimensions = data.dimensions;
+    if (data.widthCm !== undefined) patch.widthCm = data.widthCm;
+    if (data.heightCm !== undefined) patch.heightCm = data.heightCm;
+    if (data.depthCm !== undefined) patch.depthCm = data.depthCm;
+    if (data.weight !== undefined) patch.weight = data.weight;
+    if (data.primaryMeasure !== undefined) patch.primaryMeasure = data.primaryMeasure;
     patch.boxSize = channel.boxSize;
     patch.unitsPerBox = channel.unitsPerBox;
+    if (data.cartonOptions !== undefined) patch.cartonOptions = data.cartonOptions as IProduct["cartonOptions"];
     patch.containerCapacity = channel.containerCapacity;
     patch.isB2B = channel.isB2B;
     patch.isB2C = channel.isB2C;
@@ -1028,6 +1199,9 @@ export class ProductService {
     if (data.gsm !== undefined) {
       patch.gsm = data.gsm;
     }
+    if (data.shape !== undefined) {
+      patch.shape = data.shape;
+    }
     if (data.leadTimeDays !== undefined) {
       patch.leadTimeDays = data.leadTimeDays;
     }
@@ -1063,6 +1237,11 @@ export class ProductService {
       }
     }
 
+    if (shouldTranslate || data.variants || data.images || data.colorGalleries || data.packagingNotes || data.careInstructions) {
+      patch.translationPending = true;
+      patch.translationRetryAt = new Date();
+      patch.translationLeaseUntil = undefined;
+    }
     const product = await this.productRepo.update(id, patch);
     if (!product) {
       throw new ApiError(404, "Product not found");
@@ -1283,7 +1462,8 @@ export class ProductService {
             widthCm: variant.widthCm,
             heightCm: variant.heightCm,
             depthCm: variant.depthCm,
-            dimensions: variant.dimensions,
+            // The old "34x60-cm" placeholder is not a size: drop it when the product is saved.
+            dimensions: isPlaceholderSize(variant.dimensions) ? undefined : variant.dimensions,
             title,
             description,
             specifications,
@@ -1292,6 +1472,8 @@ export class ProductService {
             stock: variant.stock,
             price: variant.price,
             sku: variant.sku,
+            itemCode: variant.itemCode,
+            slug: variant.slug,
             images: images.map((image) => ({
               ...image,
               color: image.color || colorEn,

@@ -4,38 +4,56 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAppDispatch, useAppSelector } from '@/store';
-import { logout, setCurrency, setLanguage } from '@/store';
+import { setCurrency, setLanguage } from '@/store';
 import {
   useGetCartQuery,
   useGetCategoryTreeQuery,
   useGetCmsContentQuery,
-  useLogoutMutation,
 } from '@/services/api';
 import { MegaMenu } from './MegaMenu';
-import { CmsLink } from '@/components/cms/CmsLink';
 import { t } from '@/i18n/dictionary';
 import { categoryHref } from '@/utils/product';
 import { categoryDisplayName } from '@/utils/categoryDisplay';
 import { flattenCategoryDescendants } from '@/utils/categoryTree';
-import { isShopHref, resolveNav } from '@/utils/cms';
 import { useShopCurrency } from '@/hooks/useShopCurrency';
 import { LOCALE_LABELS, LOCALE_NAMES, resolveActiveLocales, SUPPORTED_LOCALES, withLocalePath } from '@/i18n/locales';
 import type { AppLocale } from '@/i18n/locales';
-import type { CmsPublicContent, CurrencyCode, Language } from '@/types';
+import type { CmsPublicContent, CurrencyCode } from '@/types';
+import { safeImageSrc, useImageFallback } from '@/utils/image';
 
 const CURRENCIES: Array<{ code: CurrencyCode; label: string }> = [
   { code: 'EUR', label: 'EUR €' },
   { code: 'USD', label: 'USD $' },
   { code: 'GBP', label: 'GBP £' },
 ];
+const DOCK_LABELS: Record<AppLocale, { products: string; b2b: string; categories: string; catalogue: string; close: string }> = {
+  en: { products: 'Products', b2b: 'B2B', categories: 'Categories', catalogue: 'Catalogue', close: 'Close menu' },
+  es: { products: 'Productos', b2b: 'B2B', categories: 'Categorías', catalogue: 'Catálogo', close: 'Cerrar menú' },
+  nl: { products: 'Producten', b2b: 'B2B', categories: 'Categorieën', catalogue: 'Catalogus', close: 'Menu sluiten' },
+  de: { products: 'Produkte', b2b: 'B2B', categories: 'Kategorien', catalogue: 'Katalog', close: 'Menü schließen' },
+  ar: { products: 'المنتجات', b2b: 'للشركات', categories: 'الفئات', catalogue: 'الكتالوج', close: 'إغلاق القائمة' },
+};
+
+
+/**
+ * Cloudinary uploads can be several MB. Ask Cloudinary for a header-sized copy
+ * (empty margins trimmed, 96 px high for 3× screens) in the best format the browser accepts.
+ */
+function headerLogoSrc(src: string): string {
+  const marker = '/image/upload/';
+  const index = src.indexOf(marker);
+  if (!src.startsWith('https://res.cloudinary.com/') || index < 0) return src;
+  return `${src.slice(0, index + marker.length)}e_trim/h_96,c_fit,f_auto,q_auto/${src.slice(index + marker.length)}`;
+}
 
 export function Header({ initialCms }: { initialCms?: CmsPublicContent | null }) {
   const dispatch = useAppDispatch();
   const router = useRouter();
   const pathname = usePathname();
+  const isHome = pathname === '/';
   const { language } = useAppSelector((state) => state.locale);
   const { currency, canChangeCurrency, ready, usdtOnly } = useShopCurrency();
-  const { isAuthenticated, user } = useAppSelector((state) => state.auth);
+  const { isAuthenticated } = useAppSelector((state) => state.auth);
   const guestItems = useAppSelector((state) => state.guestCart.items);
   const copy = t(language);
   const [hasMounted, setHasMounted] = useState(false);
@@ -45,9 +63,13 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
   const [shopOpen, setShopOpen] = useState(false);
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
-  const shopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const currencyRef = useRef<HTMLDivElement>(null);
-  const languageRef = useRef<HTMLDivElement>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [dockHidden, setDockHidden] = useState(false);
+  const lastScrollY = useRef(0);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const languagePanelRef = useRef<HTMLDivElement>(null);
+  const islandRef = useRef<HTMLDivElement>(null);
 
   const { data: treeData } = useGetCategoryTreeQuery();
   const { data: cmsData } = useGetCmsContentQuery({ lang: language });
@@ -55,26 +77,45 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
   const activeLocales = resolveActiveLocales(
     cms?.activeLanguages?.length ? cms.activeLanguages : SUPPORTED_LOCALES,
   );
-  // Dictionary-first: nav titles always follow the active language toggle.
-  const navItems = resolveNav(cms, copy);
+  const dockLabels = DOCK_LABELS[language as AppLocale] ?? DOCK_LABELS.en;
+  const navItems = [
+    { href: '/products', label: dockLabels.products },
+    { href: '/wholesale', label: dockLabels.b2b },
+    { href: '/categories', label: dockLabels.categories },
+    { href: '/catalogue', label: dockLabels.catalogue },
+  ];
   const sessionReady = hasMounted && isAuthenticated;
   const { data: cartData } = useGetCartQuery(undefined, { skip: !sessionReady });
-  const [logoutRequest] = useLogoutMutation();
 
-  const categories = treeData?.data ?? [];
+  const categories = Array.isArray(treeData?.data) ? treeData.data.filter(Boolean) : [];
   const cartCount = !hasMounted
     ? 0
     : sessionReady
-      ? (cartData?.data.items ?? []).reduce((sum, item) => sum + item.quantity, 0)
+      ? (Array.isArray(cartData?.data?.items) ? cartData.data.items : []).reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0)
       : guestItems.reduce((sum, item) => sum + item.quantity, 0);
 
   useEffect(() => {
     setHasMounted(true);
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 80);
+      // The bottom menu steps aside while reading down the page and comes back on the way up,
+      // near the top and at the end of the page.
+      const delta = y - lastScrollY.current;
+      const nearEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 120;
+      if (y < 120 || nearEnd || delta < -6) setDockHidden(false);
+      else if (delta > 6) setDockHidden(true);
+      lastScrollY.current = y;
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
-    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    // Layout always stays LTR; Arabic text direction is handled per text block in globals.css.
+    document.documentElement.dir = 'ltr';
   }, [language]);
 
   useEffect(() => {
@@ -82,7 +123,22 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
     setCurrencyOpen(false);
     setLanguageOpen(false);
     setMobileOpen(false);
+    setSearchOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen && !shopOpen && !searchOpen && !languageOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileOpen(false);
+        setShopOpen(false);
+        setSearchOpen(false);
+        setLanguageOpen(false);
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [mobileOpen, shopOpen, searchOpen, languageOpen]);
 
   useEffect(() => {
     if (!activeLocales.includes(language as AppLocale) && activeLocales[0]) {
@@ -92,11 +148,15 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
-      if (!currencyRef.current?.contains(event.target as Node)) {
+      if (!islandRef.current?.contains(event.target as Node)) {
         setCurrencyOpen(false);
       }
-      if (!languageRef.current?.contains(event.target as Node)) {
+      if (!languagePanelRef.current?.contains(event.target as Node) && !islandRef.current?.contains(event.target as Node)) {
         setLanguageOpen(false);
+      }
+      if (!dockRef.current?.contains(event.target as Node)) {
+        setShopOpen(false);
+        setSearchOpen(false);
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -113,249 +173,92 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
       router.push(next);
     }
   };
-  const navClass = (href: string) => {
-    const shop = isShopHref(href);
-    const active = href === '/'
-      ? pathname === '/'
-      : shop
-        ? pathname === '/categories' ||
-          pathname.startsWith('/categories/') ||
-          pathname === '/products' ||
-          pathname.startsWith('/products/')
-        : pathname === href || pathname.startsWith(`${href}/`);
-    return `text-xs font-semibold uppercase tracking-[0.18em] ${
-      active ? 'text-ink' : 'text-ink-muted hover:text-ink'
-    }`;
-  };
-
-  const openShop = () => {
-    if (shopTimer.current) clearTimeout(shopTimer.current);
-    setCurrencyOpen(false);
-    setLanguageOpen(false);
-    setShopOpen(true);
-  };
-
-  const closeShop = () => {
-    shopTimer.current = setTimeout(() => setShopOpen(false), 160);
-  };
-
   const onSearch = (event: FormEvent) => {
     event.preventDefault();
     const value = query.trim();
     router.push(value ? `/products?search=${encodeURIComponent(value)}` : '/products');
     setMobileOpen(false);
+    setSearchOpen(false);
   };
 
-  const onLogout = async () => {
-    try {
-      await logoutRequest().unwrap();
-    } catch {
-      /* cookies may already be cleared */
-    }
-    dispatch(logout());
-    router.push('/');
-  };
-
-  const logo = cms?.logo?.url ? (
+  const logoUrl = cms?.logo?.url ? headerLogoSrc(safeImageSrc(cms.logo.url)) : '';
+  const logo = logoUrl ? (
     <img
-      src={cms.logo.url}
-      alt={cms.logo.alt || copy.brand}
+      src={logoUrl}
+      onError={useImageFallback}
+      alt={cms?.logo?.alt || copy.brand}
       className="h-9 w-auto max-w-[180px] object-contain"
     />
   ) : (
     copy.brand
   );
-
-  const hasShopNav = navItems.some((item) => isShopHref(item.href));
+  // The brand mark is large and centred over the home hero, then shrinks into the top-left
+  // corner on scroll (and on every other page). An uploaded logo keeps its own colours on a
+  // light pill, so it reads on any hero photo; without one, the brand name is white text.
+  const homeHero = isHome && !scrolled;
+  const brandBadge = logoUrl
+    ? `rounded-full border border-line bg-canvas/95 shadow-xl backdrop-blur-xl [&_img]:w-auto [&_img]:transition-[height,max-width] [&_img]:duration-500 motion-reduce:[&_img]:transition-none ${
+        homeHero
+          ? 'left-1/2 top-20 -translate-x-1/2 px-5 py-3 sm:top-14 sm:px-7 sm:py-4 [&_img]:h-10 [&_img]:max-w-[12rem] sm:[&_img]:h-14 sm:[&_img]:max-w-[17rem]'
+          : 'left-3 top-2 translate-x-0 px-3 py-2.5 sm:left-6 sm:top-3 sm:px-4 sm:py-2 [&_img]:h-[1.4rem] [&_img]:max-w-[5.75rem] sm:[&_img]:h-8 sm:[&_img]:max-w-[9.5rem]'
+      }`
+    : `text-white drop-shadow-lg ${
+        homeHero
+          ? 'left-1/2 top-20 -translate-x-1/2 text-4xl sm:top-14 sm:text-6xl'
+          : 'left-3 top-2 translate-x-0 rounded-full bg-neutral-950/85 px-3 py-3 text-lg backdrop-blur-xl sm:left-6 sm:top-3'
+      }`;
 
   return (
-    <header className="relative sticky top-0 z-50 border-b border-line bg-canvas">
-      <div className="relative z-[80] hidden border-b border-line bg-canvas text-[11px] uppercase tracking-[0.18em] text-ink-muted md:block">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-6 py-2">
-            <p className="min-w-0 truncate pr-4">{copy.tagline}</p>
-          <div className="flex items-center gap-5">
-            <div ref={languageRef} className="relative z-[90]">
-              <button
-                type="button"
-                aria-expanded={languageOpen}
-                aria-haspopup="listbox"
-                aria-label={copy.nav.language}
-                onClick={() => {
-                  setShopOpen(false);
-                  setCurrencyOpen(false);
-                  setLanguageOpen((open) => !open);
-                }}
-                className="flex items-center gap-1 bg-canvas text-[11px] uppercase tracking-[0.18em] text-ink-muted hover:text-ink"
-              >
-                {LOCALE_LABELS[language as AppLocale] ?? language}
-                <span className="text-[9px]">{languageOpen ? '▴' : '▾'}</span>
-              </button>
-              <div
-                className={`absolute right-0 top-full z-[100] min-w-36 pt-1 transition duration-150 ${
-                  languageOpen
-                    ? 'visible translate-y-0 opacity-100'
-                    : 'invisible pointer-events-none -translate-y-1 opacity-0'
-                }`}
-              >
-                <ul role="listbox" className="border border-line bg-canvas py-1">
-                  {activeLocales.map((code) => (
-                    <li key={code}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={code === language}
-                        onClick={() => switchLanguage(code)}
-                        className={`block w-full px-3 py-2 text-left text-[11px] uppercase tracking-[0.18em] hover:bg-sand/60 hover:text-ink ${
-                          code === language ? 'text-ink' : 'text-ink-muted'
-                        }`}
-                      >
-                        {LOCALE_LABELS[code]} · {LOCALE_NAMES[code]}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-            <div ref={currencyRef} className="relative z-[90]">
-              {!hasMounted ? (
-                <span className="inline-block min-w-10" aria-hidden />
-              ) : canChangeCurrency ? (
-                <>
-              <button
-                type="button"
-                aria-expanded={currencyOpen}
-                aria-haspopup="listbox"
-                onClick={() => {
-                  setShopOpen(false);
-                  setLanguageOpen(false);
-                  setCurrencyOpen((open) => !open);
-                }}
-                className="flex items-center gap-1 bg-canvas text-[11px] uppercase tracking-[0.18em] text-ink-muted hover:text-ink"
-              >
-                {CURRENCIES.find((item) => item.code === currency)?.label ?? currency}
-                <span className="text-[9px]">{currencyOpen ? '▴' : '▾'}</span>
-              </button>
-              <div
-                className={`absolute right-0 top-full z-[100] min-w-28 pt-1 transition duration-150 ${
-                  currencyOpen
-                    ? 'visible translate-y-0 opacity-100'
-                    : 'invisible pointer-events-none -translate-y-1 opacity-0'
-                }`}
-              >
-                <ul role="listbox" className="border border-line bg-canvas py-1">
-                  {CURRENCIES.map((item) => (
-                    <li key={item.code}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={item.code === currency}
-                        onClick={() => {
-                          dispatch(setCurrency(item.code));
-                          setCurrencyOpen(false);
-                        }}
-                        className={`block w-full px-3 py-2 text-left text-[11px] uppercase tracking-[0.18em] hover:bg-sand/60 hover:text-ink ${
-                          item.code === currency ? 'text-ink' : 'text-ink-muted'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-                </>
-              ) : (
-                <span className="text-[11px] uppercase tracking-[0.18em] text-ink">
-                  {usdtOnly ? 'USDT' : currency}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
+    <header className="absolute inset-x-0 top-0 z-50">
+      <Link href="/" aria-label={copy.brand} className={`fixed z-[96] font-display font-semibold tracking-tight transition-[top,left,transform,font-size,padding] duration-500 ease-out motion-reduce:transition-none ${brandBadge}`}>
+        {homeHero && !logoUrl ? copy.brand.toUpperCase() : logo}
+      </Link>
+      <div ref={islandRef} className="fixed right-3 top-2 z-[95] flex h-12 max-w-[calc(100vw-8rem)] items-center gap-0 rounded-full border border-white/20 bg-neutral-950/85 px-1 text-white shadow-xl backdrop-blur-xl sm:right-6 sm:top-3 sm:gap-1 sm:px-3">
+        <Link href={isAuthenticated ? '/account/quotations' : '/login'} className="flex h-10 shrink-0 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{isAuthenticated ? copy.nav.account : copy.nav.login}</Link>
+        <Link href="/cart" className="flex h-10 shrink-0 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{copy.nav.cart}{cartCount > 0 ? ` (${cartCount})` : ''}</Link>
+        <button type="button" aria-label={copy.nav.language} aria-expanded={languageOpen} onClick={() => { setCurrencyOpen(false); setLanguageOpen((open) => !open); }} className="flex h-10 shrink-0 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{LOCALE_LABELS[language as AppLocale] ?? language} ▾</button>
+        {canChangeCurrency ? <div className="relative shrink-0"><button type="button" aria-expanded={currencyOpen} onClick={() => { setLanguageOpen(false); setCurrencyOpen((open) => !open); }} className="flex h-10 items-center rounded-full px-1.5 text-[10px] hover:bg-white/15 sm:px-2 sm:text-xs">{currency} ▾</button>{currencyOpen && <div className="absolute right-0 top-full mt-2 min-w-20 rounded-lg border border-line bg-canvas p-1 text-ink shadow-xl">{CURRENCIES.map((item) => <button key={item.code} type="button" onClick={() => { dispatch(setCurrency(item.code)); setCurrencyOpen(false); }} className="block w-full rounded px-2 py-2 text-left text-xs hover:bg-sand/60">{item.label}</button>)}</div>}</div> : ready ? <span className="shrink-0 px-1.5 text-[10px] sm:px-2 sm:text-xs">{usdtOnly ? 'USDT' : currency}</span> : null}
       </div>
+      {languageOpen && <div ref={languagePanelRef} className="fixed right-16 top-16 z-[105] w-48 rounded-lg border border-line bg-canvas/95 p-1 text-ink shadow-xl backdrop-blur-xl sm:right-20">
+        <div className="flex items-center justify-between border-b border-line px-2 py-1.5"><span className="text-xs font-semibold">{copy.nav.language}</span><button type="button" onClick={() => setLanguageOpen(false)} aria-label={dockLabels.close} className="rounded px-1.5 py-0.5 text-xs hover:bg-sand/60">✕</button></div>
+        <div role="group" aria-label={copy.nav.language} className="py-1">{activeLocales.map((code) => <button key={code} type="button" aria-pressed={code === language} onClick={() => switchLanguage(code)} className={`block w-full rounded px-2 py-2 text-left text-xs transition-colors hover:bg-sand/60 ${code === language ? 'bg-sand/50 font-semibold' : ''}`}>{LOCALE_LABELS[code]} · {LOCALE_NAMES[code]}</button>)}</div>
+      </div>}
 
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 overflow-hidden px-4 py-4 lg:px-6">
-        <Link href="/" className="font-display text-xl font-semibold tracking-tight text-ink">
-          {logo}
-        </Link>
-
-        <nav className="hidden min-w-0 items-center gap-8 lg:flex">
-          {navItems.map((item) =>
-            isShopHref(item.href) ? (
-              <div
-                key={item.href}
-                className="relative -my-4 py-4"
-                onMouseEnter={openShop}
-                onMouseLeave={closeShop}
-              >
-                <CmsLink
-                  href={item.href}
-                  openInNewTab={item.openInNewTab}
-                  className={navClass(item.href)}
-                  onMouseEnter={openShop}
-                >
-                  {item.label}
-                </CmsLink>
-              </div>
-            ) : (
-              <CmsLink
-                key={item.href}
-                href={item.href}
-                openInNewTab={item.openInNewTab}
-                className={navClass(item.href)}
-                onMouseEnter={() => setShopOpen(false)}
-              >
-                {item.label}
-              </CmsLink>
-            ),
-          )}
-        </nav>
-
-        <div className="flex shrink-0 items-center gap-4">
-          <form onSubmit={onSearch} className="hidden md:block">
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={copy.nav.search}
-              className="w-52 border-b border-line bg-transparent py-1 text-sm outline-none placeholder:text-ink-muted focus:border-ink"
-            />
-          </form>
-          <Link href="/cart" className="inline-flex items-center text-xs font-semibold uppercase tracking-[0.16em]">
-            {copy.nav.cart}
-            {cartCount > 0 ? <span className="ml-1 text-sage-dark">({cartCount})</span> : null}
-          </Link>
-          <HeaderAuthAction
-            hasMounted={hasMounted}
-            isAuthenticated={isAuthenticated}
-            userName={user?.name}
-            language={language}
-            onLogout={() => void onLogout()}
-          />
-          <button
-            type="button"
-            className="lg:hidden"
-            onClick={() => setMobileOpen((open) => !open)}
-            aria-label={copy.nav.menu}
-          >
-            <span className="block h-px w-5 bg-ink" />
-            <span className="mt-1.5 block h-px w-5 bg-ink" />
+      {shopOpen && <button type="button" aria-label={dockLabels.close} onClick={() => setShopOpen(false)} className="fixed inset-0 z-[100] hidden bg-black/40 backdrop-blur-[2px] md:block" />}
+      {/* Compact floating menu: a small pill, hidden while scrolling down; it stays while one of its panels is open or it has keyboard focus. */}
+      <div
+        ref={dockRef}
+        className={`fixed bottom-3 left-1/2 z-[110] -translate-x-1/2 rounded-full border border-neutral-700/80 bg-[#181818]/90 p-1 shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-xl transition-[translate,opacity] duration-300 ease-out focus-within:pointer-events-auto focus-within:translate-y-0 focus-within:opacity-100 motion-reduce:transition-none md:bottom-4 md:rounded-2xl ${
+          dockHidden && !shopOpen && !searchOpen && !mobileOpen ? 'pointer-events-none translate-y-[calc(100%+1.5rem)] opacity-0' : ''
+        }`}
+      >
+        <nav aria-label={copy.nav.menu} className="hidden h-10 items-stretch gap-0.5 md:flex">
+          {navItems.map((item) => item.href === '/categories' ? (
+            <button key={item.href} type="button" aria-expanded={shopOpen} aria-controls="bottom-category-menu" onClick={() => { setSearchOpen(false); setShopOpen((open) => !open); }} className="flex items-center justify-center whitespace-nowrap rounded-xl px-4 text-sm text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+              {item.label} <span aria-hidden className={`ml-2 inline-block transition-transform duration-200 ${shopOpen ? 'rotate-180' : ''}`}>⌃</span>
+            </button>
+          ) : (
+            <Link key={item.href} href={item.href} onMouseEnter={() => setShopOpen(false)} className={`flex items-center justify-center whitespace-nowrap rounded-xl px-4 text-sm transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'bg-white/15 text-white' : 'text-neutral-200'}`}>{item.label}</Link>
+          ))}
+          <button type="button" aria-label={copy.nav.search} aria-expanded={searchOpen} onClick={() => { setShopOpen(false); setSearchOpen((open) => !open); }} className="flex w-10 items-center justify-center rounded-xl text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
           </button>
+        </nav>
+        <button type="button" className="flex h-11 items-center justify-center gap-2.5 rounded-full px-5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-white md:hidden" onClick={() => setMobileOpen(true)} aria-label={copy.nav.menu} aria-expanded={mobileOpen}>
+          <span className="flex flex-col gap-1.5" aria-hidden><span className="h-px w-5 bg-white"/><span className="h-px w-5 bg-white"/></span>{copy.nav.menu}
+        </button>
+        <div id="bottom-category-menu" className="hidden md:block">
+          <MegaMenu open={shopOpen} placement="bottom" categories={categories} language={language} onNavigate={() => setShopOpen(false)} />
         </div>
+        {searchOpen && <form onSubmit={onSearch} className="absolute bottom-full right-0 mb-3 w-[min(92vw,24rem)] rounded-lg border border-line bg-canvas p-4 shadow-xl">
+          <label htmlFor="dock-search" className="mb-2 block text-sm text-ink">{copy.nav.search}</label>
+          <div className="flex gap-2"><input id="dock-search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} className="min-w-0 flex-1 border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-ink"/><button type="submit" className="bg-ink px-4 text-sm text-white">{copy.nav.search}</button></div>
+        </form>}
       </div>
-
-      {hasShopNav ? (
-        <div className="hidden lg:block" onMouseEnter={openShop} onMouseLeave={closeShop}>
-          <MegaMenu
-            open={shopOpen}
-            categories={categories}
-            language={language}
-            onNavigate={() => setShopOpen(false)}
-          />
-        </div>
-      ) : null}
 
       {mobileOpen ? (
-        <div className="border-t border-line bg-canvas px-4 py-5 lg:hidden">
+        <div className="fixed inset-0 z-[120] overflow-y-auto bg-canvas px-4 pb-24 pt-5 md:hidden">
+          <div className="mb-5 flex items-center justify-between"><Link href="/" onClick={() => setMobileOpen(false)} className="font-display text-lg font-semibold text-ink">{logo}</Link><button type="button" onClick={() => setMobileOpen(false)} aria-label={dockLabels.close} className="rounded border border-line px-3 py-2 text-ink">✕</button></div>
           <form onSubmit={onSearch}>
             <input
               value={query}
@@ -367,17 +270,16 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
           <div className="mt-5 flex flex-col gap-1 text-xs font-semibold uppercase tracking-[0.16em]">
             {navItems.map((item) => (
               <div key={item.href}>
-                <CmsLink
+                <Link
                   href={item.href}
-                  openInNewTab={item.openInNewTab}
                   onClick={() => setMobileOpen(false)}
                   className="block py-2 text-ink-muted"
                 >
                   {item.label}
-                </CmsLink>
-                {isShopHref(item.href)
-                  ? categories.map((category) => {
-                      const descendants = flattenCategoryDescendants(category.children ?? []);
+                </Link>
+                {item.href === '/categories'
+                  ? <><Link href="/categories" onClick={() => setMobileOpen(false)} className="block py-2 pl-3 text-ink">{({ en: 'All Categories', es: 'Todas las categorías', nl: 'Alle categorieën', de: 'Alle Kategorien', ar: 'جميع الفئات' } as Record<AppLocale, string>)[language as AppLocale]}</Link>{categories.map((category) => {
+                      const descendants = flattenCategoryDescendants(Array.isArray(category.children) ? category.children : []);
                       const expanded = openMobileCategory === category._id;
                       return (
                         <div key={category._id} className="bg-canvas">
@@ -430,7 +332,7 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
                           ) : null}
                         </div>
                       );
-                    })
+                    })}</>
                   : null}
               </div>
             ))}
@@ -480,42 +382,5 @@ export function Header({ initialCms }: { initialCms?: CmsPublicContent | null })
         </div>
       ) : null}
     </header>
-  );
-}
-
-const authActionClass =
-  'hidden text-xs font-semibold uppercase tracking-[0.16em] text-ink-muted hover:text-ink md:block';
-
-function HeaderAuthAction({
-  hasMounted,
-  isAuthenticated,
-  userName,
-  language,
-  onLogout,
-}: {
-  hasMounted: boolean;
-  isAuthenticated: boolean;
-  userName?: string;
-  language: Language;
-  onLogout: () => void;
-}) {
-  const copy = t(language);
-  if (!hasMounted || !isAuthenticated) {
-    return (
-      <Link href="/login" className={authActionClass}>
-        {copy.nav.login}
-      </Link>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-4">
-      <Link href="/account/quotations" className={authActionClass}>
-        {copy.account.quotations}
-      </Link>
-      <button type="button" onClick={onLogout} className={authActionClass}>
-        {userName?.split(' ')[0] ?? copy.nav.logout}
-      </button>
-    </div>
   );
 }

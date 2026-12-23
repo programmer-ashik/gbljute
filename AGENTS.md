@@ -5,6 +5,13 @@ You are working in an **existing, functioning website repository**. Extend it in
 
 This document defines target behavior, not proof that features already exist. Do not claim features are implemented until code, tests, and UI prove it. Do not invent business prices, tariffs, certifications, freight quotes, or shipping capacity. Do not silently change existing APIs, URLs, database identifiers, or user roles.
 
+### Owner decisions (2026-12-18) — these override any conflicting text below
+1. **Languages:** `en`, `es`, `nl`, `de`, `ar` are all live and working. Every new UI string, CMS field and PDF needs all five. For Arabic, only the **text** runs right-to-left; the page **layout is not mirrored** (header, grids, navigation and controls keep the LTR layout).
+2. **Prices:** the public sees no prices. FOB prices and calculators are visible only to buyers the admin has approved. **Marketer pricing tiers and the marketer workspace are deferred to a later phase.**
+3. **Landed cost:** the **buyer enters their own** freight (sea or air), insurance, duty, clearance, inland transport and other costs. The system calculates CBM, cartons, container fill, air chargeable weight and the per-product split, and shows VAT separately. A server-configured freight/duty/VAT rate engine is deferred.
+4. **Images:** all product and catalogue images use a **4:5 aspect ratio**. Keep it consistent in every new or changed view.
+5. **Current priority:** the **home page** comes first. Check responsiveness on mobile, tablet and desktop first, then image ratios. Do not change the visual design without the owner's confirmation.
+
 ### Required first action: repository audit
 1. Read package manifests, README, route structure, API controllers/services, database models/migrations, authentication/authorization, admin pages, catalogue pages, UI primitives, tests, and environment configuration. Identify actual stack (potentially Next.js/React + Express + MongoDB) rather than assuming it.
 2. Inventory existing functionality and map every requested capability to **reuse / extend / create**. Identify duplicated models, naming conflicts, data quality risks, and existing product/category behavior.

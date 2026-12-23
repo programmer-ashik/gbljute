@@ -105,6 +105,22 @@ const populated = (item: IQuotationItem) =>
       })
     : undefined;
 
+
+/** "Size L · Natural · 300 gr · Branded: front, back" for the remarks column. */
+const variantText = (variant?: IQuotationItem["variant"]) => {
+  if (!variant) return "";
+  return [
+    variant.size && variant.size !== "ONE" ? `Size ${variant.size}` : "",
+    variant.color ?? "",
+    variant.weight ? `${variant.weight} gr` : "",
+    variant.customization === "branded"
+      ? `Branded${variant.customizationSides?.length ? `: ${variant.customizationSides.join(", ")}` : ""}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+
 export async function buildQuotationPdf(
   quotation: IQuotation,
   templateInput?: IQuotationPdfTemplate,
@@ -326,14 +342,22 @@ export async function buildQuotationPdf(
         } else if (col.key === "cbm") {
           cellText(doc, item.lineCbm.toFixed(4), x, y, w, ROW_H, { align: "right" });
         } else if (col.key === "fob") {
-          cellText(doc, `${item.unitPrice.toFixed(2)} ${currency}`, x, y, w, ROW_H, {
+          const onRequest = item.priceSource === "on-request";
+          cellText(doc, onRequest ? "On request" : `${item.unitPrice.toFixed(2)} ${currency}`, x, y, w, ROW_H, {
             align: "right",
             bold: true,
           });
         } else if (col.key === "hq") {
           cellText(doc, hq ? String(hq) : "—", x, y, w, ROW_H, { align: "center" });
         } else {
-          cellText(doc, item.notes || "—", x, y, w, ROW_H);
+          const customized = item.customizedModules?.filter((key) => key !== "proposal") ?? [];
+          cellText(
+            doc,
+            [variantText(item.variant), item.setSummary, customized.length ? `Customized: ${customized.join(", ")}` : "", item.notes]
+              .filter(Boolean)
+              .join(" · ") || "—",
+            x, y, w, ROW_H,
+          );
         }
         x += w;
       });
@@ -355,46 +379,99 @@ export async function buildQuotationPdf(
 
     const breakdown = quotation.costBreakdown;
     const shipping = quotation.shippingDetails;
-    const methodLabel = shipping?.method
-      ? `${shipping.method}${shipping.containerType === "fortyFoot" ? " · 40ft" : shipping.containerType === "twentyFoot" ? " · 20ft" : ""}`
-      : "";
-    const costRows = [
-      ["FOB merchandise", quotation.subtotal],
-      ["Freight", breakdown?.shippingCost ?? 0],
-      ["Insurance", breakdown?.insuranceCost ?? 0],
-      ["Customs duty", breakdown?.customsDuty ?? 0],
-      ["VAT", breakdown?.vatAmount ?? 0],
-      ["Handling / docs", breakdown?.handlingFees ?? 0],
-      ["Agent", breakdown?.agentCommission ?? 0],
-    ] as const;
-    const costBlockH = 16 + (methodLabel ? 12 : 0) + Math.ceil(costRows.length / 2) * 12 + 20;
-    y += 18;
-    ensureSpace(costBlockH);
-    doc.font("Helvetica-Bold").fontSize(9).fillColor(accent).text("Import / landed cost", PAGE.margin, y);
-    y += 14;
-    doc.font("Helvetica").fontSize(8).fillColor("#111");
-    if (methodLabel) {
-      doc.text(`Shipping: ${methodLabel}`, PAGE.margin, y);
-      y += 12;
+    const mode = quotation.importCostMode;
+    const money = (amount: number) => `${amount.toFixed(2)} ${currency}`;
+    const textOf = (label: unknown) =>
+      typeof label === "string" ? label : String((label as Record<string, string> | undefined)?.en ?? "");
+    const portLines = quotation.portCharges ?? [];
+    const port = quotation.loadingPort;
+
+    if (port || portLines.length) {
+      ensureSpace(30 + portLines.length * 12);
+      y += 18;
+      doc.font("Helvetica-Bold").fontSize(9).fillColor(accent).text("Loading port", PAGE.margin, y);
+      y += 14;
+      doc.font("Helvetica").fontSize(8).fillColor("#111");
+      if (port) {
+        doc.text([port.name, port.code, port.country].filter(Boolean).join(" · "), PAGE.margin, y);
+        y += 12;
+      }
+      portLines.forEach(line => {
+        doc.text(`${textOf(line.label)}: ${line.quantity} × ${line.rate.toFixed(2)} = ${money(line.total)}`, PAGE.margin, y);
+        y += 12;
+      });
     }
-    const colW = innerWidth / 2;
-    costRows.forEach(([label, amount], index) => {
-      const col = index % 2;
-      const row = Math.floor(index / 2);
-      doc.text(
-        `${label}: ${amount.toFixed(2)} ${currency}`,
-        PAGE.margin + col * colW,
-        y + row * 12,
+
+    if (mode === "buyer") {
+      // Buyers add their own freight and import costs, so the quotation stops at the port.
+      ensureSpace(44);
+      y += 10;
+      doc.font("Helvetica-Bold").fontSize(11).fillColor("#111").text(
+        `Total (FOB${portLines.length ? " + port charges" : ""}): ${money(quotation.total || quotation.subtotal)}`,
+        PAGE.margin,
+        y,
       );
-    });
-    y += Math.ceil(costRows.length / 2) * 12 + 4;
-    const landedTotal = breakdown?.totalCost || quotation.total || quotation.subtotal;
-    doc.font("Helvetica-Bold").fontSize(11).text(
-      `Landed total: ${landedTotal.toFixed(2)} ${currency}`,
-      PAGE.margin,
-      y,
-    );
-    y += 20;
+      y += 16;
+      doc.font("Helvetica").fontSize(8).fillColor("#555").text(
+        "Freight, insurance, customs duty, clearance and VAT are not included.",
+        PAGE.margin,
+        y,
+        { width: innerWidth },
+      );
+      y += 20;
+    } else {
+      const methodLabel = shipping?.method
+        ? `${shipping.method}${shipping.containerType === "fortyFoot" ? " · 40ft" : shipping.containerType === "twentyFoot" ? " · 20ft" : ""}`
+        : "";
+      const costRows: Array<readonly [string, number]> = [
+        ["FOB merchandise", quotation.subtotal],
+        ["Freight", breakdown?.shippingCost ?? 0],
+        ["Insurance", breakdown?.insuranceCost ?? 0],
+        ["Customs duty", breakdown?.customsDuty ?? 0],
+        ["Handling / docs", breakdown?.handlingFees ?? 0],
+        ["Agent", breakdown?.agentCommission ?? 0],
+      ];
+      if (portLines.length) costRows.push(["Port charges", quotation.portChargesTotal ?? 0]);
+      if (mode !== "admin-rates") costRows.push(["VAT", breakdown?.vatAmount ?? 0]);
+      const costBlockH = 16 + (methodLabel ? 12 : 0) + Math.ceil(costRows.length / 2) * 12 + 44;
+      y += 18;
+      ensureSpace(costBlockH);
+      doc.font("Helvetica-Bold").fontSize(9).fillColor(accent).text(
+        mode === "admin-rates" ? "Import / landed cost (estimate)" : "Import / landed cost",
+        PAGE.margin,
+        y,
+      );
+      y += 14;
+      doc.font("Helvetica").fontSize(8).fillColor("#111");
+      if (methodLabel) {
+        doc.text(`Shipping: ${methodLabel}`, PAGE.margin, y);
+        y += 12;
+      }
+      const colW = innerWidth / 2;
+      costRows.forEach(([label, amount], index) => {
+        const col = index % 2;
+        const row = Math.floor(index / 2);
+        doc.text(`${label}: ${money(amount)}`, PAGE.margin + col * colW, y + row * 12);
+      });
+      y += Math.ceil(costRows.length / 2) * 12 + 4;
+      if (mode === "admin-rates") {
+        doc.font("Helvetica-Bold").fontSize(11).text(`Landed total excl. VAT: ${money(quotation.total)}`, PAGE.margin, y);
+        y += 16;
+        doc.font("Helvetica").fontSize(8).fillColor("#555").text(
+          `VAT (shown separately; reclaimable for VAT-registered businesses): ${money(breakdown?.vatAmount ?? 0)}. Estimate only.`,
+          PAGE.margin,
+          y,
+          { width: innerWidth },
+        );
+        doc.fillColor("#111");
+        y += 20;
+      } else {
+        const landedTotal = breakdown?.totalCost || quotation.total || quotation.subtotal;
+        doc.font("Helvetica-Bold").fontSize(11).text(`Landed total: ${money(landedTotal)}`, PAGE.margin, y);
+        y += 20;
+      }
+    }
+    doc.fillColor("#111");
 
     if (template.showBankDetails && (template.bankName || template.bankIban || template.bankAccount)) {
       ensureSpace(36);

@@ -1,3 +1,4 @@
+import { CUSTOMIZATION_MODULES, CUSTOMIZATION_PRESETS } from "../constants/customization.js";
 import { z } from "zod";
 import { idSchema, languageSchema, booleanQuery } from "./common.validation.js";
 import { SUPPORTED_LOCALES } from "../constants/locales.js";
@@ -35,6 +36,35 @@ const productSeoSchema = z.object({
   keywords: z.array(z.string().min(1)).optional(),
   canonicalUrl: z.string().url().optional().or(z.literal("")),
 });
+
+
+const setPieceSchema = z.object({
+  name: z.enum(["large", "medium", "small", "extraSmall", "piece", "custom"]),
+  label: z.string().trim().max(60).optional(),
+  quantity: z.number().int().min(1).max(100),
+  widthCm: z.number().min(0).max(1000).optional(),
+  heightCm: z.number().min(0).max(1000).optional(),
+  depthCm: z.number().min(0).max(1000).optional(),
+  weightKg: z.number().min(0).max(1000).optional(),
+});
+
+/** Contents of one set: at least 2 pieces in total, at most 100. */
+const setContentsSchema = z
+  .object({
+    nested: z.boolean().default(false),
+    pieces: z.array(setPieceSchema).min(1).max(20),
+  })
+  .superRefine((value, ctx) => {
+    const total = value.pieces.reduce((sum, piece) => sum + piece.quantity, 0);
+    if (total < 2 || total > 100) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "A set holds 2 to 100 pieces", path: ["pieces"] });
+    }
+    value.pieces.forEach((piece, index) => {
+      if (piece.name === "custom" && !piece.label?.trim()) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Give the piece a name", path: ["pieces", index, "label"] });
+      }
+    });
+  });
 
 export const getProductsQuerySchema = z.object({
   query: z.object({
@@ -89,7 +119,16 @@ const customizationSideSchema = z.object({
   extraPrice: z.number().min(0),
 });
 
+const customizationChoiceSchema = z.object({
+  key: z.string().trim().min(1).max(40),
+  label: optionalLocalizedTextSchema.optional(),
+  hex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")),
+  extraPrice: z.number().min(0).nullable().optional(),
+});
+
 const productVariantSchema = z.object({
+  itemCode: z.string().regex(/^[A-Z]{4}-[0-9]{3}(?:-[A-Z]{2})?$/).optional(),
+  slug: z.string().max(200).optional(),
   size: z.enum(["S", "M", "L", "XL", "ONE"]),
   sizeName: optionalLocalizedTextSchema.optional(),
   color: z.string().min(1),
@@ -154,6 +193,29 @@ const productBodyObject = z.object({
       moq: z.number().int().min(1).optional(),
       brandedSurcharge: z.number().min(0).optional(),
       sides: z.array(customizationSideSchema).optional(),
+      preset: z.enum(CUSTOMIZATION_PRESETS).optional(),
+      modules: z.array(z.enum(CUSTOMIZATION_MODULES)).max(CUSTOMIZATION_MODULES.length).optional(),
+      colours: z.array(customizationChoiceSchema).max(60).optional(),
+      materials: z.array(customizationChoiceSchema).max(40).optional(),
+      parts: z
+        .array(
+          z.object({
+            key: z.string().trim().min(1).max(40),
+            label: optionalLocalizedTextSchema.optional(),
+            choices: z.array(customizationChoiceSchema).max(30),
+          }),
+        )
+        .max(10)
+        .optional(),
+      printOptionKeys: z.array(z.string().trim().min(1).max(40)).max(40).optional(),
+      sizeLimits: z
+        .object({
+          minCm: z.number().min(0).max(1000).nullable().optional(),
+          maxCm: z.number().min(0).max(1000).nullable().optional(),
+        })
+        .refine((v) => v.minCm == null || v.maxCm == null || v.minCm <= v.maxCm, "Minimum size is larger than the maximum")
+        .optional(),
+      estimateEnabled: z.boolean().optional(),
     })
     .optional(),
   translations: z
@@ -215,6 +277,8 @@ const productBodyObject = z.object({
   manufacturer: optionalLocalizedTextSchema.optional(),
   materials: optionalLocalizedTextSchema.optional(),
   gsm: z.number().min(0).max(5000).optional(),
+  /** null = work it out from the category. */
+  shape: z.enum(["round", "box", "bag", "flat"]).nullable().optional(),
   leadTimeDays: z.number().int().min(0).max(365).optional(),
   packagingNotes: optionalLocalizedTextSchema.optional(),
   careInstructions: optionalLocalizedTextSchema.optional(),
@@ -229,7 +293,14 @@ const productBodyObject = z.object({
     .optional()
     .nullable(),
   unitType: z.enum(["piece", "set", "dozen"]).optional(),
+  setContents: setContentsSchema.nullable().optional(),
   cbmPerUnit: z.number().min(0).optional(),
+  dimensions: z.string().max(80).optional(),
+  widthCm: z.number().min(0).optional(),
+  heightCm: z.number().min(0).optional(),
+  depthCm: z.number().min(0).optional(),
+  weight: z.number().min(0).optional(),
+  primaryMeasure: z.enum(["size", "weight"]).optional(),
   boxSize: z
     .object({
       length: z.number().min(0),
@@ -238,6 +309,22 @@ const productBodyObject = z.object({
     })
     .optional(),
   unitsPerBox: z.number().int().min(1).optional(),
+  cartonOptions: z
+    .array(
+      z.object({
+        key: z.string().trim().min(1).max(40).regex(/^[a-z0-9-]+$/),
+        label: optionalLocalizedTextSchema.optional(),
+        lengthCm: z.number().positive().max(500),
+        widthCm: z.number().positive().max(500),
+        heightCm: z.number().positive().max(500),
+        pcsPerCarton: z.number().int().min(1).max(100_000),
+        grossWeightKg: z.number().min(0).max(2000).nullable().optional(),
+        isDefault: z.boolean().optional(),
+      }),
+    )
+    .max(10)
+    .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "Each carton needs its own key")
+    .optional(),
   isB2B: z.boolean().optional(),
   isB2C: z.boolean().optional(),
   minimumOrderQty: z.number().int().min(1).optional(),

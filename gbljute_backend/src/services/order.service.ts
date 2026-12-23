@@ -11,6 +11,7 @@ import { PreferredLanguage } from "../models/user.model.js";
 import { getOrderStatusLabel } from "../utils/language.util.js";
 import { incrementSalesIfNewlyPaidOrCompleted } from "../utils/order-sales.js";
 import { settingsService } from "./settings.service.js";
+import { customerOrderView } from "../utils/order-tracking.js";
 
 export class OrderService {
   constructor(
@@ -44,7 +45,8 @@ export class OrderService {
     if (userId && ownerId !== userId) {
       throw new ApiError(403, "Forbidden");
     }
-    return this.withStatusLabel(order, language);
+    // A buyer reading their own order never gets staff notes or the internal activity log.
+    return userId ? customerOrderView(this.withStatusLabel(order, language)) : this.withStatusLabel(order, language);
   }
 
   async getOrdersByUser(
@@ -62,7 +64,7 @@ export class OrderService {
       this.orderRepo.count({ user: userId }),
     ]);
     return {
-      data: data.map((order) => this.withStatusLabel(order, language)),
+      data: data.map((order) => customerOrderView(this.withStatusLabel(order, language))),
       total,
       page,
       limit,
@@ -210,9 +212,14 @@ export class OrderService {
         await emailService.sendOrderConfirmation(user.email, order, language);
       }
 
-      return this.withStatusLabel(order, language);
+      return customerOrderView(this.withStatusLabel(order, language));
     } catch (error) {
       await session.abortTransaction();
+      // Another checkout changed the same stock at the same moment: tell the buyer plainly.
+      const labels = (error as { errorLabels?: string[] } | null)?.errorLabels ?? [];
+      if (labels.includes("TransientTransactionError") || (error as { code?: number } | null)?.code === 112) {
+        throw new ApiError(409, "Stock changed while you were checking out. Please review your cart and try again.", "STOCK_CHANGED");
+      }
       throw error;
     } finally {
       await session.endSession();

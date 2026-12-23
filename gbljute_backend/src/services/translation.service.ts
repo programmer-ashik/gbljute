@@ -1,5 +1,6 @@
-import { translate } from "@vitalets/google-translate-api";
 import PQueue from "p-queue";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { env } from "../config/env.js";
 import logger from "../config/logger.js";
 import {
   DEFAULT_LOCALE,
@@ -10,6 +11,24 @@ import {
 } from "../constants/locales.js";
 
 const CHUNK_SIZE = 4500;
+const RATE_LIMIT_COOLDOWN_MS = 100_000;
+const deferredProductStore = new AsyncLocalStorage<boolean>();
+const failureStore = new AsyncLocalStorage<{ count: number }>();
+let googleRateLimitedUntil = 0;
+let myMemoryRateLimitedUntil = 0;
+/** Product writes prepare source/manual text only; the durable job translates later. */
+export const withDeferredTranslations = <T>(
+  work: () => Promise<T>,
+): Promise<T> => deferredProductStore.run(true, work);
+export const withDeferredProductTranslations = withDeferredTranslations;
+export const trackTranslationFailures = async <T>(
+  work: () => Promise<T>,
+): Promise<{ value: T; failed: boolean }> => {
+  const state = { count: 0 };
+  const value = await failureStore.run(state, work);
+  return { value, failed: state.count > 0 };
+};
+
 /** Keep requests slow enough to avoid Google Translate IP rate limits. */
 const queue = new PQueue({ concurrency: 1, interval: 1500, intervalCap: 1 });
 const cache = new Map<string, string>();
@@ -17,10 +36,65 @@ const cache = new Map<string, string>();
 const cacheKey = (text: string, from: SupportedLocale, to: SupportedLocale) =>
   `${from}:${to}:${text}`;
 
+const retryDelayMs = (response: Response) => {
+  const retryAfter = response.headers.get("retry-after");
+  if (!retryAfter) return RATE_LIMIT_COOLDOWN_MS;
+  const seconds = Number(retryAfter);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1000, 10 * 60_000);
+  }
+  const date = Date.parse(retryAfter);
+  return Number.isNaN(date)
+    ? RATE_LIMIT_COOLDOWN_MS
+    : Math.min(Math.max(date - Date.now(), 0), 10 * 60_000);
+};
+
+const googleTranslationText = (payload: unknown): string => {
+  if (!Array.isArray(payload) || !Array.isArray(payload[0])) return "";
+  return payload[0]
+    .map((part) => Array.isArray(part) && typeof part[0] === "string"
+      ? part[0]
+      : "")
+    .join("")
+    .trim();
+};
+
+async function translateWithGoogle(
+  text: string,
+  from: SupportedLocale,
+  to: SupportedLocale,
+  signal: AbortSignal,
+): Promise<string> {
+  const url = new URL("https://translate.googleapis.com/translate_a/single");
+  url.searchParams.set("client", "gtx");
+  url.searchParams.set("sl", from);
+  url.searchParams.set("tl", to);
+  url.searchParams.set("dt", "t");
+  url.searchParams.set("q", text);
+
+  const response = await fetch(url, {
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(env.TRANSLATION_REQUEST_TIMEOUT_MS),
+    ]),
+  });
+  if (!response.ok) {
+    if (response.status === 429) {
+      googleRateLimitedUntil = Date.now() + retryDelayMs(response);
+    }
+    throw new Error(`Google Translate HTTP ${response.status}`);
+  }
+
+  const translated = googleTranslationText(await response.json());
+  if (!translated) throw new Error("Google Translate response unavailable");
+  return translated;
+}
+
 async function translateWithMyMemory(
   text: string,
   from: SupportedLocale,
   to: SupportedLocale,
+  signal: AbortSignal,
 ): Promise<string> {
   const MM_CHUNK = 450;
   if (text.length > MM_CHUNK) {
@@ -30,7 +104,7 @@ async function translateWithMyMemory(
     }
     const chunks: string[] = [];
     for (const part of parts) {
-      chunks.push(await translateWithMyMemory(part, from, to));
+      chunks.push(await translateWithMyMemory(part, from, to, signal));
     }
     return chunks.join("");
   }
@@ -38,8 +112,16 @@ async function translateWithMyMemory(
   const url = new URL("https://api.mymemory.translated.net/get");
   url.searchParams.set("q", text);
   url.searchParams.set("langpair", `${from}|${to}`);
-  const response = await fetch(url);
+  const response = await fetch(url, {
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(env.TRANSLATION_REQUEST_TIMEOUT_MS),
+    ]),
+  });
   if (!response.ok) {
+    if (response.status === 429) {
+      myMemoryRateLimitedUntil = Date.now() + retryDelayMs(response);
+    }
     throw new Error(`MyMemory HTTP ${response.status}`);
   }
   const payload = (await response.json()) as {
@@ -49,6 +131,8 @@ async function translateWithMyMemory(
   const translated = payload.responseData?.translatedText?.trim();
   const status = Number(payload.responseStatus);
   if (!translated || (status && status !== 200)) {
+    if (status === 429)
+      myMemoryRateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
     throw new Error("MyMemory translation unavailable");
   }
   return translated;
@@ -58,22 +142,26 @@ async function translateChunk(
   text: string,
   from: SupportedLocale,
   to: SupportedLocale,
+  signal: AbortSignal,
 ): Promise<string> {
-  try {
-    const result = await translate(text, { from, to });
-    const translated = result.text?.trim();
-    if (translated) return translated;
-  } catch (error) {
-    const message = (error as Error).message || "";
-    if (!/too many requests|429|rate/i.test(message)) {
-      throw error;
+  if (Date.now() >= googleRateLimitedUntil) {
+    try {
+      const translated = await translateWithGoogle(text, from, to, signal);
+      if (translated) return translated;
+    } catch (error) {
+      if (signal.aborted) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (/429|rate/i.test(message) && Date.now() >= googleRateLimitedUntil) {
+        googleRateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+      }
+      logger.warn(
+        `Google Translate ${from}->${to} unavailable; trying MyMemory fallback`,
+      );
     }
-    logger.warn(
-      `Google Translate ${from}->${to} rate-limited; trying MyMemory fallback`,
-    );
   }
-
-  return translateWithMyMemory(text, from, to);
+  if (Date.now() < myMemoryRateLimitedUntil)
+    throw new Error("Translation providers rate-limited");
+  return translateWithMyMemory(text, from, to, signal);
 }
 
 export async function translateText(
@@ -86,43 +174,68 @@ export async function translateText(
   const key = cacheKey(source, from, to);
   const cached = cache.get(key);
   if (cached) return cached;
-
-  const attempt = async (retries: number): Promise<string> => {
-    try {
-      let translated: string;
-      if (source.length <= CHUNK_SIZE) {
-        translated = (await queue.add(() => translateChunk(source, from, to))) as string;
-      } else {
-        const parts: string[] = [];
-        for (let index = 0; index < source.length; index += CHUNK_SIZE) {
-          parts.push(source.slice(index, index + CHUNK_SIZE));
-        }
-        const chunks: string[] = [];
-        for (const part of parts) {
-          chunks.push((await queue.add(() => translateChunk(part, from, to))) as string);
-        }
-        translated = chunks.join("");
+  const textBudget = failureStore.getStore()
+    ? env.TRANSLATION_JOB_TIMEOUT_MS
+    : env.TRANSLATION_CREATE_TIMEOUT_MS;
+  const remaining = textBudget;
+  if (
+    remaining <= 0 ||
+    (Date.now() < googleRateLimitedUntil &&
+      Date.now() < myMemoryRateLimitedUntil)
+  ) {
+    const state = failureStore.getStore();
+    if (state) state.count += 1;
+    return text;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), remaining);
+  try {
+    const chunks: string[] = [];
+    for (let index = 0; index < source.length; index += CHUNK_SIZE) {
+      if (controller.signal.aborted) {
+        const state = failureStore.getStore();
+        if (state) state.count += 1;
+        return text;
       }
-      cache.set(key, translated);
-      return translated;
-    } catch (error) {
-      const message = (error as Error).message || "";
-      if (retries > 0 && /too many requests|429|rate|unavailable|timeout/i.test(message)) {
-        const waitMs = 4000 * (5 - retries);
-        logger.warn(
-          `Translation ${from}->${to} rate-limited; retrying in ${waitMs}ms (${retries} left)`,
-        );
-        await new Promise((resolve) => setTimeout(resolve, waitMs));
-        return attempt(retries - 1);
-      }
-      logger.warn(
-        `Translation ${from}->${to} failed: ${message}. Using source text.`,
+      const part = source.slice(index, index + CHUNK_SIZE);
+      const queued = queue.add(
+        () => translateChunk(part, from, to, controller.signal),
+        { signal: controller.signal },
       );
-      return text;
+      // A provider can ignore AbortSignal. Bound the caller independently so
+      // product creation can save source text while the provider winds down.
+      const aborted = new Promise<never>((_, reject) => {
+        if (controller.signal.aborted)
+          reject(new Error("Translation deadline exceeded"));
+        else
+          controller.signal.addEventListener(
+            "abort",
+            () => reject(new Error("Translation deadline exceeded")),
+            { once: true },
+          );
+      });
+      const translated = await Promise.race([queued, aborted]);
+      if (!translated) {
+        const state = failureStore.getStore();
+        if (state) state.count += 1;
+        return text;
+      }
+      chunks.push(translated);
     }
-  };
-
-  return attempt(4);
+    const translated = chunks.join("");
+    if (translated.trim() !== source) cache.set(key, translated);
+    return translated;
+  } catch (error) {
+    const state = failureStore.getStore();
+    if (state) state.count += 1;
+    const message = error instanceof Error ? error.message : String(error);
+    logger.warn(
+      `Translation ${from}->${to} failed: ${message}. Using source text.`,
+    );
+    return text;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const resolveSourceLocale = (
@@ -185,6 +298,12 @@ const isDistinctLocalization = (
   return trimmed !== sourceText.trim();
 };
 
+/** Up to four words and 40 characters: a name or label, not a sentence. */
+export const isSameWordTranslation = (text: string) => {
+  const trimmed = text.trim();
+  return trimmed.length > 0 && trimmed.length <= 40 && trimmed.split(/\s+/).length <= 4;
+};
+
 export async function fillLocaleMap(
   provided: Partial<LocaleMap> | undefined,
   fallbackText?: string,
@@ -202,6 +321,27 @@ export async function fillLocaleMap(
   const sourceText = source.text.trim();
   map[source.from] = sourceText;
 
+  if (deferredProductStore.getStore()) {
+    for (const locale of SUPPORTED_LOCALES) {
+      if (locale === source.from) continue;
+      const explicit = normalized[locale]?.trim();
+      if (isDistinctLocalization(explicit, sourceText, locale, source.from)) {
+        map[locale] = explicit as string;
+      } else if (
+        !refresh &&
+        isDistinctLocalization(
+          existing?.[locale],
+          sourceText,
+          locale,
+          source.from,
+        )
+      ) {
+        map[locale] = existing![locale] as string;
+      }
+    }
+    return map;
+  }
+
   // Translate locales one-by-one (same queue as products) to avoid 429 bursts.
   for (const locale of SUPPORTED_LOCALES) {
     if (locale === source.from) continue;
@@ -214,19 +354,41 @@ export async function fillLocaleMap(
 
     if (
       !refresh &&
-      isDistinctLocalization(existing?.[locale], sourceText, locale, source.from)
+      isDistinctLocalization(
+        existing?.[locale],
+        sourceText,
+        locale,
+        source.from,
+      )
     ) {
       map[locale] = existing![locale] as string;
       continue;
     }
 
     try {
-      map[locale] = await translateText(source.text, source.from, locale);
+      const state = failureStore.getStore();
+      const failuresBefore = state?.count ?? 0;
+      const translated = await translateText(source.text, source.from, locale);
+      const providerFailed = (state?.count ?? 0) > failuresBefore;
+      if (translated.trim() === sourceText) {
+        // Short names such as "Natural" (es) or "Bangladesh" (nl) are spelled
+        // the same in both languages: that is a real translation, not a failure.
+        if (!providerFailed && isSameWordTranslation(sourceText)) {
+          map[locale] = sourceText;
+          continue;
+        }
+        if (state && !providerFailed) state.count += 1;
+        map[locale] = "";
+      } else {
+        map[locale] = translated;
+      }
     } catch (error) {
       logger.warn(
         `fillLocaleMap ${source.from}->${locale} failed: ${(error as Error).message}. Keeping source text.`,
       );
-      map[locale] = source.text;
+      const state = failureStore.getStore();
+      if (state) state.count += 1;
+      map[locale] = "";
     }
   }
 
@@ -341,7 +503,9 @@ export async function buildFieldTranslations(input: {
     input.existing?.description,
     refreshDescription,
   );
-  const seoSource = SUPPORTED_LOCALES.some((locale) => input.seoTitle?.[locale]?.trim())
+  const seoSource = SUPPORTED_LOCALES.some((locale) =>
+    input.seoTitle?.[locale]?.trim(),
+  )
     ? toSourceLocaleInput(input.seoTitle, sourceLocale)
     : title;
   const seoTitle = await fillLocaleMap(
