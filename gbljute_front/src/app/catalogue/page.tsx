@@ -362,7 +362,7 @@ export default async function Catalogue({
             </p>
           </div>
           {result.data.length ? (
-            <div className='grid grid-cols-2 gap-1 md:grid-cols-4 xl:grid-cols-5'>
+            <div className='grid grid-cols-2 gap-1 md:grid-cols-5 xl:grid-cols-5'>
               {result.data.map((p) => {
                 const detailHref = p.variants[0]?.sku
                   ? `/catalogue/variants/${encodeURIComponent(p.variants[0].sku)}`
@@ -388,7 +388,7 @@ export default async function Catalogue({
                           width={640}
                           height={800}
                           alt={p.name}
-                          className='h-full w-full object-fit transition duration-700 group-hover:scale-[1.03]'
+                          className='h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]'
                         />
                       ) : (
                         <div className='flex h-full items-center justify-center text-sm text-[#66776d]'>
