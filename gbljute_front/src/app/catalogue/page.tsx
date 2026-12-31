@@ -246,13 +246,13 @@ export default async function Catalogue({
                   key={family.slug}
                   className='flex h-full flex-col overflow-hidden rounded-sm border border-[#d8d4c9] bg-white shadow-sm'
                 >
-                  <div className='aspect-[4/3] overflow-hidden bg-[#ece8df]'>
+                  <div className='aspect-[4/5] overflow-hidden bg-[#ece8df]'>
                     {coverImage ? (
                       <CatalogImage
                         src={coverImage}
                         alt={family.name}
                         width={800}
-                        height={600}
+                        height={1000}
                         className='h-full w-full object-cover'
                       />
                     ) : (
