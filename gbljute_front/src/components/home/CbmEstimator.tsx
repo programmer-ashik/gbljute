@@ -46,6 +46,7 @@ export function CbmEstimator({ language }: { language: Language }) {
     const cartons = Math.ceil(qty / pcs);
     const load: BoqLoad = {
       cbm: Math.round(cartons * cartonCbm * 10000) / 10000,
+      cbmComplete: true,
       cartons,
       weightKg: Math.round(cartons * weight * 100) / 100,
       weightComplete: weight > 0,

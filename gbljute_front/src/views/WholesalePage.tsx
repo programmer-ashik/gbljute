@@ -9,7 +9,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'react-toastify';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { clearQuote, hydrateQuote, removeQuoteItem, updateQuoteItem } from '@/store';
-import { readQuoteDraft } from '@/store/quoteSlice';
+import { packingOf, readQuoteDraft } from '@/store/quoteSlice';
 import { useCreateQuotationMutation, useLazyGetProductByIdQuery } from '@/services/api';
 import { dictTexts, t } from '@/i18n/dictionary';
 import { LocaleText } from '@/components/i18n/LocaleText';
@@ -20,6 +20,7 @@ import { WholesaleCalculator } from '@/components/wholesale/WholesaleCalculator'
 import { MotionListbox } from '@/components/ui/MotionListbox';
 import { lineCbm } from '@/utils/cbm';
 import { getProductTitle } from '@/utils/productDisplay';
+import { quoteDraftFromProduct } from '@/utils/quoteDraft';
 import { setSummary } from '@/utils/productSet';
 import {
   namesForAllLanguages,
@@ -144,10 +145,13 @@ function WholesaleForm({ language }: { language: Language }) {
   }, [dispatch]);
 
   // Lines saved before names were kept per language: fetch the product once and store its
-  // names, so the list follows the language switch.
+  // names, so the list follows the language switch. Lines saved before the carton check get
+  // the product's real carton the same way.
   const [getProductById] = useLazyGetProductByIdQuery();
   useEffect(() => {
-    const missing = items.filter((item) => !item.names && item.productId);
+    const missing = items.filter(
+      (item) => item.productId && (!item.names || (!item.packingChecked && !item.cartonKey)),
+    );
     if (!missing.length) return;
     let cancelled = false;
     for (const item of missing) {
@@ -158,6 +162,7 @@ function WholesaleForm({ language }: { language: Language }) {
           dispatch(
             updateQuoteItem({
               key: quoteLineKey(item),
+              packing: item.packingChecked || item.cartonKey ? undefined : packingOf(quoteDraftFromProduct(data, language)),
               names: namesForAllLanguages((lang) => getProductTitle(data, lang)),
               setContents:
                 data.unitType === 'set' && data.setContents?.pieces?.length ? data.setContents : undefined,
@@ -417,8 +422,8 @@ function WholesaleForm({ language }: { language: Language }) {
                   <CartonLine item={item} language={language} />
                   <p className="text-xs text-ink-muted">
                     {copy.quote.itemCode}: {item.itemCode || '—'} · {copy.quote.cbm}{' '}
-                    {(lineCbm(item)).toFixed(4)}
-                    {item.containerCapacity
+                    {lineCbm(item) > 0 ? lineCbm(item).toFixed(4) : '—'}
+                    {item.containerCapacity?.twentyFoot
                       ? ` · ${copy.quote.container20} ${item.containerCapacity.twentyFoot} / ${copy.quote.container40} ${item.containerCapacity.fortyFoot}`
                       : ''}
                   </p>

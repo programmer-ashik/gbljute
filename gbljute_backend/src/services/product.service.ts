@@ -187,13 +187,15 @@ const resolveCbmPerUnit = (
     cbmPerUnit?: number;
     boxSize?: { length?: number; width?: number; height?: number };
   },
+  unitsPerBox: number,
   variants?: IProductVariant[],
   existing?: IProduct,
 ) => {
   if (data.cbmPerUnit != null && data.cbmPerUnit > 0) return data.cbmPerUnit;
   const box = data.boxSize ?? existing?.boxSize;
   const fromBox = cbmFromBoxSize(box);
-  if (fromBox > 0) return fromBox;
+  // The box holds many units: one unit takes its share of it.
+  if (fromBox > 0) return Number((fromBox / Math.max(1, unitsPerBox)).toFixed(6));
   const primary = variants?.find((item) => item.isPrimary) ?? variants?.[0]
     ?? existing?.variants?.find((item) => item.isPrimary) ?? existing?.variants?.[0];
   return cbmFromCm(primary?.widthCm, primary?.heightCm, primary?.depthCm);
@@ -213,7 +215,7 @@ const applyChannelFields = async (
     existing?.unitsPerBox ??
     existing?.boxPricing?.unitsPerBox ??
     DEFAULT_BOX_PRICING.unitsPerBox;
-  const cbmPerUnit = resolveCbmPerUnit(data, variants, existing);
+  const cbmPerUnit = resolveCbmPerUnit(data, unitsPerBox, variants, existing);
   const container = calculateContainerCapacity(
     cbmPerUnit,
     await settingsService.containerConfig(),

@@ -37,7 +37,6 @@ import {
   variantDisplaySize,
   seoDimensionLabel,
   buildVariantSeoTitle,
-  resolveVariantBoxSize,
 } from "@/utils/productDisplay";
 import { LOCALE_INTL, SUPPORTED_LOCALES } from "@/i18n/locales";
 import {
@@ -1117,8 +1116,6 @@ export function ProductDetailPage({
                         product.minimumOrderQty ?? 1,
                       ),
                       unitPrice: priced ? unitPrice : undefined,
-                      boxSize:
-                        product.boxSize ?? resolveVariantBoxSize(selected),
                       cartonKey,
                     }),
                   ),

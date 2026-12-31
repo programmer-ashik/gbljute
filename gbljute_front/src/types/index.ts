@@ -723,6 +723,8 @@ export interface QuoteDraftItem {
   /** Carton the buyer chose; its size, pieces and weight are copied into the fields above. */
   cartonKey?: string;
   cartonLabel?: PartialText;
+  /** Set once boxSize is known to be a real carton; older drafts could hold the product's own size. */
+  packingChecked?: boolean;
 }
 
 export type SetPieceName = 'large' | 'medium' | 'small' | 'extraSmall' | 'piece' | 'custom';

@@ -161,7 +161,7 @@ export function WholesaleCalculator({ language }: { language: Language }) {
     const next: QuoteDraftItem[] = quoteItems.map((item) => {
       const row = productRows.find((entry) => entry.id === quoteLineKey(item));
       const line = row ? planned.get(row.id) : undefined;
-      return line ? { ...item, quantity: line.units, unitType: line.unitType } : item;
+      return line ? { ...item, quantity: Math.max(1, line.units), unitType: line.unitType } : item;
     });
     dispatch(replaceQuoteItems(next));
     const skippedManual = rows.some((row) => !row.productId && planned.has(row.id));

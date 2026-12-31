@@ -10,7 +10,15 @@ const read = (): QuoteDraftItem[] => {
     const raw = localStorage.getItem(STORAGE_KEY);
     const items = raw ? (JSON.parse(raw) as QuoteDraftItem[]) : [];
     // Drafts saved before lines had keys: give each one its product id as key.
-    return items.map((item) => ({ ...item, key: quoteLineKey(item) }));
+    // Older drafts could hold the product's own size as its carton: drop it, the wholesale page
+    // loads the real carton again.
+    return items.map((item) => ({
+      ...item,
+      key: quoteLineKey(item),
+      ...(item.packingChecked || item.cartonKey
+        ? {}
+        : { boxSize: undefined, unitsPerBox: undefined, cbmPerUnit: 0, containerCapacity: undefined }),
+    }));
   } catch {
     return [];
   }
@@ -20,6 +28,23 @@ const write = (items: QuoteDraftItem[]) => {
   if (typeof window === 'undefined') return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
 };
+
+/** The packing fields of a line; they always change together. */
+export type QuotePacking = Pick<
+  QuoteDraftItem,
+  'boxSize' | 'unitsPerBox' | 'cartonWeightKg' | 'cbmPerUnit' | 'containerCapacity' | 'cartonKey' | 'cartonLabel' | 'packingChecked'
+>;
+
+export const packingOf = (item: QuoteDraftItem): QuotePacking => ({
+  boxSize: item.boxSize,
+  unitsPerBox: item.unitsPerBox,
+  cartonWeightKg: item.cartonWeightKg,
+  cbmPerUnit: item.cbmPerUnit,
+  containerCapacity: item.containerCapacity,
+  cartonKey: item.cartonKey,
+  cartonLabel: item.cartonLabel,
+  packingChecked: item.packingChecked,
+});
 
 interface QuoteState {
   items: QuoteDraftItem[];
@@ -60,12 +85,8 @@ const quoteSlice = createSlice({
           existing.itemCode = next.itemCode ?? existing.itemCode;
           existing.unitType = next.unitType || existing.unitType;
           existing.unitPrice = next.unitPrice || existing.unitPrice;
-          existing.cbmPerUnit = next.cbmPerUnit ?? existing.cbmPerUnit;
           existing.image = next.image ?? existing.image;
-          existing.containerCapacity = next.containerCapacity ?? existing.containerCapacity;
-          existing.boxSize = next.boxSize ?? existing.boxSize;
-          existing.unitsPerBox = next.unitsPerBox ?? existing.unitsPerBox;
-          existing.cartonWeightKg = next.cartonWeightKg ?? existing.cartonWeightKg;
+          if (next.packingChecked) Object.assign(existing, packingOf(next));
           existing.minimumOrderQty = next.minimumOrderQty ?? existing.minimumOrderQty;
           existing.nativeUnitType = next.nativeUnitType ?? existing.nativeUnitType;
         } else {
@@ -87,11 +108,13 @@ const quoteSlice = createSlice({
         unitType?: QuoteDraftItem['unitType'];
         names?: Partial<Record<Language, string>>;
         setContents?: QuoteDraftItem['setContents'];
+        packing?: QuotePacking;
       }>,
     ) => {
       const item = state.items.find((entry) => quoteLineKey(entry) === action.payload.key);
       if (!item) return;
       if (action.payload.names) item.names = { ...item.names, ...action.payload.names };
+      if (action.payload.packing) Object.assign(item, action.payload.packing);
       if (action.payload.setContents) item.setContents = action.payload.setContents;
       if (action.payload.quantity != null) item.quantity = Math.max(1, action.payload.quantity);
       if (action.payload.unitType) item.unitType = action.payload.unitType;

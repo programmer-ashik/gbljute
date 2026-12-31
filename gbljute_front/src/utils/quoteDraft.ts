@@ -68,6 +68,7 @@ export function quoteDraftFromProduct(
     unitsPerBox,
     cartonWeightKg: carton ? carton.grossWeightKg ?? undefined : extra?.cartonWeightKg,
     cartonKey: carton?.key,
+    packingChecked: true,
     cartonLabel: carton?.label,
     minimumOrderQty: extra?.minimumOrderQty ?? product.minimumOrderQty,
     nativeUnitType: extra?.nativeUnitType ?? product.unitType ?? 'piece',
@@ -80,14 +81,15 @@ export function calcLineFromQuoteAndProduct(
 ): WholesaleCalcLine {
   const line = quoteItemToCalcLine(item);
   if (!product) return line;
+  const minPieces = product.minimumOrderQty ? product.minimumOrderQty * (product.unitType === 'dozen' ? 12 : 1) : undefined;
   // The buyer's chosen carton is already on the line.
-  if (item.cartonKey) return { ...line, minUnits: line.minUnits ?? product.minimumOrderQty, fobPerUnit: line.fobPerUnit || product.basePrice || 0 };
+  if (item.cartonKey) return { ...line, minUnits: line.minUnits ?? minPieces, fobPerUnit: line.fobPerUnit || product.basePrice || 0 };
   const box = resolveProductBoxSize(product);
   const unitsPerBox = resolveProductUnitsPerBox(product) ?? item.unitsPerBox;
   return {
     ...line,
     unitType: line.unitType || product.unitType || 'piece',
-    minUnits: line.minUnits ?? product.minimumOrderQty,
+    minUnits: line.minUnits ?? minPieces,
     unitsPerCarton: Math.max(1, unitsPerBox ?? line.unitsPerCarton),
     lengthCm: box?.length ?? line.lengthCm,
     widthCm: box?.width ?? line.widthCm,

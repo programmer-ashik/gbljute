@@ -68,13 +68,14 @@ export function ShipmentPlanner({ plan, language }: { plan: ShipmentPlan; langua
 
       {/* Load */}
       {load.cbm <= 0 ? (
-        <p className="mt-6 text-sm text-ink-muted">{copy.emptyLoad}</p>
+        <p className="mt-6 text-sm text-ink-muted">{plan.hasItems ? copy.volumeMissing : copy.emptyLoad}</p>
       ) : (
         <>
           <dl className="mt-6 grid grid-cols-3 gap-4 border-y border-line py-4 text-sm">
             <div>
               <dt className="text-xs text-ink-muted">{copy.volume}</dt>
               <dd className="mt-1 font-semibold tabular-nums">{number(language, 3).format(load.cbm)} m³</dd>
+              {!load.cbmComplete ? <dd className="mt-0.5 text-[11px] text-ink-muted">{copy.weightPartial}</dd> : null}
             </div>
             <div>
               <dt className="text-xs text-ink-muted">{copy.cartons}</dt>

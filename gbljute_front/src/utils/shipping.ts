@@ -1,5 +1,5 @@
 import type { ContainerPlan, ContainerPlanType, PortChargeBasis, PublicPort, QuoteDraftItem } from '@/types';
-import { cartonCbm, lineCartons, lineCbm, lineQuantity, type ContainerSpec } from '@/utils/cbm';
+import { hasCarton, lineCartons, lineCbm, lineQuantity, type ContainerSpec } from '@/utils/cbm';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const round4 = (value: number) => Math.round(value * 10000) / 10000;
@@ -9,6 +9,8 @@ const safe = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0
 
 export interface BoqLoad {
   cbm: number;
+  /** True when every line has a known volume, so cbm is the whole shipment. */
+  cbmComplete: boolean;
   cartons: number;
   /** Gross weight of the lines whose carton weight is known. */
   weightKg: number;
@@ -21,16 +23,19 @@ export function boqLoad(items: QuoteDraftItem[]): BoqLoad {
   let cbm = 0;
   let cartons = 0;
   let weightKg = 0;
+  let cbmComplete = items.length > 0;
   let weightComplete = items.length > 0;
   for (const item of items) {
-    cbm += lineCbm(item);
-    const hasCarton = cartonCbm(item.boxSize) > 0;
-    const count = hasCarton ? lineCartons(item) : 0;
+    const volume = lineCbm(item);
+    cbm += volume;
+    if (volume <= 0) cbmComplete = false;
+    const packed = hasCarton(item);
+    const count = packed ? lineCartons(item) : 0;
     cartons += count;
-    if (hasCarton && Number(item.cartonWeightKg) > 0) weightKg += count * Number(item.cartonWeightKg);
+    if (packed && Number(item.cartonWeightKg) > 0) weightKg += count * Number(item.cartonWeightKg);
     else weightComplete = false;
   }
-  return { cbm: round4(cbm), cartons, weightKg: round2(weightKg), weightComplete };
+  return { cbm: Math.round(cbm * 1_000_000) / 1_000_000, cbmComplete, cartons, weightKg: round2(weightKg), weightComplete };
 }
 
 /* ------------------------------------------------------- container fill */

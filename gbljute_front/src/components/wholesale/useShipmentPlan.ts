@@ -28,6 +28,7 @@ export function useShipmentPlan(items: QuoteDraftItem[]) {
     return {
       choice,
       updateChoice,
+      hasItems: items.length > 0,
       load,
       fills,
       suggested,

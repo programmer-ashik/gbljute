@@ -12,6 +12,7 @@ import { CustomLineBadges } from '@/components/wholesale/CustomLineBadges';
 import { setSummary } from '@/utils/productSet';
 import { useCreateQuotationMutation } from '@/services/api';
 import { t } from '@/i18n/dictionary';
+import { lineCbm } from '@/utils/cbm';
 import { useShopCurrency } from '@/hooks/useShopCurrency';
 import { MotionListbox } from '@/components/ui/MotionListbox';
 import type { UnitType } from '@/types';
@@ -45,7 +46,7 @@ export function QuotationPage() {
   // Items added without a price (price lock) leave the estimate out: the admin quotes it.
   const priced = items.every((item) => typeof item.unitPrice === 'number' && Number.isFinite(item.unitPrice) && item.unitPrice > 0);
   const total = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const totalCbm = items.reduce((sum, item) => sum + item.cbmPerUnit * item.quantity, 0);
+  const totalCbm = items.reduce((sum, item) => sum + lineCbm(item), 0);
 
   const onSubmit = async (values: FormValues) => {
     if (!items.length) {
@@ -131,7 +132,7 @@ export function QuotationPage() {
                 }
               />
               <span className="text-sm">
-                {copy.quote.cbm}: {(item.cbmPerUnit * item.quantity).toFixed(4)}
+                {copy.quote.cbm}: {lineCbm(item) > 0 ? lineCbm(item).toFixed(4) : '—'}
               </span>
               <button
                 type="button"

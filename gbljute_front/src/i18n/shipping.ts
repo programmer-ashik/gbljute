@@ -27,6 +27,7 @@ const shippingCopy = {
     fill: '{count} × {label} · {pct}% full',
     weightFill: 'weight {pct}%',
     emptyLoad: 'Add products to see the volume and container fill.',
+    volumeMissing: 'Carton details for these products are not available yet. We confirm the volume in your quotation.',
     fillNote: 'Fill uses the usable volume after a loading allowance. Our team confirms the final loading plan.',
     basis: {
       shipment: 'per shipment',
@@ -109,6 +110,7 @@ const shippingCopy = {
     fill: '{count} × {label} · {pct} % lleno',
     weightFill: 'peso {pct} %',
     emptyLoad: 'Añada productos para ver el volumen y el llenado del contenedor.',
+    volumeMissing: 'Los datos de las cajas de estos productos aún no están disponibles. Confirmamos el volumen en su cotización.',
     fillNote: 'El llenado usa el volumen útil tras un margen de carga. Nuestro equipo confirma el plan de carga final.',
     basis: {
       shipment: 'por envío',
@@ -186,6 +188,7 @@ const shippingCopy = {
     fill: '{count} × {label} · {pct}% vol',
     weightFill: 'gewicht {pct}%',
     emptyLoad: 'Voeg producten toe om het volume en de containervulling te zien.',
+    volumeMissing: 'De doosgegevens van deze producten zijn nog niet beschikbaar. We bevestigen het volume in uw offerte.',
     fillNote: 'De vulling gaat uit van het bruikbare volume na een laadmarge. Ons team bevestigt het definitieve laadplan.',
     basis: {
       shipment: 'per zending',
@@ -263,6 +266,7 @@ const shippingCopy = {
     fill: '{count} × {label} · {pct} % ausgelastet',
     weightFill: 'Gewicht {pct} %',
     emptyLoad: 'Fügen Sie Produkte hinzu, um Volumen und Containerauslastung zu sehen.',
+    volumeMissing: 'Die Kartondaten dieser Produkte liegen noch nicht vor. Wir bestätigen das Volumen in Ihrem Angebot.',
     fillNote: 'Die Auslastung nutzt das nutzbare Volumen nach einem Ladeabschlag. Unser Team bestätigt den endgültigen Stauplan.',
     basis: {
       shipment: 'pro Sendung',
@@ -340,6 +344,7 @@ const shippingCopy = {
     fill: '{count} × {label} · ممتلئة {pct}%',
     weightFill: 'الوزن {pct}%',
     emptyLoad: 'أضف منتجات لرؤية الحجم وامتلاء الحاوية.',
+    volumeMissing: 'بيانات الكراتين لهذه المنتجات غير متوفرة بعد. نؤكد الحجم في عرض السعر الخاص بك.',
     fillNote: 'يُحسب الامتلاء على الحجم القابل للاستخدام بعد هامش التحميل. يؤكد فريقنا خطة التحميل النهائية.',
     basis: {
       shipment: 'لكل شحنة',

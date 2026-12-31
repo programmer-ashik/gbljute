@@ -1,4 +1,4 @@
-import type { Language, Product, ProductRef, ProductSize, ProductVariant } from '@/types';
+import type { Language, Product, ProductRef, ProductSize } from '@/types';
 
 export type ProductBoxSize = { length: number; width: number; height: number };
 
@@ -27,38 +27,14 @@ export function parseCmTriple(raw?: string | null): ProductBoxSize | undefined {
   return { length, width, height };
 }
 
-export function resolveVariantBoxSize(
-  variant?: Pick<
-    ProductVariant,
-    'widthCm' | 'heightCm' | 'depthCm' | 'dimensions' | 'size'
-  > | null,
-): ProductBoxSize | undefined {
-  if (!variant) return undefined;
-  const fromDimensions = parseCmTriple(variant.dimensions);
-  if (fromDimensions) return fromDimensions;
-  // Only real sizes: never a made-up size from the size code (S, M, L…).
-  if (Number(variant.widthCm) > 0 && Number(variant.heightCm) > 0 && Number(variant.depthCm) > 0) {
-    return {
-      length: Number(variant.widthCm),
-      width: Number(variant.heightCm),
-      height: Number(variant.depthCm),
-    };
-  }
-  return undefined;
-}
-
-/** Carton / product size from the Product model: boxSize, then variant L×W×H, then size code. */
+/** The export carton's outer size. Never the product's own size: that is not a carton. */
 export function resolveProductBoxSize(product: Product): ProductBoxSize | undefined {
-  if (hasCompleteBox(product.boxSize)) {
-    return {
-      length: Number(product.boxSize.length),
-      width: Number(product.boxSize.width),
-      height: Number(product.boxSize.height),
-    };
-  }
-  const variants = product.variants ?? [];
-  const primary = variants.find((item) => item.isPrimary) ?? variants[0];
-  return resolveVariantBoxSize(primary);
+  if (!hasCompleteBox(product.boxSize)) return undefined;
+  return {
+    length: Number(product.boxSize.length),
+    width: Number(product.boxSize.width),
+    height: Number(product.boxSize.height),
+  };
 }
 
 export function resolveProductUnitsPerBox(product: Product): number | undefined {
