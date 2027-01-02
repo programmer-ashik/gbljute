@@ -59,7 +59,7 @@ export function ImageField({
               <button
                 type="button"
                 className="btn-ghost btn-sm text-error hover:!bg-error-muted hover:!text-error"
-                title="Removing or replacing permanently deletes the file from Cloudinary."
+                title="The file is deleted from Cloudinary once nothing uses it any more."
                 onClick={() => {
                   void destroyUploadedMedia([url]);
                   onChange('');
@@ -72,7 +72,7 @@ export function ImageField({
           </div>
           {guide ? <ImageGuideNote guide={guide} /> : null}
           {url ? (
-            <p className="text-xs text-muted-text">Replace or remove deletes the old file permanently.</p>
+            <p className="text-xs text-muted-text">After you save, the old file is deleted permanently unless something else still uses it.</p>
           ) : null}
         </div>
       </div>

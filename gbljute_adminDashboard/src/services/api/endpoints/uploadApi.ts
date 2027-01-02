@@ -47,7 +47,7 @@ export const uploadApi = apiSlice.injectEndpoints({
       },
     }),
     deleteImages: builder.mutation<
-      ApiSuccessResponse<{ deleted: string[]; skipped: string[] }>,
+      ApiSuccessResponse<{ deleted: string[]; skipped: string[]; inUse: string[] }>,
       { urls?: string[]; publicIds?: string[] }
     >({
       query: (body) => ({

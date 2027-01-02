@@ -5,6 +5,7 @@ import PQueue from "p-queue";
 import { env } from "../config/env.js";
 import { ApiError } from "../utils/api-error.js";
 import logger from "../config/logger.js";
+import { mediaInUse } from "./media-usage.service.js";
 
 export const UPLOAD_TEMP_DIR = path.resolve(process.cwd(), "uploads/temp");
 
@@ -237,10 +238,11 @@ const destroyOne = async (publicId: string) => {
   return { publicId, result: "not_found", resourceType: null };
 };
 
+/** Deletes our own files, except those the database still uses (`inUse`). */
 export const deleteCloudinaryAssets = async (input: {
   urls?: string[];
   publicIds?: string[];
-}): Promise<{ deleted: string[]; skipped: string[] }> => {
+}): Promise<{ deleted: string[]; skipped: string[]; inUse: string[] }> => {
   const publicIds = new Set<string>();
   const skipped: string[] = [];
 
@@ -265,14 +267,15 @@ export const deleteCloudinaryAssets = async (input: {
   }
 
   if (!publicIds.size) {
-    return { deleted: [], skipped };
+    return { deleted: [], skipped, inUse: [] };
   }
 
   assertCloudinaryConfig();
+  const used = await mediaInUse(publicIds);
 
   const deleted: string[] = [];
   await Promise.all(
-    [...publicIds].map(async (publicId) => {
+    [...publicIds].filter((publicId) => !used.has(publicId)).map(async (publicId) => {
       try {
         const result = await destroyOne(publicId);
         if (result.result === "ok" || result.result === "deleted") {
@@ -291,7 +294,7 @@ export const deleteCloudinaryAssets = async (input: {
     }),
   );
 
-  return { deleted, skipped };
+  return { deleted, skipped, inUse: [...used] };
 };
 
 export const destroyRemovedCloudinaryUrls = async (
@@ -308,14 +311,14 @@ export const destroyRemovedCloudinaryUrls = async (
         .filter((url): url is string => typeof url === "string" && url.length > 0 && !next.has(url)),
     ),
   ];
-  if (!removed.length) return { deleted: [], skipped: [] };
+  if (!removed.length) return { deleted: [], skipped: [], inUse: [] };
   try {
     return await deleteCloudinaryAssets({ urls: removed });
   } catch (error) {
     logger.warn(
       `Cloudinary cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
     );
-    return { deleted: [], skipped: removed };
+    return { deleted: [], skipped: removed, inUse: [] };
   }
 };
 

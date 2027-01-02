@@ -22,9 +22,11 @@ import {
   SET_TEMPLATES,
   setTemplateRows,
   formValuesToPayload,
+  splitUrls,
   productFormSchema,
   type ProductFormValues,
 } from "@/components/products/productForm.helpers";
+import { useDestroyUploadedMedia } from "@/hooks/useDestroyUploadedMedia";
 import { ProductImageSource } from "@/components/products/ProductImageSource";
 import { DynamicVariantFields } from "@/components/products/DynamicVariantFields";
 import { AddCustomVariantField } from "@/components/products/AddCustomVariantField";
@@ -138,6 +140,7 @@ export function ProductForm({
     watch,
     setValue,
     setError,
+    getValues,
     control,
     formState: { errors, isSubmitted },
   } = useForm<ProductFormValues>({
@@ -160,6 +163,39 @@ export function ProductForm({
 
   const imageFields = useFieldArray({ control, name: "images" });
   const variantFields = useFieldArray({ control, name: "variants" });
+
+  // Photos uploaded in this form are not saved yet, so they can be deleted straight away.
+  // Saved photos are deleted by the server after the save, when no one else uses them.
+  const destroyMedia = useDestroyUploadedMedia();
+  const destroyMediaRef = useRef(destroyMedia);
+  const savingRef = useRef(false);
+  const sessionUploads = useRef(new Set<string>());
+  useEffect(() => {
+    destroyMediaRef.current = destroyMedia;
+    savingRef.current = Boolean(isSubmitting);
+  });
+  useEffect(() => {
+    const uploads = sessionUploads.current;
+    return () => {
+      // Leaving without saving: the server keeps any photo that was saved after all.
+      if (!savingRef.current) void destroyMediaRef.current([...uploads]);
+    };
+  }, []);
+  const rememberUploads = (urls: string[]) => urls.forEach((url) => sessionUploads.current.add(url));
+  /** Call after taking photos out of the form; a photo still used elsewhere in it is kept. */
+  const discardPhotos = (urls: string[], left: Pick<ProductFormValues, 'images' | 'variants'>) => {
+    const kept = new Set([
+      ...left.images.map((image) => image.url.trim()),
+      ...left.variants.flatMap((variant) => splitUrls(variant.imagesText)),
+    ]);
+    const gone = urls.map((url) => url.trim()).filter((url) => url && !kept.has(url));
+    const unsaved = gone.filter((url) => sessionUploads.current.has(url));
+    unsaved.forEach((url) => sessionUploads.current.delete(url));
+    if (unsaved.length) void destroyMedia(unsaved);
+    if (gone.length > unsaved.length) {
+      toast.info('Photo removed. It is deleted from Cloudinary when you save, unless something else still uses it.');
+    }
+  };
   const volumeFields = useFieldArray({ control, name: "volumeTiers" });
   const sideFields = useFieldArray({ control, name: "customizationSides" });
   const setPieceFields = useFieldArray({ control, name: "setPieces" });
@@ -703,6 +739,7 @@ export function ProductForm({
             <div className='flex gap-2'>
               <ProductImageSource
                 onUploaded={(urls) => {
+                  rememberUploads(urls);
                   imageFields.replace([
                     ...watch('images').filter((image) => image.url.trim()),
                       ...urls.map((url) => ({ url, altEn: titleEn })),
@@ -753,12 +790,16 @@ export function ProductForm({
                   <FormInput {...register(`images.${index}.altEn`)} />
                 </FormField>
                 <div className='flex items-end gap-2'>
-                  {imageFields.fields.length > 1 && (
+                  {(imageFields.fields.length > 1 || watch(`images.${index}.url`)) && (
                     <button
                       type='button'
                       className='btn-secondary mb-0.5'
                       onClick={() => {
-                        imageFields.remove(index);
+                        const { images, variants: rows } = getValues();
+                        const left = images.filter((_, i) => i !== index);
+                        if (left.length) imageFields.remove(index);
+                        else imageFields.replace([{ ...emptyImageRow }]);
+                        discardPhotos([images[index]?.url ?? ''], { images: left, variants: rows });
                       }}
                     >
                       Remove
@@ -931,6 +972,7 @@ export function ProductForm({
                   <ProductImageSource
                     label="Add variant images"
                     onUploaded={(urls) => {
+                      rememberUploads(urls);
                       const current = watch(`variants.${index}.imagesText`) ?? '';
                       const next = [...current.split(',').map((item) => item.trim()).filter(Boolean), ...urls];
                       setValue(`variants.${index}.imagesText`, next.join(', '));
@@ -946,12 +988,36 @@ export function ProductForm({
                     type='button'
                     className='btn-secondary'
                     onClick={() => {
+                      const { images, variants: rows } = getValues();
                       variantFields.remove(index);
+                      discardPhotos(splitUrls(rows[index]?.imagesText), { images, variants: rows.filter((_, i) => i !== index) });
                     }}
                   >
-                    Remove
+                    Remove variant
                   </button>
                 </div>
+                {splitUrls(watch(`variants.${index}.imagesText`)).length > 0 && (
+                  <ul className='flex flex-wrap gap-3' aria-label='Variant photos'>
+                    {splitUrls(watch(`variants.${index}.imagesText`)).map((url, photo) => (
+                      <li key={`${url}-${photo}`} className='space-y-1 text-center'>
+                        <img src={url} alt={`Variant photo ${photo + 1}`} className='h-16 w-16 rounded-lg object-cover' />
+                        <button
+                          type='button'
+                          className='text-xs text-red-600 hover:underline'
+                          aria-label={`Remove variant photo ${photo + 1}`}
+                          onClick={() => {
+                            const { images, variants: rows } = getValues();
+                            const imagesText = splitUrls(rows[index]?.imagesText).filter((_, i) => i !== photo).join(', ');
+                            setValue(`variants.${index}.imagesText`, imagesText, { shouldDirty: true });
+                            discardPhotos([url], { images, variants: rows.map((row, i) => (i === index ? { ...row, imagesText } : row)) });
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <ImageGuideNote guide='product' />
                 <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
                   <FormField label='Width (cm)'>

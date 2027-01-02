@@ -364,7 +364,7 @@ export const defaultProductFormValues: ProductFormValues = {
   cartonOptions: [],
 };
 
-const splitUrls = (value?: string): string[] =>
+export const splitUrls = (value?: string): string[] =>
   (value ?? '')
     .split(',')
     .map((item) => item.trim())
